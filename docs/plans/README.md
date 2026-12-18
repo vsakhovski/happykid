@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Start with [01 · Project foundation](01-project-foundation.md). Detailed plans are available for the foundation and search phases. The remaining rows reserve independent feature plans and describe their boundaries. No implementation has started.
+Start with [01 · Project foundation](01-project-foundation.md). Detailed plans are available for the foundation and search phases. The remaining rows reserve independent feature plans and describe their boundaries. Phase 01 is verified. Phase 02 has not started.
 
 Use [product requirements](../PRODUCT.md) for user-visible behavior, [technical architecture](../ARCHITECTURE.md) for shared contracts, [decisions](../DECISIONS.md) for rationale and [MVP checks](../MVP.md#release-checks) for release evidence.
 
@@ -10,7 +10,7 @@ The number sets the usual delivery order. Dependencies identify which work must 
 
 | Phase | Feature | Requires | Exit evidence | Status |
 |---|---|---|---|---|
-| 01 | [Project foundation](01-project-foundation.md) | — | Reproducible workspace, PostGIS bootstrap, browser health view and correlated telemetry | Planned |
+| 01 | [Project foundation](01-project-foundation.md) | — | Reproducible workspace, PostGIS bootstrap, browser health view and correlated telemetry | Verified |
 | 02 | Database and catalog | 01 | pgvector migration, venue descriptions and embedding backfill, fixture import and repeatable load of 20 venues and 30 offerings | Planned |
 | 03 | Geographical search | 02 | Bonn place resolution, alias tests, membership and radius boundaries | Planned |
 | 04 | Eligibility and pricing | 02 | Table-driven tests covering supervision, unknown adult charges and inclusive caps | Planned |

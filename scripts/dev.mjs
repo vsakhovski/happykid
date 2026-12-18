@@ -1,0 +1,52 @@
+import { fork, spawnSync } from 'node:child_process';
+import { config, testDatabase } from '../apps/api/dist/config.js';
+
+const testing = process.argv.includes('--test');
+const webPort = testing ? '14200' : '4200';
+if (testing) {
+  process.env.DATABASE_URL = testDatabase();
+  process.env.PORT = '13000';
+  delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const migration = spawnSync(process.execPath, ['apps/api/dist/db/cli.js'], {stdio:'inherit'});
+  if (migration.status !== 0) process.exit(1);
+}
+const settings = config();
+const api = fork('apps/api/dist/server.js', [], {execArgv: []});
+let web;
+let stopping = false;
+
+function stop(code) {
+  if (stopping) return;
+  stopping = true;
+  process.exitCode = code;
+  if (process.connected) process.disconnect();
+  if (web?.exitCode === null) web.kill();
+  if (api.connected) api.send('stop', () => {});
+  setTimeout(() => {
+    if (api.exitCode === null) api.kill();
+  }, 6000).unref();
+}
+
+function monitor(child, label) {
+  child.once('error', () => { console.error(label + ' failed to start'); stop(1); });
+  child.once('exit', code => {
+    if (!stopping) {
+      console.error(label + ' exited. Check for port conflicts.');
+      stop(code || 1);
+    }
+  });
+}
+monitor(api, 'API');
+api.once('message', message => {
+  if (message !== 'ready' || stopping) return;
+  const env = {...process.env, PORT:webPort, HK_API_PORT:String(settings.PORT), NG_CLI_ANALYTICS:'false'};
+  for (const key of ['DATABASE_URL','TEST_DATABASE_URL','OTEL_EXPORTER_OTLP_ENDPOINT']) delete env[key];
+  web = fork('../../node_modules/@angular/cli/bin/ng.js',
+    ['serve','--host','127.0.0.1','--port',webPort],
+    {cwd:'apps/web', execArgv:[], env, stdio:['ignore','inherit','inherit','ipc']});
+  monitor(web, 'Angular');
+  console.log('HappyKid: http://127.0.0.1:' + webPort);
+});
+process.once('SIGINT', () => stop(0));
+process.once('SIGTERM', () => stop(0));
+if (process.connected) process.once('message', msg => { if (msg === 'stop') stop(0); });

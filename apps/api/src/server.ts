@@ -1,0 +1,36 @@
+import { config } from './config.js';
+import { startTelemetry } from './observability/instrumentation.js';
+
+async function main() {
+  const settings = config();
+  const sdk = startTelemetry(settings.OTEL_EXPORTER_OTLP_ENDPOINT);
+  const { buildApp } = await import('./app.js');
+  const { database, probe } = await import('./db/database.js');
+  const pool = database(settings.DATABASE_URL);
+  const app = buildApp({level: settings.LOG_LEVEL, check: () => probe(pool)});
+  app.addHook('onClose', async () => { await pool.end(); });
+  let closing = false;
+  async function close() {
+    if (closing) return;
+    closing = true;
+    const timer = setTimeout(() => process.exit(1), 5000);
+    timer.unref();
+    await app.close();
+    await sdk?.shutdown().catch(() => console.warn('Telemetry shutdown failed'));
+    process.disconnect?.();
+  }
+  process.once('SIGINT', close);
+  process.once('SIGTERM', close);
+  process.on('message', msg => { if (msg === 'stop') void close(); });
+  try {
+    await app.listen({port:settings.PORT, host:'127.0.0.1'});
+    process.send?.('ready');
+  } catch {
+    await close();
+    throw Error('API startup failed. Check PORT for conflicts.');
+  }
+}
+main().catch(error => {
+  console.error(error.message.startsWith('Invalid configuration:') ? error.message : 'API startup failed. Check PORT for conflicts.');
+  process.exitCode = 1;
+});

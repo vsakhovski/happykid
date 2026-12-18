@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Proposed application design. The workspace currently holds specifications. The [MVP](MVP.md) exercises the design locally against fixtures. The [decisions](DECISIONS.md) explain the alternatives and [phase plans](plans/README.md) sequence delivery.
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. The remaining system is planned. The [MVP](MVP.md) exercises the design locally against fixtures. The [decisions](DECISIONS.md) explain the alternatives and [phase plans](plans/README.md) sequence delivery.
 
 ## System boundary
 

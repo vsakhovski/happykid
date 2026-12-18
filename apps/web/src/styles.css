@@ -1,0 +1,24 @@
+* {box-sizing:border-box}
+body {margin:0; color:#163f38; background:#faf9f2; font-family:system-ui,sans-serif}
+hk-root {display:flex; min-height:100dvh; flex-direction:column}
+header, h1, button {display:flex;align-items:center}
+header {justify-content:space-between;padding:24px 5vw;flex-wrap:wrap;gap:12px}
+h1 {margin:0;gap:8px;font-size:clamp(21px,4vw,27px);letter-spacing:-.05em}
+h1 svg {width:1.55em}
+.mode {font-size:13px;font-weight:600;background:#eceee4;border-radius:20px;padding:8px 14px}
+main {display:grid;place-items:center;flex:1;padding:24px 16px}
+section {max-width:560px;width:100%;background:white;box-shadow:0 12px 40px #193b3110; border-radius:28px;overflow:hidden;border:1px solid #163f3814;text-align:center}
+section>svg {display:block;width:100%;min-height:136px}
+.content {padding:36px 22px 40px}
+small {font-size:12px;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
+small:before {content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#ca8e23;margin-right:8px}
+[data-state=ready] small:before {background:#14805c}
+[data-state=unavailable] small:before {background:#c84923}
+h2 {margin:12px 0 8px;letter-spacing:-.04em;font-size:clamp(27px,5vw,36px);line-height:1.14}
+p,footer {margin:0;color:#516960;line-height:1.55}
+button {cursor:pointer;border:none;background:#125e51;color:white;font:inherit;font-weight:600;border-radius:14px;padding:13px 30px;margin:26px auto 0;gap:8px}
+button svg {width:18px}
+button:hover {background:#10493d}
+button:focus-visible {outline:3px solid #216756;outline-offset:4px}
+button:disabled {background:#526e66;cursor:progress}
+footer {padding:24px;text-align:center;font-size:13px}

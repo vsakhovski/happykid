@@ -1,0 +1,12 @@
+{
+  "name": "@happykid/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {},
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {},
+  "exports": "./dist/health.js"
+}

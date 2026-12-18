@@ -2,7 +2,7 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Project status — specification and implementation plans.** This workspace has no application, package manifest, migrations or runnable scripts yet. [Start with the MVP](docs/MVP.md) for the demonstration and its acceptance criteria.
+**Phase 01 is implemented.** The Angular shell checks the Fastify API and PostgreSQL/PostGIS readiness. Use the [local setup](#phase-01-local-setup) to run it. Planning, search and discovery remain [MVP goals](docs/MVP.md).
 
 > “I'm planning a birthday in Bonn for ten children aged seven to nine. My daughter loves painting.”
 
@@ -21,7 +21,7 @@ HappyKid asks for the date, shows the extracted details and waits for **Find act
 
 ## Initial local setup on Windows
 
-You can prepare Git and the local database now. PostgreSQL is needed for Phase 01 integration tests. Scaffolding and unit tests can start before the database is ready.
+Use steps 1–5 for the foundation. The pgvector instructions in steps 6–7 are for a later phase. Builds and unit tests need no database.
 
 ### 1. Check the development tools
 
@@ -139,11 +139,11 @@ Check that each database reports its own name, an extension version and a cosine
 | Access denied during installation | Run the x64 Native Tools prompt as administrator. |
 | Unresolved `float_to_shortest_decimal_bufn` on PostgreSQL 17.0–17.2 | Update to PostgreSQL 17.3 or later as described in the [Windows troubleshooting notes](https://github.com/pgvector/pgvector#installation-notes---windows). |
 
-## Planned local setup
+## Phase 01 local setup
 
-The commands below depend on files and scripts that **do not exist yet**. The [Phase 01 plan](docs/plans/01-project-foundation.md) covers dependency approval, workspace creation, the lockfile, migrations and the environment template.
+Use Node 24 (24.15 or newer), npm 11 and the two databases from steps 3–5. See the [Phase 01 verification record](docs/plans/01-project-foundation.md#verification-record).
 
-### First run after Phase 01
+### First run
 
 From the project root in PowerShell, install the locked dependencies and create the local environment file if absent.
 
@@ -171,9 +171,29 @@ Before the first browser test, run `npx.cmd playwright install chromium` once af
 
 ### Phase 01 smoke check
 
-Once the foundation is implemented, run `npm.cmd run db:migrate` followed by `npm.cmd run dev`. Open `http://localhost:4200`. Expect the fixture label and a ready status. A successful `/health/live` response only proves that the process is running. Check `/health/ready` for migration and PostGIS status.
+From the root in PowerShell:
 
-### Full MVP startup
+```powershell
+npm.cmd run db:migrate
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:4200`. Expect **Internal fixture demo** and **System ready**. The Angular server proxies `/health` and `/api` to the loopback API on `PORT`. The browser reloads frontend changes. Restart the command after changing API or shared TypeScript. Stop both servers with Ctrl+C.
+
+A 200 from `/health/live` indicates the API is running. A 503 from `/health/ready` means the database, migration or PostGIS needs attention. Check the URL, run the migration explicitly, then select **Retry**. Only simple PostgreSQL URLs without query parameters are supported in this phase.
+
+### Verify Phase 01
+
+```powershell
+npm.cmd run build
+npm.cmd test
+npm.cmd run test:integration
+npm.cmd run test:e2e
+```
+
+Integration and browser tests migrate the separate test database. Playwright starts its own local servers on ports 13000 and 14200. No live model or telemetry account is required. Leave the optional OTLP endpoint unset for offline use.
+
+### Full MVP startup (planned)
 
 Once the catalog and fixture loader are implemented, start the demo from the repository root.
 
@@ -185,19 +205,19 @@ npm.cmd run dev
 
 The planned development server prints the local URL and proxies API requests to Fastify. Open the printed address. The UI should identify fixture mode and show English content, EUR prices and Bonn locations.
 
-### Planned commands
+### Command reference
 
 | Command | Purpose |
 |---|---|
 | `npm run build` | Build the frontend and API |
 | `npm test` | Run unit and shared contract tests |
 | `npm run test:integration` | Exercise PostgreSQL, PostGIS and API integration |
-| `npm run test:evaluations` | Replay conversational and extraction cases |
-| `npm run test:e2e` | Run the parent journeys with Playwright |
-| `npm run benchmark:search` | Measure search against the generated reference dataset |
-| `npm run catalog -- discover --dry-run` | Preview fixture discovery changes without catalog writes |
-| `npm run catalog -- discover --due` | Run due discovery and maintenance tasks once, then exit |
-| `npm run catalog -- review` | Inspect unresolved source candidates |
+| `npm run test:evaluations` | Planned · Replay conversational and extraction cases |
+| `npm run test:e2e` | Check desktop and mobile readiness and retry behavior |
+| `npm run benchmark:search` | Planned · Measure search against the generated reference dataset |
+| `npm run catalog -- discover --dry-run` | Planned · Preview fixture discovery changes without catalog writes |
+| `npm run catalog -- discover --due` | Planned · Run due discovery and maintenance tasks once, then exit |
+| `npm run catalog -- review` | Planned · Inspect unresolved source candidates |
 
 On Windows, use `npm.cmd` where PowerShell restricts the npm script shim. The [phase index](docs/plans/README.md) identifies when each capability becomes available.
 
@@ -218,4 +238,4 @@ A later live trial will require configured OpenAI access, approved public source
 | `tests` | Provider fixtures, integration tests, evaluations and browser journeys |
 | `docs` | Product, architecture, decisions, MVP and feature plans |
 
-Only the documentation structure exists today. Follow [AGENTS.md](AGENTS.md) when implementation begins.
+Follow [AGENTS.md](AGENTS.md) for subsequent phases. The [roadmap](docs/plans/README.md) tracks verified work separately from planned capabilities.

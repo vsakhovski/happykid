@@ -1,0 +1,31 @@
+{
+  "name": "happykid",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build:server": "tsc -b packages/shared apps/api",
+    "build": "npm run build:server && npm run build -w @happykid/web",
+    "dev": "npm run build:server && node --env-file-if-exists=.env scripts/dev.mjs",
+    "test": "npm run build:server && vitest run tests/unit",
+    "test:integration": "npm run build:server && node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run tests/integration",
+    "test:e2e": "npm run build:server && node --env-file-if-exists=.env node_modules/@playwright/test/cli.js test",
+    "db:migrate": "npm run build:server && node --env-file-if-exists=.env apps/api/dist/db/cli.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.0",
+    "vitest": "^4.1.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": "^24.15.0",
+    "npm": "^11"
+  }
+}

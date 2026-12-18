@@ -1,0 +1,25 @@
+import { NodeSDK } from '@opentelemetry/sdk-node';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
+import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+
+export function startTelemetry(endpoint?: string) {
+  if (!endpoint) return;
+  const base = endpoint.replace(/\/$/, '');
+  const sdk = new NodeSDK({
+    serviceName: 'happykid-api',
+    autoDetectResources: false,
+    logRecordProcessors: [],
+    spanProcessors: [new BatchSpanProcessor(
+      new OTLPTraceExporter({url: base + '/v1/traces', timeoutMillis: 1500}),
+      {maxQueueSize: 512, maxExportBatchSize: 64, exportTimeoutMillis: 2000}
+    )],
+    metricReader: new PeriodicExportingMetricReader({
+      exporter: new OTLPMetricExporter({url: base + '/v1/metrics', timeoutMillis: 1500}),
+      exportTimeoutMillis: 2000,
+    }),
+  });
+  sdk.start();
+  return sdk;
+}

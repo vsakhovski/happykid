@@ -6,13 +6,13 @@ When a decision changes, add a dated record, link the superseded decision and up
 
 ## ADR-001 · Angular and TypeScript
 
-**Proposed** — Use Angular 22 with reactive forms and signals, Node.js 24 and shared TypeScript contracts. A single language lets both sides validate the same event draft. A separate backend language would require additional contract synchronization.
+**Approved in Phase 01** — Use Angular 22 with reactive forms and signals, Node.js 24 and shared TypeScript contracts. A single language lets both sides validate the same event draft. A separate backend language would require additional contract synchronization.
 
 Keep the shared package browser-safe. Check [Angular compatibility](https://angular.dev/reference/versions) when creating the lockfile. Revisit the backend choice if later integrations need a different runtime.
 
 ## ADR-002 · API and scheduled command in one codebase
 
-**Proposed** — Use Fastify for HTTP and a finite CLI invocation from a platform scheduler. Both import the catalog and evidence functions. This keeps database ownership clear and leaves only the API and database running continuously.
+**Fastify approved in Phase 01, catalog CLI planned** — Use Fastify for HTTP and a finite CLI invocation from a platform scheduler. Both import the catalog and evidence functions. This keeps database ownership clear and leaves only the API and database running continuously.
 
 An embedded timer would be tied to API uptime. A queue and persistent worker introduce operational overhead. Reconsider them if runs cannot finish reliably within the configured intervals.
 
@@ -30,7 +30,7 @@ Revisit durable orchestration for user-specific processes that must suspend and 
 
 ## ADR-005 · PostgreSQL and PostGIS
 
-**Proposed** — The same database can enforce stable catalog identities, store evidence and filter by indexed geography. A second search engine would require synchronized indexes. PostGIS availability must be checked before declaring readiness.
+**PostgreSQL and PostGIS approved in Phase 01** — The same database can enforce stable catalog identities, store evidence and filter by indexed geography. A second search engine would require synchronized indexes. PostGIS availability must be checked before declaring readiness.
 
 Measure real query plans and relevance before considering a dedicated search service.
 
@@ -84,9 +84,11 @@ Add a runtime translation service when a second interface language is approved. 
 
 ## ADR-014 · Vendor-neutral observability
 
-**Selected direction, proposed libraries** — Use Fastify's Pino integration for logs and OpenTelemetry for metrics and traces. Instrument business operations alongside HTTP and database timing. Anonymous UI diagnostics measure what the parent sees.
+**Baseline libraries approved in Phase 01** — Use Fastify's Pino integration for logs and OpenTelemetry for metrics and traces. Instrument business operations alongside HTTP and database timing. Anonymous UI diagnostics measure what the parent sees.
 
 Minimize telemetry fields and bound export operations. Avoid collecting raw messages for debugging. Choose hosting, retention, alert destinations and dashboards before public use.
+
+Phase 01 uses explicit spans for health requests and probes. The API skips network export when the endpoint is absent. The SDK and exporters use 0.212.0 with metrics and trace SDK 2.5.1 to align peer requirements. Recheck the upstream trace SDK replacement and npm deprecation notices during the next dependency refresh.
 
 ## ADR-015 · Fixture-first external providers
 
