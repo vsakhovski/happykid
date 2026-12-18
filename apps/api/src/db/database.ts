@@ -7,10 +7,13 @@ export function database(connectionString: string) {
   return pool;
 }
 
-export async function probe(pool: pg.Pool): Promise<boolean> {
+export async function probe(pool: pg.Pool | pg.PoolClient): Promise<boolean> {
   const { rows } = await pool.query(`
-    SELECT EXISTS (SELECT FROM happykid_migrations WHERE version='0001_postgis.sql')
-       AND EXISTS (SELECT FROM pg_extension WHERE extname='postgis') AS ready
+    SELECT (SELECT count(*) FROM happykid_migrations WHERE version IN
+              ('0001_postgis.sql', '0002_pgvector.sql', '0003_catalog.sql')) = 3
+       AND (SELECT count(*) FROM pg_extension WHERE extname IN ('postgis', 'vector')) = 2
+       AND NOT EXISTS (SELECT FROM unnest(ARRAY['places','venues','offerings','sources','evidence',
+                         'venue_embeddings']) AS catalog(name) WHERE to_regclass(name) IS NULL) AS ready
   `);
   return rows[0]?.ready === true;
 }

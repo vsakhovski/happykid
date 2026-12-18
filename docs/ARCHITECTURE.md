@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. The remaining system is planned. The [MVP](MVP.md) exercises the design locally against fixtures. The [decisions](DECISIONS.md) explain the alternatives and [phase plans](plans/README.md) sequence delivery.
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Interactive search and later workflows remain planned. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -90,7 +90,7 @@ The illustrative types show the stored values. Shared runtime schemas define all
 | `GET /api/offerings/:id` | Offering ID | Offer, venue, price rules, policies, evidence and source dates. Return an unavailable response for inactive records. |
 | `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions. |
 | `GET /health/live` | None | Process liveness |
-| `GET /health/ready` | None | Required configuration, migration, database and PostGIS status |
+| `GET /health/ready` | None | Required configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. |
 
 Use ordinary JSON for simple replies. For progressive results use a single fetch response with newline-delimited JSON events carrying `revision` and `kind`. Emit `results`, optional `refresh` and terminal `done` or `error`. A refresh replaces the displayed page atomically after reranking. A disconnected refresh preserves the last usable facts with pending items marked uncertain.
 
@@ -146,6 +146,12 @@ Rank each result group lexicographically by supported occasion fit, exact intere
 The API supplies reason codes, typed parameters and evidence IDs. An English template can link a painting interest to the fact that each child takes home a piece of pottery. Offer details show the evidence, its age and the original source. Suppress unsupported comparisons and statistics. See [FR-REC-01 through FR-REC-03](PRODUCT.md#price-and-decision-support).
 
 ## Persistence and lifecycle
+
+The [Phase 02 schema and diagram](plans/02-database-and-catalog.md#table-relationships) cover the first six tables. Discovery candidates and runs remain deferred to Phases 09–10.
+
+`npm run fixtures:load` validates the complete Bonn dataset, takes a session advisory lock and restores only `fixture:bonn:` records. A single transaction reconciles records and invalidates obsolete embeddings. An independent backfill reads up to 16 active descriptions per batch. It normalizes Unicode to NFC, trims and collapses whitespace, and compares SHA-256 hashes. The local `fixture-v1` provider pads recorded leading coordinates to 1,536 dimensions with zeros. Each write locks the affected venue rows and rechecks their hashes and active state. Incomplete batches leave published data intact for the next run.
+
+The CLI reports a correlated JSON summary, bounded counters and coverage, and optional OpenTelemetry export as `happykid-catalog`. Provider traffic and spend are zero in fixture mode.
 
 | MVP table | Key responsibilities and constraints |
 |---|---|

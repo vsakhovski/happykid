@@ -36,6 +36,7 @@ export async function migrate(client: pg.PoolClient, migrations: {version:string
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
+        if (error instanceof Error) Object.assign(error, {migration: version});
         throw error;
       }
     }

@@ -8,5 +8,8 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {},
-  "exports": "./dist/health.js"
+  "exports": {
+    ".": "./dist/health.js",
+    "./catalog": "./dist/catalog.js"
+  }
 }

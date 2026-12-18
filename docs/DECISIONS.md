@@ -36,7 +36,9 @@ Measure real query plans and relevance before considering a dedicated search ser
 
 ## ADR-006 · Relational keys and validated JSONB
 
-**Proposed** — Normalize entity identity, links, search bounds, location and lifecycle. Keep evolving fee schedules, policies and evidence details in validated JSONB. This limits early migrations without hiding frequent search predicates in unstructured documents.
+**Approved in Phase 02 on 2026-12-18** — Normalize entity identity, links, search bounds, location and lifecycle. Keep evolving fee schedules, policies and evidence details in validated JSONB. This limits early migrations without hiding frequent search predicates in unstructured documents.
+
+The [six catalog tables](plans/02-database-and-catalog.md#table-relationships) use stable text IDs. Reserve `fixture:bonn:` for baseline replay. Keep a single administrative parent per venue and separate postal reference points. Evidence references a source and exactly one subject. Introduce discovery and review tables with the workflows in Phases 09–10.
 
 Move a property into a typed column or related table when constraints, reporting or query performance require it.
 
@@ -110,8 +112,8 @@ Keep stable offering IDs for future extension. Do not add pin interfaces, saved-
 
 ## ADR-018 · Semantic similarity in PostgreSQL
 
-**Selected capability, proposed dependency** — Add semantic search for preferences beyond explicit tags. Store source-backed text and its embedding in the catalog database using [pgvector](https://github.com/pgvector/pgvector). This extends ADR-005 and ADR-009. PostGIS still handles geographic distance.
+**pgvector approved in Phase 02 on 2026-12-18** — Store source-backed text and its embedding in the catalog database using [pgvector](https://github.com/pgvector/pgvector). This extends ADR-005 and ADR-009. PostGIS handles geographic distance. Phase 02 stores fixture vectors and verifies exact cosine comparisons. Phase 05 will use them for ranking.
 
 A separate vector service would add synchronization, deployment and recovery work. Exact cosine comparisons are a measurable starting point for the Bonn catalog. Revisit indexing if the search benchmark misses its target, and consider offering-level embeddings if mixed-activity venues yield irrelevant matches.
 
-Vector generation adds one possible live call per preference search plus background work when descriptions change. Keep a structured fallback. Approve the extension before installation and evaluate real German-to-English relevance before a live rollout.
+Vector generation adds one possible live call per preference search plus background work when descriptions change. Keep a structured fallback. Evaluate real German-to-English relevance before a live rollout.

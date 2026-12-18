@@ -2,7 +2,7 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Phase 01 is implemented.** The Angular shell checks the Fastify API and PostgreSQL/PostGIS readiness. Use the [local setup](#phase-01-local-setup) to run it. Planning, search and discovery remain [MVP goals](docs/MVP.md).
+**Phases 01 and 02 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The following parent journey, search and discovery remain [MVP goals](docs/MVP.md).
 
 > “I'm planning a birthday in Bonn for ten children aged seven to nine. My daughter loves painting.”
 
@@ -17,11 +17,12 @@ HappyKid asks for the date, shows the extracted details and waits for **Find act
 | Understand the entire application, contracts and data flow | [Technical architecture](docs/ARCHITECTURE.md) |
 | Understand the trade-offs behind the design | [Decision records](docs/DECISIONS.md) |
 | Find dependencies, tasks, tests and progress | [Implementation plan index](docs/plans/README.md) |
-| Start the first engineering milestone | [01 · Project foundation](docs/plans/01-project-foundation.md) |
+| Inspect the foundation and verification results | [01 · Project foundation](docs/plans/01-project-foundation.md) |
+| Inspect the six tables, relationships and fixture workflow | [02 · Database and catalog](docs/plans/02-database-and-catalog.md) |
 
 ## Initial local setup on Windows
 
-Use steps 1–5 for the foundation. The pgvector instructions in steps 6–7 are for a later phase. Builds and unit tests need no database.
+Use steps 1–7 for the local application and integration tests. Builds and unit tests need no database.
 
 ### 1. Check the development tools
 
@@ -139,9 +140,11 @@ Check that each database reports its own name, an extension version and a cosine
 | Access denied during installation | Run the x64 Native Tools prompt as administrator. |
 | Unresolved `float_to_shortest_decimal_bufn` on PostgreSQL 17.0–17.2 | Update to PostgreSQL 17.3 or later as described in the [Windows troubleshooting notes](https://github.com/pgvector/pgvector#installation-notes---windows). |
 
-## Phase 01 local setup
+<a id="phase-01-local-setup"></a>
 
-Use Node 24 (24.15 or newer), npm 11 and the two databases from steps 3–5. See the [Phase 01 verification record](docs/plans/01-project-foundation.md#verification-record).
+## Local setup
+
+Use Node 24 (24.15 or newer), npm 11 and the two databases from steps 3–7. Both need PostGIS and pgvector. See the [Phase 02 verification record](docs/plans/02-database-and-catalog.md#verification-record).
 
 ### First run
 
@@ -169,20 +172,36 @@ Keep `.env` out of version control. Leave `OTEL_EXPORTER_OTLP_ENDPOINT` unset fo
 
 Before the first browser test, run `npx.cmd playwright install chromium` once after the project's Playwright dependency is installed.
 
-### Phase 01 smoke check
+### Load the catalog and start the application
 
-From the root in PowerShell:
+Run these commands in PowerShell from the repository root.
 
 ```powershell
 npm.cmd run db:migrate
+npm.cmd run fixtures:load
 npm.cmd run dev
 ```
 
 Open `http://127.0.0.1:4200`. Expect **Internal fixture demo** and **System ready**. The Angular server proxies `/health` and `/api` to the loopback API on `PORT`. The browser reloads frontend changes. Restart the command after changing API or shared TypeScript. Stop both servers with Ctrl+C.
 
-A 200 from `/health/live` indicates the API is running. A 503 from `/health/ready` means the database, migration or PostGIS needs attention. Check the URL, run the migration explicitly, then select **Retry**. Only simple PostgreSQL URLs without query parameters are supported in this phase.
+A 200 from `/health/live` indicates the API is running. A 503 from `/health/ready` means the connection, migrations, catalog tables or extensions need attention. Check the URL and both extensions, run the migration explicitly, then select **Retry**. Readiness works with an empty migrated catalog. Only simple PostgreSQL URLs without query parameters are supported.
 
-### Verify Phase 01
+### Fixture replay and recovery
+
+`npm run fixtures:load` requires `PROVIDER_MODE=fixture` and uses `DATABASE_URL`. It restores the reserved `fixture:bonn:` records from [bonn.json](database/fixtures/bonn.json). Local edits to those records will be replaced. Other records are preserved. The dates use 1 April 2027 at 10:00 Europe/Berlin as the demo clock.
+
+The JSON summary should show `outcome: "success"`, 7 places, 22 venues, 33 offerings, 28 sources and 140 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. The browser currently displays health only.
+
+| Result | Recovery |
+|---|---|
+| `schema_not_ready` | Run `npm run db:migrate` against the same database. |
+| `busy` | Let the other fixture load finish, then retry. |
+| Validation or ownership failure | Check the reported field or conflicting identity. The previous catalog remains intact. |
+| `partial` with pending vectors | Publication succeeded. Check the description entries in [embeddings.json](database/fixtures/embeddings.json) and rerun. Unlisted text never triggers a live provider request. |
+
+Failed or incomplete loads exit with a nonzero code. The loader requires no model credentials. All fixture URLs identify synthetic sources whose excerpts are stored locally.
+
+### Verify the workspace
 
 ```powershell
 npm.cmd run build
@@ -193,25 +212,16 @@ npm.cmd run test:e2e
 
 Integration and browser tests migrate the separate test database. Playwright starts its own local servers on ports 13000 and 14200. No live model or telemetry account is required. Leave the optional OTLP endpoint unset for offline use.
 
-### Full MVP startup (planned)
-
-Once the catalog and fixture loader are implemented, start the demo from the repository root.
-
-```powershell
-npm.cmd run db:migrate
-npm.cmd run fixtures:load
-npm.cmd run dev
-```
-
-The planned development server prints the local URL and proxies API requests to Fastify. Open the printed address. The UI should identify fixture mode and show English content, EUR prices and Bonn locations.
-
 ### Command reference
 
 | Command | Purpose |
 |---|---|
 | `npm run build` | Build the frontend and API |
+| `npm run db:migrate` | Apply ordered migrations and verify spatial and vector operations |
+| `npm run fixtures:load` | Restore the synthetic catalog and backfill missing description vectors |
+| `npm run dev` | Start the Angular shell and Fastify API |
 | `npm test` | Run unit and shared contract tests |
-| `npm run test:integration` | Exercise PostgreSQL, PostGIS and API integration |
+| `npm run test:integration` | Exercise PostgreSQL, PostGIS, pgvector, catalog loading and telemetry |
 | `npm run test:evaluations` | Planned · Replay conversational and extraction cases |
 | `npm run test:e2e` | Check desktop and mobile readiness and retry behavior |
 | `npm run benchmark:search` | Planned · Measure search against the generated reference dataset |

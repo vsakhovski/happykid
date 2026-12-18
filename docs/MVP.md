@@ -23,7 +23,7 @@ A successful replay proves the workflow and contracts. It cannot establish how w
 
 ## Demo runbook
 
-Use the [planned local setup](../README.md#planned-local-setup) once the phases are implemented. Start with a dedicated fixture database and provider mode set to `fixture`. Freeze the demo clock at 1 April 2027, 10:00 Europe/Berlin. Use a separate real monotonic clock for measuring elapsed time. The fixture loader must produce the same initial state on repeat runs without touching non-fixture data.
+Use the [local setup](../README.md#local-setup) to load the Phase 02 catalog. The end-to-end journey below requires later phases. Start with a dedicated fixture database and provider mode set to `fixture`. Freeze the demo clock at 1 April 2027, 10:00 Europe/Berlin. Use a separate real monotonic clock for measuring elapsed time. The fixture loader must produce the same initial state on repeat runs without touching non-fixture data.
 
 1. **Start from chat.** Enter “A birthday in Bonn for ten children aged seven to nine. My daughter loves painting.” The assistant fills the form and asks for the date. Supply 18 April 2027. No adult count or budget question blocks the search.
 2. **Check the first selection.** Press **Find activities**. The synthetic **Demo Clay Studio** offers a two-hour workshop for ages 6–12. Show €220 for ten children plus €8 per adult. Include the take-home project and cake policy with links to local evidence. Mark the slot unconfirmed.

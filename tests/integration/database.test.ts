@@ -4,8 +4,32 @@ import pg from 'pg';
 import { testDatabase } from '../../apps/api/src/config.js';
 import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 import { probe } from '../../apps/api/src/db/database.js';
+import { withCatalog } from './catalog-db.js';
 
-test('spatial bootstrap, repeat, checksum and rollback', async () => {
+test('a fresh catalog enforces keys, bounds, subject and description checks', () => withCatalog(async db => {
+  expect(await probe(db)).toBe(true);
+  const place = "INSERT INTO places (id,market,kind,canonical_name,reference_point) VALUES ('p','de-bonn','city','Test','POINT(7 50)')";
+  await db.query(place);
+  await expect(db.query(place)).rejects.toMatchObject({code:'23505'});
+  await db.query(`INSERT INTO venues (id,name,admin_place_id,street_address,location,timezone,last_verified_at)
+    VALUES ('v','Test','p','Demo 1','POINT(7 50)','Europe/Berlin',now())`);
+  await expect(db.query("UPDATE venues SET description='missing hash'")).rejects.toMatchObject({code:'23514'});
+  const offer = `INSERT INTO offerings (id,venue_id,title,format_id,occasion_ids,min_age,max_age)
+    VALUES ('o',$1,'Test','studio','{birthday}',5,$2)`;
+  await expect(db.query(offer,['unknown',8])).rejects.toMatchObject({code:'23503'});
+  await expect(db.query(offer,['v',4])).rejects.toMatchObject({code:'23514'});
+  await db.query(offer,['v',8]);
+  await db.query("INSERT INTO sources (id,canonical_url,language) VALUES ('s','https://example.invalid','de')");
+  const invalidSubjects: (string | null)[][] = [[null,null],['v','o']];
+  for (const ids of invalidSubjects) {
+    await expect(db.query(`INSERT INTO evidence
+      (id,source_id,venue_id,offering_id,fact_key,normalized_value,excerpt,observed_at,verification_method,expires_at)
+      VALUES ('e','s',$1,$2,'test','true','Test',now(),'fixture',now()+interval '1 day')`, ids))
+      .rejects.toMatchObject({code:'23514'});
+  }
+}));
+
+test('spatial and vector bootstrap, repeat, checksum and rollback', async () => {
   const pool = new pg.Pool({connectionString:testDatabase(), connectionTimeoutMillis:3000});
   const schema = 'test_' + randomUUID().replaceAll('-','');
   try {
@@ -16,12 +40,14 @@ test('spatial bootstrap, repeat, checksum and rollback', async () => {
       await migrate(client, files);
       expect(await probe(pool)).toBe(true);
       const result = await client.query(`SELECT postgis_lib_version() AS postgis,
-        (SELECT default_version FROM pg_available_extensions WHERE name = 'vector') AS vector,
+        (SELECT extversion FROM pg_extension WHERE extname = 'vector') AS vector,
+        1 - ('[1,0]'::vector <=> '[1,0]'::vector) AS similarity,
         ST_DWithin('SRID=4326;POINT(7 50)'::geography,'SRID=4326;POINT(7 50.001)'::geography,150) AS nearby`);
       console.log(result.rows[0]);
       expect(result.rows[0].nearby).toBe(true);
+      expect(result.rows[0].similarity).toBe(1);
       expect((await client.query('SELECT version FROM happykid_migrations')).rowCount).toBe(files.length);
-      await expect(migrate(client,[{...files[0]!,sql:'SELECT 1'}])).rejects.toThrow('mismatch');
+      await expect(migrate(client,files.map((f,i)=>i===0?{...f,sql:'SELECT 1'}:f))).rejects.toThrow('mismatch');
 
       await client.query('CREATE SCHEMA ' + schema);
       try {
@@ -29,6 +55,14 @@ test('spatial bootstrap, repeat, checksum and rollback', async () => {
         await expect(migrate(client,[{version:'bad',sql:'CREATE TABLE example(id int); SELECT 1/0'}])).rejects.toThrow();
         expect((await client.query("SELECT to_regclass('example') AS t")).rows[0].t).toBeNull();
         expect((await client.query('SELECT * FROM happykid_migrations')).rowCount).toBe(0);
+        // History is local to this schema. Only extension types and functions come from public.
+        await client.query('SET search_path TO ' + schema + ', public');
+        await migrate(client,files.slice(0,1));
+        expect(await probe(client)).toBe(false);
+        await migrate(client,files);
+        expect(await probe(client)).toBe(true);
+        expect((await client.query('SELECT * FROM venues')).rowCount).toBe(0);
+        expect((await client.query('SELECT count(*) FROM pg_tables WHERE schemaname = $1',[schema])).rows[0].count).toBe('7');
       } finally {
         await client.query('RESET search_path');
         await client.query('DROP SCHEMA ' + schema + ' CASCADE');

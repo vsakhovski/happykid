@@ -1,0 +1,29 @@
+{
+  "queries": {
+    "make a keepsake": [1],
+    "something quiet where everyone can make a keepsake": [1]
+  },
+  "descriptions": {
+    "In einer ruhigen Werkstatt bemalen Kinder Keramik und nehmen ein eigenes Erinnerungsstück mit nach Hause.": [0.95,0.2],
+    "Fold and print illustrated greeting cards in a small sunlit art room.": [0.6,0.8],
+    "Teams use washable paint on a large outdoor wall.": [0,1],
+    "Explore a garden trail, collect leaves and identify herbs.": [0.15,0,1],
+    "Unter einer Sternenkuppel erkunden Kinder die Planeten und beobachten den Nachthimmel.": [0,0,1],
+    "Low climbing walls and soft mats for a guided group challenge.": [0,0,0,1],
+    "An indoor jumping course with padded obstacles and balance games.": [0,0,0,1],
+    "Assemble tiny robots and test their sensors on a marked route.": [0.1,0,1],
+    "In der Backstube kneten und formen Kinder kleine Brote und lernen verschiedene Körner kennen.": [0.35,0,1],
+    "A group percussion room for a guided drum circle.": [0,0,0,0,1],
+    "Find freshwater insects with nets and inspect them under a microscope.": [0,0,1],
+    "Indoor rooms of picture puzzles with a low-sensory quiet area.": [0.3,1],
+    "Mit Farben gestalten Kinder persönliche Stoffbeutel für zu Hause.": [0.8,0.6],
+    "Make a painted keepsake in a quiet craft room.": [1],
+    "Design a kite and learn to fly it with a guide.": [0.5,0,1],
+    "A quiet workshop for painting a small keepsake box to take home.": [1],
+    "Ball games on a small indoor pitch with a team coach.": [0,0,0,1],
+    "Auf einem Waldpfad suchen Kinder Tierspuren und entdecken besondere Baumarten.": [0,0,1],
+    "A reading room with cushions and a small puppet theatre.": [0,1],
+    "Try different instruments and perform a group concert.": [0,0,0,0,1],
+    "A former craft room with wooden printing blocks.": [0.9,0.4]
+  }
+}
