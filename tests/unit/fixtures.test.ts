@@ -28,6 +28,25 @@ test('Bonn baseline covers the demo, named categories and deliberate unknowns', 
   }
 });
 
+test('baseline covers every active address ZIP and validates nested ancestry independently of ZIP coverage', async () => {
+  const data = await readFixtures();
+  const codes = data.places.filter(p=>p.kind==='postalCode').map(p=>p.postal_code);
+  for (const venue of data.venues) {
+    if (!venue.archived_at && venue.postal_code) expect(codes).toContain(venue.postal_code);
+  }
+  const child = data.places.find(p=>p.canonical_name==='Beuel-Mitte')!;
+  expect(child.parent_id).toBe('fixture:bonn:beuel');
+  expect(data.venues.find(v=>v.name==='Demo Paper House')?.admin_place_id).toBe(child.id);
+  expect(()=>parseFixtures({...data,places:data.places.filter(p=>p.postal_code!=='53117')})).not.toThrow();
+  const changeParent = (id:string,parent_id:string) => parseFixtures({
+    ...data,places:data.places.map(p=>p.id===id?{...p,parent_id}:p),
+  });
+  expect(()=>changeParent(child.id,'fixture:bonn:missing')).toThrow('invalid_parent');
+  expect(()=>changeParent(child.id,'fixture:bonn:53117')).toThrow('invalid_parent');
+  expect(()=>changeParent(child.id,child.id)).toThrow();
+  expect(()=>changeParent(child.parent_id!,child.id)).toThrow('invalid_parent');
+});
+
 test('rejects invalid ownership and references, including postal membership and replacement cycles', async () => {
   const data = await readFixtures();
   const district = data.places.find(p=>p.kind==='district')!;
@@ -40,7 +59,6 @@ test('rejects invalid ownership and references, including postal membership and 
     {...data,offerings:[...data.offerings,data.offerings[0]]},
     {...data,venues:data.venues.map(v=>({...v,admin_place_id:postal.id}))},
     {...data,places:data.places.map(p=>p===district?{...p,market:'other'}:p)},
-    {...data,places:data.places.map(p=>p===district?{...p,parent_id:data.places[2]!.id}:p)},
     {...data,evidence:data.evidence.filter(e=>e.fact_key!=='description')},
     {...data,offerings:data.offerings.map(o=>({...o,price_rules:[{basis:'free'}]}))},
     replace(old,{superseded_by_id:old.id}), replace(old,{offering_id:data.offerings[1]!.id}),

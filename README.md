@@ -2,7 +2,7 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Phases 01 and 02 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The following parent journey, search and discovery remain [MVP goals](docs/MVP.md).
+**Phases 01–03 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places and the server can filter geographic candidates. The following parent journey, full venue search and discovery remain [MVP goals](docs/MVP.md).
 
 > “I'm planning a birthday in Bonn for ten children aged seven to nine. My daughter loves painting.”
 
@@ -144,7 +144,7 @@ Check that each database reports its own name, an extension version and a cosine
 
 ## Local setup
 
-Use Node 24 (24.15 or newer), npm 11 and the two databases from steps 3–7. Both need PostGIS and pgvector. See the [Phase 02 verification record](docs/plans/02-database-and-catalog.md#verification-record).
+Use Node 24 (24.15 or newer), npm 11 and the two databases from steps 3–7. Both need PostGIS and pgvector. See the [Phase 03 verification record](docs/plans/03-geographical-search.md#verification-record).
 
 ### First run
 
@@ -163,6 +163,7 @@ Edit `.env` before running migrations. Replace `PASSWORD` with the URL-encoded p
 DATABASE_URL=postgresql://happykid:PASSWORD@localhost:5432/happykid_dev
 TEST_DATABASE_URL=postgresql://happykid:PASSWORD@localhost:5432/happykid_test
 PROVIDER_MODE=fixture
+DEFAULT_POSTAL_RADIUS_KM=10
 PORT=3000
 LOG_LEVEL=info
 BROWSER_DIAGNOSTICS_ENABLED=false
@@ -186,11 +187,25 @@ Open `http://127.0.0.1:4200`. Expect **Internal fixture demo** and **System read
 
 A 200 from `/health/live` indicates the API is running. A 503 from `/health/ready` means the connection, migrations, catalog tables or extensions need attention. Check the URL and both extensions, run the migration explicitly, then select **Retry**. Readiness works with an empty migrated catalog. Only simple PostgreSQL URLs without query parameters are supported.
 
+### Check place lookup
+
+After upgrading from Phase 02, rerun `npm.cmd run fixtures:load` to add Beuel-Mitte, the 53117 postal center and the new center aliases. With the development servers running, try these requests in another PowerShell window.
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:4200/api/places?q=Beu'
+Invoke-RestMethod 'http://127.0.0.1:4200/api/places?q=Bonn%20center'
+Invoke-RestMethod 'http://127.0.0.1:4200/api/places?q=53117'
+```
+
+Expect suggestions for Beuel and Beuel-Mitte, then resolved results for Bonn-Zentrum and 53117 Bonn. Try `Demo%20quarter` for ambiguity or `01234` for an unsupported ZIP. A place lookup never selects a partial match.
+
+The internal candidate query uses `DEFAULT_POSTAL_RADIUS_KM` only for ZIP searches. Omit it for 10 km or supply a positive, finite number and restart the API. Districts include nested areas. Bonn covers the supported market. The [Phase 03 plan](docs/plans/03-geographical-search.md) describes the API and internal filtering rules.
+
 ### Fixture replay and recovery
 
 `npm run fixtures:load` requires `PROVIDER_MODE=fixture` and uses `DATABASE_URL`. It restores the reserved `fixture:bonn:` records from [bonn.json](database/fixtures/bonn.json). Local edits to those records will be replaced. Other records are preserved. The dates use 1 April 2027 at 10:00 Europe/Berlin as the demo clock.
 
-The JSON summary should show `outcome: "success"`, 7 places, 22 venues, 33 offerings, 28 sources and 140 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. The browser currently displays health only.
+The JSON summary should show `outcome: "success"`, 9 places, 22 venues, 33 offerings, 28 sources and 140 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. The browser currently displays health only.
 
 | Result | Recovery |
 |---|---|

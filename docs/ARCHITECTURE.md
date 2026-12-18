@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Interactive search and later workflows remain planned. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Interactive search and later workflows remain planned. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -46,9 +46,10 @@ One API process serves the built Angular files and HTTP endpoints. During develo
 Use the Angular form as the one editable draft. A signal holds the result revision and response state. Contextual chat controls bind to the same fields. A message proposes changes to the draft, and only explicit user edits, clears or supported extractions update it.
 
 ```typescript
-type SearchLocation =
-  | { kind: 'postalCode' | 'city' | 'district', placeId: string }
-  | { kind: 'metroWide' }
+type SearchLocation = {
+  kind: 'postalCode' | 'district' | 'city'
+  placeId: string
+}
 
 type Budget =
   | { basis: 'total' | 'perChild' | 'perParticipant', amountMinor: number }
@@ -60,7 +61,7 @@ interface EventCriteria {
   childCount: number | null
   childAges: number[] | { min: number, max: number } | null
   location: SearchLocation | null
-  explicitDistanceKm: number | null
+  locationPreference: 'preferred' | 'required' | null
   adultCount: number | null
   budget: Budget | null
   interests: string[]
@@ -75,7 +76,7 @@ interface EventCriteria {
 The illustrative types show the stored values. Shared runtime schemas define allowed taxonomy IDs, preference strength and validation. Separate occasion, interests and offering format. A null value means unanswered or cleared. Zero is a valid explicit adult count. A missing patch key leaves that field unchanged.
 
 1. For a form edit, validate locally and advance the draft revision. Do not query on each keystroke. Debounce and cache completed place queries.
-2. For chat, pass the current draft, pending question, current revision and relevant message. A structured model result proposes a patch, ambiguity or comparison. Validate field types and explicit textual support. Never accept model-provided prices, SQL or URLs as catalog facts.
+2. For chat, pass the current draft, pending question, current revision and relevant message. A structured model result proposes a patch, ambiguity or comparison. Validate field types and explicit textual support. Resolve the full location phrase against supported places, including aliases such as “Bonn center”. A city qualifying a district or ZIP does not replace the more specific place. Prefer the party destination over a home or school address. Extract location preference only from explicit language. Leave plain place names unspecified. A new area clears the old preference unless restated. Ask about ambiguous locations or unsupported strict distance requirements. Never accept model-provided prices, SQL or URLs as catalog facts.
 3. Derive required questions from validation. Use fixed localized prompts and the existing input controls. Resolve relative dates using the Bonn clock and clarify ambiguous dates or currency bases.
 4. When a parent explicitly searches, validate again on the server. Incomplete searches return focused questions. Keep old results visibly outdated after edits. Cancel obsolete work and discard delayed events for old revisions.
 5. The same search function handles chat and direct form submissions. Show results before optional source refresh. Keep manual planning available if the model fails.
@@ -85,8 +86,8 @@ The illustrative types show the stored values. Shared runtime schemas define all
 | Interface | Input | Output and failure behavior |
 |---|---|---|
 | `POST /api/plan` | Message, criteria, revision, pending question and optional displayed offer IDs | Validated patch, question or grounded comparison. Explicit search intent can return search events in the same response. Provider failure leaves manual editing available. |
-| `POST /api/search` | Criteria, revision, optional cursor and explicit area expansion | Initial matches and uncertain offers, effective area, next cursor and optional verified updates |
-| `GET /api/places?q=…` | A postal or name prefix | Limited supported place IDs and labels with location kinds. Zero and ambiguous results stay distinct. |
+| `POST /api/search` | Criteria, revision and optional cursor | Initial matches and uncertain offers, effective area, optional widening suggestion, next cursor and optional verified updates |
+| `GET /api/places?q=…` | One ZIP, name, alias or prefix, 1–200 trimmed characters | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Invalid queries return 400 and database outages return 503. |
 | `GET /api/offerings/:id` | Offering ID | Offer, venue, price rules, policies, evidence and source dates. Return an unavailable response for inactive records. |
 | `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions. |
 | `GET /health/live` | None | Process liveness |
@@ -100,11 +101,24 @@ Return machine-readable error codes and field names, without echoing invalid per
 
 ### Location and candidate retrieval
 
+Phase 03 exposes only place lookup under `/api`. The API uses `createGeography` with the database pool and validated `DEFAULT_POSTAL_RADIUS_KM`. One read loads the small Bonn place list for local matching. A separate internal query resolves a selected ID and kind, returns the effective area and flags candidates. Flexible local searches also return the verified Bonn city ID as `wideningTarget`. See the [geography contracts](plans/03-geographical-search.md#3-contracts-api-and-database-queries).
+
+The `geography.lookup` and `geography.candidates` spans share the `geography.duration` histogram in seconds. The `geography.candidates` histogram measures retrieved venues before eligibility. Use bounded operation, outcome and area categories. Keep raw searches, location IDs, coordinates and SQL values out of logs, metrics and spans.
+
 - Store postal codes as text. Normalize case, Unicode and whitespace for names. Resolve explicit aliases within the supported market. Resolve IDs server-side and scope all queries to the configured catalog.
 - Store venue and place coordinates as `geography(Point,4326)`, constructed in longitude, latitude order. Index venue locations with GiST. Index place identifiers, normalized postal codes, venue membership and active offering lookups.
-- Use administrative membership for city and district searches. A postal code defaults to 10 km around its center. An explicit chat distance replaces that default and uses the selected place's reference point. Confirm any adjustment of an explicit limit.
-- Use separate SQL paths for administrative and radius searches. Convert kilometers to meters for [ST_DWithin](https://postgis.net/docs/ST_DWithin.html). Compute distance for candidates before presentation rounding. Apply location and known hard exclusions early, retaining unknown values for evaluation.
-- Batch-load candidate facts and evidence. Avoid per-result queries. Rank eligible results before pagination so an arbitrary nearest-neighbor cutoff cannot hide a stronger match.
+- Select one area. Use the inclusive 10 km configurable ZIP default around the stored postal center with [ST_DWithin](https://postgis.net/docs/ST_DWithin.html) in metres. A missing center requires a supported alternative. Never infer coordinates from venue addresses. A city selects its entire supported market. Label that coverage before searching.
+- Use the existing district kind for nested named areas. Validate same-market ancestry to a city and reject cycles, missing or postal parents. Match the selected area plus descendants via a scoped recursive query on `places.parent_id`. Each venue keeps its most specific verified assignment. Keep postal centers separate.
+- Return one internal `{ venueId, withinSelectedArea }` per active candidate. Required local searches apply the area predicate in SQL. Metro-wide searches include the entire active market. For preferred or unspecified local searches retrieve the active market once and flag membership. Omit custom distance criteria, per-venue distances and proximity scores.
+- Batch-load candidate facts. Evaluate structured eligibility and pricing once per offering. Partition by membership before semantic ranking and pagination. Keep outside candidates out of local results and per-result verification. Benchmark this single pass against retrieving outside candidates only when needed.
+
+### Widening a local search
+
+Count distinct venue IDs with at least one recommended offer before pagination. Count distinct eligible offering IDs separately. Omit uncertain offers, duplicates and inactive records. Do not calculate alternatives for required or metro-wide searches. For unspecified local intent suggest widening below five venues. For preferred intent allow a compact suggestion even at five or more.
+
+Include `widening: { target: { kind: 'city', placeId }, additionalVenueCount, additionalOfferingCount }` only for a positive additional venue count. Use the canonical city ID in the same market. The count requires no ranking, embedding, web verification or model call. If unavailable, preserve local results and the manual action for flexible searches. Refresh or remove the suggestion on eligibility changes. Ignore stale revisions.
+
+On acceptance remember only the original location and preference in page memory. Set the city and clear the local preference. Returning restores those two fields on the latest draft. In both directions advance the revision, clear the cursor and run the ordinary search from page one. Discard the return state on use, a manual location change or reset. See [Phase 05](plans/05-venue-search-and-ranking.md#counted-search-widening).
 
 ### Eligibility and money
 
@@ -141,7 +155,7 @@ The proposed live model is [OpenAI text-embedding-3-small](https://developers.op
 
 ### Ranking and explanations
 
-Rank each result group lexicographically by supported occasion fit, exact interest matches, semantic similarity when available, relevant food and adult preferences, location relevance, comparable budget headroom, supported distinguishing features and stable ID. Omit unanswered preference dimensions. Prefer distinct venues on the first page. Return five recommended and three uncertain offers initially.
+Rank each result group lexicographically by supported occasion fit, exact interest matches, semantic similarity when available, relevant food and adult preferences, comparable budget headroom, supported distinguishing features and stable ID. Omit unanswered preference dimensions. Prefer distinct venues on the first page. Return five recommended and three uncertain offers initially.
 
 The API supplies reason codes, typed parameters and evidence IDs. An English template can link a painting interest to the fact that each child takes home a piece of pottery. Offer details show the evidence, its age and the original source. Suppress unsupported comparisons and statistics. See [FR-REC-01 through FR-REC-03](PRODUCT.md#price-and-decision-support).
 
@@ -194,7 +208,7 @@ An interactive search checks only missing or stale facts that could change the s
 
 ## Language, privacy and operations
 
-English typed message resources and `Intl` handle labels, plurals, currency, dates and distances. Use `en-GB` for formatting and `Europe/Berlin` for market time. Preserve date-only values as local calendar dates. Handle daylight-saving gaps and repeated hours explicitly. Preserve original German source text, venue names and addresses. A later locale can reuse the same catalog.
+English typed message resources and `Intl` handle labels, match counts, currency, dates and the default ZIP area label. Use `en-GB` for formatting and `Europe/Berlin` for market time. Preserve date-only values as local calendar dates. Handle daylight-saving gaps and repeated hours explicitly. Preserve original German source text, venue names and addresses. A later locale can reuse the same catalog.
 
 Emit Pino JSON logs to stdout and OpenTelemetry metrics and traces via optional OTLP/HTTP. Start instrumentation before the application. Correlate logs with request, trace or job IDs. Use only bounded metric dimensions such as route template, operation, provider and outcome. Keep secrets, exact locations, family data, URL queries, SQL parameters and model content out of telemetry.
 

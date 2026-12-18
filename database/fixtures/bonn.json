@@ -13,7 +13,7 @@
       "kind": "district",
       "market": "de-bonn",
       "canonical_name": "Bonn-Zentrum",
-      "aliases": ["Zentrum","Mitte","Demo quarter"],
+      "aliases": ["Zentrum","Mitte","Demo quarter","Bonn center","Bonn centre"],
       "parent_id": "fixture:bonn:city",
       "reference_point": [7.1,50.73]
     },
@@ -25,6 +25,14 @@
       "aliases": ["Bonn-Beuel","Demo quarter"],
       "parent_id": "fixture:bonn:city",
       "reference_point": [7.12,50.73]
+    },
+    {
+      "id": "fixture:bonn:beuel-mitte",
+      "kind": "district",
+      "market": "de-bonn",
+      "canonical_name": "Beuel-Mitte",
+      "parent_id": "fixture:bonn:beuel",
+      "reference_point": [7.12,50.729]
     },
     {
       "id": "fixture:bonn:bad",
@@ -58,6 +66,14 @@
       "canonical_name": "53173 Bonn",
       "postal_code": "53173",
       "reference_point": [7.15,50.69]
+    },
+    {
+      "id": "fixture:bonn:53117",
+      "kind": "postalCode",
+      "market": "de-bonn",
+      "canonical_name": "53117 Bonn",
+      "postal_code": "53117",
+      "reference_point": [7.1,50.82]
     }
   ],
   "venues": [
@@ -78,7 +94,7 @@
     {
       "id": "fixture:bonn:paper",
       "name": "Demo Paper House",
-      "admin_place_id": "fixture:bonn:beuel",
+      "admin_place_id": "fixture:bonn:beuel-mitte",
       "street_address": "Demoweg 2",
       "postal_code": "53225",
       "location": [7.12,50.729],

@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Detailed plans are available for [01 · Project foundation](01-project-foundation.md), [02 · Database and catalog](02-database-and-catalog.md) and [05 · Venue search and ranking](05-venue-search-and-ranking.md). The remaining rows describe future work. Phase 03 has not started.
+Detailed plans are available for [01 · Project foundation](01-project-foundation.md), [02 · Database and catalog](02-database-and-catalog.md), [03 · Geographical search](03-geographical-search.md) and [05 · Venue search and ranking](05-venue-search-and-ranking.md). Phases 01–03 are verified. Phase 04 awaits separate approval.
 
 Use [product requirements](../PRODUCT.md) for user-visible behavior, [technical architecture](../ARCHITECTURE.md) for shared contracts, [decisions](../DECISIONS.md) for rationale and [MVP checks](../MVP.md#release-checks) for release evidence.
 
@@ -12,11 +12,11 @@ The number sets the usual delivery order. Dependencies identify which work must 
 |---|---|---|---|---|
 | 01 | [Project foundation](01-project-foundation.md) | — | Reproducible workspace, PostGIS bootstrap, browser health view and correlated telemetry | Verified |
 | 02 | [Database and catalog](02-database-and-catalog.md) | 01 | pgvector migration, 22 venues, 33 offerings and 20 reusable description vectors | Verified |
-| 03 | Geographical search | 02 | Bonn place resolution, alias tests, membership and radius boundaries | Planned |
+| 03 | [Geographical search](03-geographical-search.md) | 02 | ZIP coverage, nested area membership, preference contracts and market candidates | Verified |
 | 04 | Eligibility and pricing | 02 | Table-driven tests covering supervision, unknown adult charges and inclusive caps | Planned |
-| 05 | [Venue search and ranking](05-venue-search-and-ranking.md) | 03, 04 | Structured and semantic ranking, fallback, pagination and benchmark dataset | Planned |
-| 06 | Planning interface | 05 | Responsive form, typed English controls and basic priced results without AI | Planned |
-| 07 | AI assistant | 06 | Thirty repeatable conversations, corrections and fallback to manual editing | Planned |
+| 05 | [Venue search and ranking](05-venue-search-and-ranking.md) | 03, 04 | Structured and semantic ranking, distinct eligible venue counts, fallback, pagination and benchmarks | Planned |
+| 06 | Planning interface | 05 | Responsive form, priced results and reversible area widening without AI | Planned |
+| 07 | AI assistant | 06 | Thirty repeatable conversations, location preference extraction, widening consent, corrections and manual fallback | Planned |
 | 08 | Recommendations and evidence | 06 | Evidence-backed highlights, original sources, uncertainty and comparison inputs | Planned |
 | 09 | Venue discovery | 03 | Fixture web search, page parsing, geocoding, changed-description embeddings and idempotent publication | Planned |
 | 10 | Catalog maintenance | 09 | Due-task scheduling, locking, dry runs, controlled archival and recovery | Planned |
@@ -50,8 +50,8 @@ flowchart LR
 |---|---|---|
 | FR-PLAN-01, FR-PLAN-02, FR-PLAN-03 | 04, 06, 07 | M01, M02 |
 | FR-CHAT-01, FR-CHAT-02, FR-CHAT-03 | 06, 07, 08 | M01, M02, M05 |
-| FR-GEO-01, FR-GEO-02, FR-GEO-03 | 02, 03, 05 | M04 |
-| FR-SEARCH-01, FR-SEARCH-02, FR-SEARCH-03, FR-SEARCH-04 | 04, 05, 06, 08 | M02, M03, M04, M05 |
+| FR-GEO-01, FR-GEO-02, FR-GEO-03 | 02, 03, 05, 06, 07 | M04 |
+| FR-SEARCH-01, FR-SEARCH-02, FR-SEARCH-03, FR-SEARCH-04 | 03, 04, 05, 06, 07, 08 | M02, M03, M04, M05 |
 | FR-SEARCH-05 | 02, 05, 06, 07, 09, 10, 12 | M10, M11, M13 |
 | FR-PRICE-01, FR-PRICE-02, FR-PRICE-03 | 04, 06 | M02, M03 |
 | FR-REC-01, FR-REC-02, FR-REC-03 | 04, 08 | M03, M05 |

@@ -7,7 +7,10 @@ async function main() {
   const { buildApp } = await import('./app.js');
   const { database, probe } = await import('./db/database.js');
   const pool = database(settings.DATABASE_URL);
-  const app = buildApp({level: settings.LOG_LEVEL, check: () => probe(pool)});
+  const { createGeography } = await import('./geography/index.js');
+  const geography = createGeography(pool,settings);
+  const app = buildApp({level: settings.LOG_LEVEL, check: () => probe(pool),
+    lookup: geography.lookup});
   app.addHook('onClose', async () => { await pool.end(); });
   let closing = false;
   async function close() {

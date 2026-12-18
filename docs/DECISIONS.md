@@ -44,7 +44,7 @@ Move a property into a typed column or related table when constraints, reporting
 
 ## ADR-007 · Postal codes and cities
 
-**Selected** — Request only a postal code or city. Use a 10 km configurable postal default, administrative boundaries for cities and an explicit Bonn-wide fallback. Honor a volunteered distance and label its reference point.
+**Superseded by [ADR-019](#adr-019--search-areas-and-widening)** — The original approach used a configurable postal default, administrative boundaries for cities and a separate Bonn-wide fallback. It allowed parents to override the distance, which made it possible to narrow an area around a named reference point.
 
 Postal centers are approximate. Never imply journey time or a precise home location. Maps, device geolocation and home address lookups are outside this release.
 
@@ -117,3 +117,21 @@ Keep stable offering IDs for future extension. Do not add pin interfaces, saved-
 A separate vector service would add synchronization, deployment and recovery work. Exact cosine comparisons are a measurable starting point for the Bonn catalog. Revisit indexing if the search benchmark misses its target, and consider offering-level embeddings if mixed-activity venues yield irrelevant matches.
 
 Vector generation adds one possible live call per preference search plus background work when descriptions change. Keep a structured fallback. Evaluate real German-to-English relevance before a live rollout.
+
+## ADR-019 · Search areas and widening
+
+**Selected on 2026-12-18** — Supersedes [ADR-007](#adr-007--postal-codes-and-cities). Resolve a single ZIP, district or city from the form or chat. Only ZIP searches use a distance, the server's 10 km default. A district uses membership and a city selects its entire supported metropolitan catalog. “Bonn center” identifies Bonn-Zentrum. No custom distance, boundary polygons or per-venue distance calculation are needed.
+
+The original rule offered a wider count below five matching offerings so families could find options outside a default cutoff. [ADR-020](#adr-020--local-preferences-and-venue-counts) supersedes the direct district membership and widening rules while retaining the three area choices.
+
+## ADR-020 · Local preferences and venue counts
+
+**Geographic filtering approved in Phase 03 on 2026-12-18** — Refines [ADR-019](#adr-019--search-areas-and-widening). A named area includes its descendants. Reuse the place hierarchy and validate ancestry. Require postal coverage of the active demo addresses and offer supported alternatives for an unknown ZIP.
+
+Phase 03 resolves names and aliases locally from nine supported places. The candidate query verifies the selected ID, kind and market and returns a city target only when widening is allowed. This keeps ambiguity, unsupported ZIPs and empty local results distinct. PostGIS applies the configured ZIP cutoff with a 10-nanometre tolerance for geodesic rounding. Eligibility counts, prompts and return navigation remain future work.
+
+A parent who says “only Beuel” has set a requirement. A parent who says “preferably Beuel” is open to other areas. Unqualified input stays unspecified. Keep local results separate and widen only on acceptance. Store one reversible area change in page memory.
+
+Five packages at one studio offer a single choice of venue. Use distinct eligible venues for invitation thresholds and show activity counts separately. Start with prominent invitations below three venues and inline suggestions at three or four. At five or more keep the manual option, with a compact count for explicitly preferred areas. Suppress widening entirely for required and metro-wide searches. Validate these thresholds and the postal default with parents.
+
+Use one market pass with a membership flag for flexible local searches. Compare with on-demand retrieval at the Phase 05 benchmark. Required local queries can filter early. Neither approach needs an external provider call for wider counts.

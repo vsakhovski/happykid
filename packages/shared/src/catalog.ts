@@ -17,7 +17,7 @@ export const placeSchema = z.strictObject({
   canonical_name: text, aliases: z.array(text).default([]),
   parent_id: identifier.optional(), postal_code: postal.optional(), reference_point: point,
 }).refine(p => (p.kind === 'district') === (p.parent_id !== undefined) && p.parent_id !== p.id,
-  'Only districts have a parent city')
+  'Districts require a parent area. Cities and postal centers are roots.')
   .refine(p => (p.kind === 'postalCode') === (p.postal_code !== undefined), 'Postal center requires a code');
 
 export const venueSchema = z.strictObject({

@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { metrics, trace, context, SpanKind, SpanStatusCode, type Span } from '@opentelemetry/api';
 import Fastify, { type FastifyRequest } from 'fastify';
 import { live, readiness } from '@happykid/shared';
+import { placeQuery, type PlaceResolution } from '@happykid/shared/geography';
+import { databaseUnavailable } from './geography/lookup.js';
 
 type Options = {
   check: () => Promise<boolean>;
+  lookup?: (query:string, parent?:Span) => Promise<PlaceResolution>;
   level?: string;
   sink?: {write: (message: string) => void};
 };
@@ -21,7 +24,7 @@ async function boundedCheck(check: Options['check']) {
   } finally { clearTimeout(timer); }
 }
 
-export function buildApp({check, level = 'info', sink}: Options) {
+export function buildApp({check, lookup, level = 'info', sink}: Options) {
   const app = Fastify({
     logger: {level, stream: sink},
     logController: new Fastify.LogController({disableRequestLogging:true}),
@@ -53,6 +56,16 @@ export function buildApp({check, level = 'info', sink}: Options) {
       ...(ids?.traceFlags ? {traceId:ids.traceId, spanId:ids.spanId} : {})}, 'http.completed');
   });
   app.get('/health/live', async () => live.parse({status:'ok'}));
+  app.get('/api/places', async (request,reply) => {
+    const parsed = placeQuery.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({code:'invalid_query',field:'q'});
+    try {
+      if (lookup) return await lookup(parsed.data.q,spans.get(request));
+    } catch (error) {
+      if (!databaseUnavailable(error)) throw error;
+    }
+    return reply.code(503).send({code:'places_unavailable'});
+  });
   app.get('/health/ready', async (req,reply) => {
     const parent = spans.get(req)!;
     const span = tracer.startSpan('database.readiness', {}, trace.setSpan(context.active(),parent));

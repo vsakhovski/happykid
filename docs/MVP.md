@@ -14,7 +14,7 @@ See [product requirements](PRODUCT.md), [technical architecture](ARCHITECTURE.md
 | Inventory | At least 20 synthetic venues and 30 distinct offerings across at least five activity categories |
 | Occasions | Birthdays and hosted group activities |
 | Planning | Chat and direct form, explicit search, editable corrections and contextual clarification |
-| Search | ZIP or city, eligibility, price calculation, semantic matching over venue descriptions, evidence-based ranking and uncertainty |
+| Search | ZIP default, nested named areas, whole metropolitan catalog, optional location preference, reversible widening by suitable venue count, pricing and evidence-backed ranking |
 | Catalog | Full scheduled discovery, source verification, updates, deduplication, archival and recovery |
 | Integrations | Same planning and maintenance paths, deterministic AI, search, website and geocoding responses |
 | Operations | Local build, PostgreSQL/PostGIS, logs, metrics, traces and privacy checks |
@@ -28,7 +28,7 @@ Use the [local setup](../README.md#local-setup) to load the Phase 02 catalog. Th
 1. **Start from chat.** Enter “A birthday in Bonn for ten children aged seven to nine. My daughter loves painting.” The assistant fills the form and asks for the date. Supply 18 April 2027. No adult count or budget question blocks the search.
 2. **Check the first selection.** Press **Find activities**. The synthetic **Demo Clay Studio** offers a two-hour workshop for ages 6–12. Show €220 for ten children plus €8 per adult. Include the take-home project and cake policy with links to local evidence. Mark the slot unconfirmed.
 3. **Correct the plan.** Enter four adults. The draft changes immediately. After applying it, the price is €252. Enter a total cap of €250 and apply again. The studio disappears. A suitable lower-priced alternative remains.
-4. **Try the form alone.** Simulate an unavailable model response. Change the location to a seeded Bonn postal code. Verify that the 10 km default filters correctly and that a wider search requires an explicit action.
+4. **Try the form alone.** Simulate an unavailable model response. Verify “Bonn center” selects Bonn-Zentrum. Try ZIP 53117. Switch to a local search with fewer than five suitable venues and a qualifying option just outside. Check distinct venue and activity counts, decline once, then widen. Edit the budget and return to the original area. Confirm that the budget edit survives.
 5. **Show discovery.** Preview the next fixture batch with `npm run catalog -- discover --dry-run`. Then run `npm run catalog -- discover --due`. Verify one new offering, a changed price, a review candidate and a closure. Replay an eligible batch and confirm stable counts and IDs.
 6. **Show recovery.** Run the timeout and empty-search scenarios. Existing offers stay available and unresolved facts are labeled. Inspect a correlated trace and sanitized run summary. Confirm zero external provider traffic.
 
@@ -51,7 +51,7 @@ Fixture-only controls may advance the synthetic clock and select a recorded resp
 | M01 | Replay at least 30 conversational scenarios. Required values are requested, no missing critical fact is invented, and explicit edits survive delayed responses. |
 | M02 | A complete form search works without a model, adult count or budget. Every visible offer states a price basis or explicit uncertainty. |
 | M03 | Exercise all five [price examples](PRODUCT.md#price-and-decision-support), age boundaries, mixed ages, capacity, closures and supervision. Zero known hard violations appear in recommendations. |
-| M04 | Verify postal boundaries inside, at and outside 10 km, city membership beyond 10 km, a volunteered 5 km limit, ambiguous input and explicit expansion. |
+| M04 | Verify ZIP coverage, an unknown ZIP, 10 km boundaries, district aliases, nested membership and metro scope. Compare “only Beuel”, “preferably Beuel” and “in Beuel”. Check 0–2, 3–4 and 5+ suitable venue invitations, including one venue with five packages and one 10 metres outside. Exclude uncertain and disqualified offers. Verify consent, reversible widening, and no prompt on required or metro searches. |
 | M05 | Every factual highlight links to supporting evidence. Unsupported popularity claims are absent. An unknown cake policy for a cake-required search appears only under **Needs confirmation**. |
 | M06 | Repeat discovery batches without duplicate offerings. Changed facts update in place. Unchanged pages cause zero AI extraction calls. |
 | M07 | Test confirmed closure, three qualifying misses over 14 days, temporary provider outage and verified reactivation. No accidental mass archival. |
@@ -60,7 +60,7 @@ Fixture-only controls may advance the synthetic clock and select a recorded resp
 | M10 | Prove zero external calls and zero spend in fixture mode. Form search needs no generation call. Use at most one fixture query embedding per preference search and none for empty preferences. An ordinary chat turn invokes interpretation at most once. |
 | M11 | On a documented reference machine, target local edits under 100 ms, database search p95 below 500 ms over 10,000 generated offerings and initial visible results p95 under two seconds. Report sample size, warm-up, input set, hardware and timings. |
 | M12 | Repeat the primary journey with Playwright on desktop and a 375 px viewport. Check keyboard operation, visible focus, labels, accessible status feedback and English price/date rendering. |
-| M13 | With deterministic vectors, “make a keepsake” promotes a pottery venue over an unrelated equally eligible venue. A closer vector outside the radius or above budget stays excluded. Verify unchanged descriptions skip embedding, changed descriptions invalidate old vectors, archived venues disappear and provider failure restores structured ranking. Run M11 with semantic search enabled. Fixture similarity tests verify ordering only. Validate real multilingual relevance later. |
+| M13 | With deterministic vectors, “make a keepsake” promotes a pottery venue over an unrelated equally eligible venue. A closer vector outside the selected area or above budget stays excluded from the current results. Verify unchanged descriptions skip embedding, changed descriptions invalidate old vectors, archived venues disappear and provider failure restores structured ranking. Run M11 with semantic search enabled. Fixture similarity tests verify ordering only. Validate real multilingual relevance later. |
 
 The completion record must identify the tested revision, environment, commands, pass/fail results, benchmark report and any unresolved limitations. A skipped mandatory check stays open.
 

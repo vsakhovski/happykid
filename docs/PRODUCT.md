@@ -20,7 +20,7 @@ The initial user is an English-speaking parent organizing a birthday or hosted g
 
 | ID | Requirement |
 |---|---|
-| FR-PLAN-01 | Require an occasion, calendar date, child count and child ages or inclusive age range. Ask for a postal code or city. Accept an explicit Bonn-wide search instead. |
+| FR-PLAN-01 | Require an occasion, calendar date, child count and child ages or inclusive age range. Ask for one ZIP, named area or city. Show the area in the editable form. Let the parent correct or clear an optional location preference without requiring another answer. |
 | FR-PLAN-02 | Keep adult count, budget, interests, food, adult preferences, preferred start time and duration optional. Distinguish missing answers from zero, a cleared field and explicit flexibility. |
 | FR-PLAN-03 | Present one editable draft. Reveal extracted optional fields in the preferences section. An edit marks older results out of date until the parent applies changes. |
 | FR-CHAT-01 | Extract only explicit facts. Ask about ambiguous critical details and conflicting counts. Group related questions. A clear correction replaces only the specified values. |
@@ -33,14 +33,32 @@ The occasion describes the parent's intent. An interest describes what the child
 
 | ID | Requirement |
 |---|---|
-| FR-GEO-01 | Resolve German postal codes, Bonn and supported districts, including known aliases. Preserve leading zeros. Ask for confirmation of ambiguous results. For an unknown location, offer correction or an explicit Bonn-wide search. |
-| FR-GEO-02 | Use a configurable 10 km default around a postal-code center. Use administrative membership for city or district searches. Label distances as approximate straight-line measurements from the named reference point. |
-| FR-GEO-03 | Honor an explicit limit volunteered in chat, show a removable summary and identify the origin. If the origin is unresolved, ask before dropping the limit. No map, radius field, device permission or home address. |
+| FR-GEO-01 | Resolve German ZIPs and named areas, including aliases. Preserve leading zeros. Resolve “Bonn center” to Bonn-Zentrum. Prefer an explicit party destination over background information. Clarify ambiguity. For unsupported ZIPs explain the coverage gap and offer a named area or the Bonn area. |
+| FR-GEO-02 | Use a configurable default of 10 km around the ZIP center. A named area includes its neighborhoods. A city searches the whole supported metropolitan catalog. Show the area and ZIP default before searching. Show district and address when available on cards. |
+| FR-GEO-03 | Use the same three area choices in chat and the form. If a parent requires a custom distance, explain the available choices without claiming to enforce it. No map, radius field, proximity ranking, per-venue distances, device permission or home address. |
 | FR-SEARCH-01 | Enforce supported occasion, requested day, all children's ages, group size, known supervision rules, geographic restrictions, maximum budget and any explicit must-haves. Account for dated closures and requested time or duration when supplied. |
 | FR-SEARCH-02 | Recommend offers supported on all applicable mandatory criteria. Put unresolved mandatory facts under **Needs confirmation** with the specific question to ask. Hide known violations. Distinguish opening schedules from available booking slots. |
-| FR-SEARCH-03 | Order eligible offers by occasion fit, interests, food and adult preferences, location relevance, applicable budget and sourced distinguishing features. Skip unanswered preferences. Avoid several equivalent packages dominating the first page. |
-| FR-SEARCH-04 | Initially show up to five recommendations and three uncertain options. Support loading more. With fewer than five matches, offer an explicit expansion where the catalog covers a wider area. For no results, explain the limiting criteria and propose changes. |
+| FR-SEARCH-03 | Order eligible offers by occasion fit, interests, food and adult preferences, applicable budget and sourced distinguishing features. Skip unanswered preferences. Avoid several equivalent packages dominating the first page. |
+| FR-SEARCH-04 | Initially show up to five recommendations and three uncertain options. Support loading more. Measure local choice by distinct suitable venues, regardless of how many packages each offers. Invite widening when allowed by the location preference. Explain limiting criteria and possible edits when nothing qualifies. |
 | FR-SEARCH-05 | Match an editable activity description to the meaning of verified venue descriptions, even without identical words. For example, “make a keepsake” can favor a pottery studio. Preserve mandatory filters, distinguish uncertain offers and keep search usable if semantic matching is offline. |
+
+### Widening a local search
+
+Start with the selected area. Use one optional preference shared by chat and form.
+
+| Parent's intent | Behavior |
+|---|---|
+| “Only Beuel” | Keep the area mandatory, including at zero results. Do not look for alternatives outside it or suggest widening. The parent can explicitly change this restriction. |
+| “Preferably Beuel” | Show local results first and proactively mention suitable alternatives, including a compact count for five or more local venues. |
+| “In Beuel” | Leave preference unspecified. Suggest widening with fewer than five suitable local venues. With five or more, keep the manual action only. |
+
+Use a prominent invitation for 0–2 local venues and an inline invitation for 3–4. Show numbers only for a positive, current count of additional distinct venues with at least one recommended offering. Exclude uncertain and disqualified offerings before counting. Optionally add the distinct activity count. Five packages at one venue represent one choice of venue.
+
+> We found 2 suitable venues in Beuel. Another 8 venues in the Bonn area offer 13 matching activities.
+
+Use actual counts in place of these illustrative numbers. **Search the Bonn area** is available for any flexible local search, even if the count fails. **Keep Beuel** preserves the current results. Widen only on acceptance. **Back to Beuel** restores the original area and preference without losing subsequent edits to other criteria. Never prompt for wider results in a metro-wide search.
+
+For explicit alternatives such as “Beuel or Bad Godesberg”, ask which to try first or offer the whole Bonn area. Multiple simultaneous areas are deferred.
 
 ## Price and decision support
 

@@ -75,11 +75,19 @@ export function parseFixtures(input:unknown): Catalog {
   const sources = index(data.sources,'sources');
   const facts = index(data.evidence,'evidence');
   const postcodes = new Set<string>();
+  const rooted = new Set<string>();
   for (const [i,p] of data.places.entries()) {
-    if (p.parent_id) {
-      const parent = places.get(p.parent_id);
-      if (parent?.kind !== 'city' || parent.market !== p.market) throw new FixtureError('invalid_parent','places.'+i);
+    const chain = new Set<string>();
+    let node = p;
+    while (node.kind === 'district' && !rooted.has(node.id)) {
+      const parent = places.get(node.parent_id!);
+      if (!parent || parent.kind === 'postalCode' || parent.market !== p.market || chain.has(node.id)) {
+        throw new FixtureError('invalid_parent','places.'+i);
+      }
+      chain.add(node.id);
+      node = parent;
     }
+    for (const id of chain) rooted.add(id);
     if (p.postal_code) {
       const key = p.market + ':' + p.postal_code;
       if (postcodes.has(key)) throw new FixtureError('duplicate_postal','places.'+i);

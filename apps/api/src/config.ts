@@ -11,6 +11,7 @@ const database = z.string().refine(value => {
 const settings = z.object({
   DATABASE_URL: database,
   PROVIDER_MODE: z.literal('fixture').default('fixture'),
+  DEFAULT_POSTAL_RADIUS_KM: z.coerce.number().positive().max(Number.MAX_VALUE / 1000).default(10),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(['trace','debug','info','warn','error','fatal','silent']).default('info'),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
