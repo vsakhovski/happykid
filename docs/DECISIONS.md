@@ -1,0 +1,115 @@
+# HappyKid decision records
+
+These decisions explain the [architecture](ARCHITECTURE.md) and [product scope](PRODUCT.md). **Selected** records an agreed direction. **Proposed** identifies a specific implementation choice pending approval of major dependencies. **Deferred** records a deliberate scope boundary. None of these statuses means a feature is implemented.
+
+When a decision changes, add a dated record, link the superseded decision and update the affected product, architecture and phase documents. Preserve the reason for the earlier choice.
+
+## ADR-001 · Angular and TypeScript
+
+**Proposed** — Use Angular 22 with reactive forms and signals, Node.js 24 and shared TypeScript contracts. A single language lets both sides validate the same event draft. A separate backend language would require additional contract synchronization.
+
+Keep the shared package browser-safe. Check [Angular compatibility](https://angular.dev/reference/versions) when creating the lockfile. Revisit the backend choice if later integrations need a different runtime.
+
+## ADR-002 · API and scheduled command in one codebase
+
+**Proposed** — Use Fastify for HTTP and a finite CLI invocation from a platform scheduler. Both import the catalog and evidence functions. This keeps database ownership clear and leaves only the API and database running continuously.
+
+An embedded timer would be tied to API uptime. A queue and persistent worker introduce operational overhead. Reconsider them if runs cannot finish reliably within the configured intervals.
+
+## ADR-003 · Native dynamic controls
+
+**Selected** — Use Angular controls for questions and the permanent editable form. The set of question types is known. A second UI state protocol would duplicate draft and recovery logic.
+
+CopilotKit, AG-UI and A2UI remain possible if several agent clients need a common interface or the UI becomes genuinely open-ended. The application owns chat rendering and progressive updates in the meantime.
+
+## ADR-004 · Explicit workflows
+
+**Selected** — Validation, clarification, search and synchronization are bounded operations with clear branches. Use ordinary TypeScript functions and explicit outcomes. Avoid adding LangGraph or Mastra solely to connect those functions.
+
+Revisit durable orchestration for user-specific processes that must suspend and resume across sessions. The standard [AG-UI TypeScript LangGraph adapter](https://github.com/ag-ui-protocol/ag-ui/blob/main/integrations/langgraph/typescript/README.md) would also introduce deployment or integration work.
+
+## ADR-005 · PostgreSQL and PostGIS
+
+**Proposed** — The same database can enforce stable catalog identities, store evidence and filter by indexed geography. A second search engine would require synchronized indexes. PostGIS availability must be checked before declaring readiness.
+
+Measure real query plans and relevance before considering a dedicated search service.
+
+## ADR-006 · Relational keys and validated JSONB
+
+**Proposed** — Normalize entity identity, links, search bounds, location and lifecycle. Keep evolving fee schedules, policies and evidence details in validated JSONB. This limits early migrations without hiding frequent search predicates in unstructured documents.
+
+Move a property into a typed column or related table when constraints, reporting or query performance require it.
+
+## ADR-007 · Postal codes and cities
+
+**Selected** — Request only a postal code or city. Use a 10 km configurable postal default, administrative boundaries for cities and an explicit Bonn-wide fallback. Honor a volunteered distance and label its reference point.
+
+Postal centers are approximate. Never imply journey time or a precise home location. Maps, device geolocation and home address lookups are outside this release.
+
+## ADR-008 · Optional adult count and budget
+
+**Selected** — A parent may need to see prices before choosing a budget. A blank adult count is unknown. Show known costs and unresolved extras separately. Apply a budget only when supplied.
+
+This can leave an offer uncertain under a binding cap. The parent can refine the estimate without being forced through more questions before the initial search.
+
+## ADR-009 · Deterministic matching and ranking
+
+**Selected** — Calculate hard constraints, eligibility, price and order in application code. Stable ordering and reason codes make behavior reproducible. Unsupported percentages in a weighted ranking could conceal arbitrary trade-offs.
+
+Use the model to interpret messages and facts. Revisit ranking priorities only with representative search evaluations.
+
+## ADR-010 · Evidence-backed highlights
+
+**Selected** — Capture reusable, source-backed facts during catalog updates. Compose ordinary card explanations from facts relevant to the family. Reserve generated comparisons for a parent's specific question.
+
+The content can be less varied than unrestricted generation. The gain is traceability, fewer calls and a clear boundary for popularity and safety-sensitive claims.
+
+## ADR-011 · Periodic discovery and targeted refresh
+
+**Selected** — Discover new providers on a schedule. Refresh known sources directly and recheck a bounded shortlist when decision-critical facts are stale. Searching the entire web for every conversation creates avoidable latency and repeated charges.
+
+Use OpenAI web search, Cheerio and OpenCage as proposed integrations. Keep their live use disabled in the internal demo. Review coverage, source permissions and spending before enabling them.
+
+## ADR-012 · Stable identity and archival
+
+**Selected** — Archive confirmed closures and persistently missing listings, retaining evidence and identity. A website outage or disappearance from search results cannot establish that a venue closed.
+
+Archival permits reactivation and audit. Revisit retention before operating a large live catalog.
+
+## ADR-013 · English-first presentation
+
+**Selected** — Ship English UI and replies, read German and English sources, and keep the market in Germany. Separate typed text, canonical facts and locale formatting. No runtime translation dependency is needed at launch.
+
+Add a runtime translation service when a second interface language is approved. Preserve the original language of source excerpts.
+
+## ADR-014 · Vendor-neutral observability
+
+**Selected direction, proposed libraries** — Use Fastify's Pino integration for logs and OpenTelemetry for metrics and traces. Instrument business operations alongside HTTP and database timing. Anonymous UI diagnostics measure what the parent sees.
+
+Minimize telemetry fields and bound export operations. Avoid collecting raw messages for debugging. Choose hosting, retention, alert destinations and dashboards before public use.
+
+## ADR-015 · Fixture-first external providers
+
+**Selected** — Exercise the real workflow against repeatable provider responses. Block network fallback and require no paid credentials for the demo. Fixtures belong at integration boundaries, so tests still execute pricing, evidence validation, persistence and recovery.
+
+Replay can demonstrate software behavior. A later live trial must measure coverage, actual model quality and provider costs separately.
+
+## ADR-016 · Anonymous, current-page planning
+
+**Selected** — Keep the draft and messages in browser memory. A reset or page reload clears them. This avoids stored family profiles while supporting corrections within the current visit.
+
+Reconsider persistence only when saved plans are approved and ownership, expiry and deletion behavior are defined.
+
+## ADR-017 · Pins and ticketed public events
+
+**Deferred** — Parents can compare displayed results in the MVP. Pinned shortlists would require additional state and reevaluation rules. Dated public performances introduce occurrence identity, ticket pricing and rescheduling.
+
+Keep stable offering IDs for future extension. Do not add pin interfaces, saved-plan tables or public-event occurrence migrations to the internal MVP.
+
+## ADR-018 · Semantic similarity in PostgreSQL
+
+**Selected capability, proposed dependency** — Add semantic search for preferences beyond explicit tags. Store source-backed text and its embedding in the catalog database using [pgvector](https://github.com/pgvector/pgvector). This extends ADR-005 and ADR-009. PostGIS still handles geographic distance.
+
+A separate vector service would add synchronization, deployment and recovery work. Exact cosine comparisons are a measurable starting point for the Bonn catalog. Revisit indexing if the search benchmark misses its target, and consider offering-level embeddings if mixed-activity venues yield irrelevant matches.
+
+Vector generation adds one possible live call per preference search plus background work when descriptions change. Keep a structured fallback. Approve the extension before installation and evaluate real German-to-English relevance before a live rollout.

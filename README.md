@@ -1,0 +1,221 @@
+# HappyKid
+
+HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
+
+**Project status — specification and implementation plans.** This workspace has no application, package manifest, migrations or runnable scripts yet. [Start with the MVP](docs/MVP.md) for the demonstration and its acceptance criteria.
+
+> “I'm planning a birthday in Bonn for ten children aged seven to nine. My daughter loves painting.”
+
+HappyKid asks for the date, shows the extracted details and waits for **Find activities**. Prices appear even if the parent has no budget in mind. The parent can change a requirement in chat or in the form. A suitable venue still needs to confirm an actual booking slot.
+
+## Documentation
+
+| If you want to… | Read |
+|---|---|
+| Understand the intended experience and scope | [Product requirements](docs/PRODUCT.md) |
+| See what the first release must demonstrate | [Bonn MVP](docs/MVP.md) |
+| Understand the entire application, contracts and data flow | [Technical architecture](docs/ARCHITECTURE.md) |
+| Understand the trade-offs behind the design | [Decision records](docs/DECISIONS.md) |
+| Find dependencies, tasks, tests and progress | [Implementation plan index](docs/plans/README.md) |
+| Start the first engineering milestone | [01 · Project foundation](docs/plans/01-project-foundation.md) |
+
+## Initial local setup on Windows
+
+You can prepare Git and the local database now. PostgreSQL is needed for Phase 01 integration tests. Scaffolding and unit tests can start before the database is ready.
+
+### 1. Check the development tools
+
+Open PowerShell in the project root and check for Node.js 24, npm 11 and Git.
+
+```powershell
+node --version
+npm.cmd --version
+git --version
+```
+
+The planning environment had Node.js 24.19.0, npm 11.17.0 and Git 2.55.0. Docker, global Angular and TypeScript installations, paid API keys and a monitoring account are optional for local fixture development.
+
+### 2. Save the initial documentation in Git
+
+Skip this step if you cloned an existing repository. For a new workspace, initialize Git and review the staged files before creating the first commit.
+
+```powershell
+git init -b main
+git add AGENTS.md README.md docs
+git diff --cached --stat
+git commit -m "Document HappyKid architecture, MVP and implementation roadmap"
+```
+
+### 3. Install PostgreSQL and PostGIS
+
+1. Use the [PostgreSQL Windows installer](https://www.postgresql.org/download/windows/). PostgreSQL 17 is the suggested local version. Select PostgreSQL Server, pgAdmin 4, Stack Builder and Command Line Tools.
+2. Keep port `5432` if available. Save the administrator password securely.
+3. Open Stack Builder, select the installed PostgreSQL instance and choose **Spatial Extensions → PostGIS**. Alternatively, use the [matching PostGIS Windows installer](https://postgis.net/documentation/getting_started/install_windows/).
+
+If you already have a compatible PostgreSQL server with PostGIS available, use it for the next step.
+
+Semantic search also uses [pgvector](#6-install-pgvector-on-windows) in the same PostgreSQL instance. Phase 01 checks availability. Phase 02 requires the extension in both databases.
+
+### 4. Create separate development and test databases
+
+In pgAdmin, connect as the administrator. Under **Login/Group Roles**, create a role named `happykid`, set a unique local password and enable **Can login**. Leave superuser privileges disabled.
+
+Open the Query Tool for the administrative `postgres` database. With auto-commit enabled, select and execute each statement separately.
+
+```sql
+CREATE DATABASE happykid_dev OWNER happykid;
+CREATE DATABASE happykid_test OWNER happykid;
+```
+
+Use these databases only for HappyKid. Fixture loading and automated tests can change their contents.
+
+### 5. Enable and verify PostGIS in both databases
+
+Open the Query Tool for `happykid_dev` as the administrator and run the following SQL. Repeat in `happykid_test`. PostGIS must be enabled separately in each database.
+
+```sql
+CREATE EXTENSION IF NOT EXISTS postgis;
+SELECT current_database(), version(), PostGIS_Full_Version();
+```
+
+Confirm that each result shows the expected database name and both version strings. If PostgreSQL reports that the extension is unavailable, check that Stack Builder installed PostGIS for the selected server version.
+
+### 6. Install pgvector on Windows
+
+Install the extension files **once per PostgreSQL installation** on the machine running the database. In pgAdmin, run this query against the target server first.
+
+```sql
+SELECT name, default_version, installed_version
+FROM pg_available_extensions
+WHERE name = 'vector';
+```
+
+If you see a row, skip the build and continue to step 7. A blank `installed_version` means the server has the files but the current database still needs the extension enabled.
+
+If the query returns no rows, follow these [official pgvector Windows build instructions](https://github.com/pgvector/pgvector#windows), adapted for 64-bit PostgreSQL 17.
+
+1. In Visual Studio Installer, install or modify Visual Studio or [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/). Select **Desktop development with C++**, including the MSVC x64 tools and Windows SDK.
+2. From the Start menu, open **x64 Native Tools Command Prompt for VS** as administrator. The following commands use **Command Prompt** syntax. Run them one at a time and stop if any command fails.
+3. Set `PGROOT` to the PostgreSQL installation directory containing `bin`, `include` and `lib`. Adjust the path if you installed another version or used a custom location.
+
+```bat
+set "PGROOT=C:\Program Files\PostgreSQL\17"
+"%PGROOT%\bin\pg_config.exe" --version
+dir "%PGROOT%\include\server\postgres.h"
+where cl
+where nmake
+where git
+```
+
+Confirm that the major version matches the server from step 5, the header exists and all three tools are available. Build [pgvector v1.0.0](https://github.com/pgvector/pgvector/releases/tag/v1.0.0) in a fresh temporary directory outside the HappyKid workspace.
+
+```bat
+cd /d "%TEMP%"
+git clone --branch v1.0.0 --depth 1 https://github.com/pgvector/pgvector.git happykid-pgvector-1.0.0
+cd happykid-pgvector-1.0.0
+nmake /F Makefile.win
+nmake /F Makefile.win install
+```
+
+If the clone directory already exists, choose a fresh name in both commands. Rerun the availability query in pgAdmin. If it still returns no rows, confirm that pgAdmin is connected to the PostgreSQL installation identified by `PGROOT`.
+
+### 7. Enable and verify pgvector in both databases
+
+As the database administrator, run this block in the pgAdmin Query Tool for `happykid_dev`, then repeat it for `happykid_test`. The SQL extension name is `vector`.
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+SELECT current_database(), extversion
+FROM pg_extension WHERE extname = 'vector';
+SELECT 1 - ('[1,0,0]'::vector <=> '[1,0,0]'::vector) AS cosine_similarity;
+```
+
+Check that each database reports its own name, an extension version and a cosine similarity of `1` for the identical vectors. The [semantic search demo](docs/ARCHITECTURE.md#semantic-search-over-venue-descriptions) uses deterministic fixture embeddings and requires no separate vector server or embedding API key.
+
+| Build problem | What to check |
+|---|---|
+| Missing `postgres.h` | Verify `PGROOT` and the PostgreSQL server headers. |
+| Missing `cl` or `nmake` | Verify the C++ workload and reopen the x64 Native Tools prompt. |
+| Access denied during installation | Run the x64 Native Tools prompt as administrator. |
+| Unresolved `float_to_shortest_decimal_bufn` on PostgreSQL 17.0–17.2 | Update to PostgreSQL 17.3 or later as described in the [Windows troubleshooting notes](https://github.com/pgvector/pgvector#installation-notes---windows). |
+
+## Planned local setup
+
+The commands below depend on files and scripts that **do not exist yet**. The [Phase 01 plan](docs/plans/01-project-foundation.md) covers dependency approval, workspace creation, the lockfile, migrations and the environment template.
+
+### First run after Phase 01
+
+From the project root in PowerShell, install the locked dependencies and create the local environment file if absent.
+
+```powershell
+npm.cmd ci
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
+```
+
+Edit `.env` before running migrations. Replace `PASSWORD` with the URL-encoded password for the `happykid` role. Adjust both ports if you changed the PostgreSQL default.
+
+```dotenv
+DATABASE_URL=postgresql://happykid:PASSWORD@localhost:5432/happykid_dev
+TEST_DATABASE_URL=postgresql://happykid:PASSWORD@localhost:5432/happykid_test
+PROVIDER_MODE=fixture
+PORT=3000
+LOG_LEVEL=info
+BROWSER_DIAGNOSTICS_ENABLED=false
+```
+
+Keep `.env` out of version control. Leave `OTEL_EXPORTER_OTLP_ENDPOINT` unset for console-only development. The [demo runbook](docs/MVP.md#demo-runbook) describes the synthetic Bonn catalog and clock.
+
+Before the first browser test, run `npx.cmd playwright install chromium` once after the project's Playwright dependency is installed.
+
+### Phase 01 smoke check
+
+Once the foundation is implemented, run `npm.cmd run db:migrate` followed by `npm.cmd run dev`. Open `http://localhost:4200`. Expect the fixture label and a ready status. A successful `/health/live` response only proves that the process is running. Check `/health/ready` for migration and PostGIS status.
+
+### Full MVP startup
+
+Once the catalog and fixture loader are implemented, start the demo from the repository root.
+
+```powershell
+npm.cmd run db:migrate
+npm.cmd run fixtures:load
+npm.cmd run dev
+```
+
+The planned development server prints the local URL and proxies API requests to Fastify. Open the printed address. The UI should identify fixture mode and show English content, EUR prices and Bonn locations.
+
+### Planned commands
+
+| Command | Purpose |
+|---|---|
+| `npm run build` | Build the frontend and API |
+| `npm test` | Run unit and shared contract tests |
+| `npm run test:integration` | Exercise PostgreSQL, PostGIS and API integration |
+| `npm run test:evaluations` | Replay conversational and extraction cases |
+| `npm run test:e2e` | Run the parent journeys with Playwright |
+| `npm run benchmark:search` | Measure search against the generated reference dataset |
+| `npm run catalog -- discover --dry-run` | Preview fixture discovery changes without catalog writes |
+| `npm run catalog -- discover --due` | Run due discovery and maintenance tasks once, then exit |
+| `npm run catalog -- review` | Inspect unresolved source candidates |
+
+On Windows, use `npm.cmd` where PowerShell restricts the npm script shim. The [phase index](docs/plans/README.md) identifies when each capability becomes available.
+
+### Provider modes
+
+The MVP exercises real planning, pricing, database, discovery and validation code against deterministic external responses. Fixture mode must never fall through to a network provider. Original source links in sample cards open local evidence previews.
+
+A later live trial will require configured OpenAI access, approved public sources, a venue geocoding fallback and explicit spending limits. Real coverage, model quality and costs remain unmeasured.
+
+## Planned repository layout
+
+| Directory | Responsibility |
+|---|---|
+| `apps/web` | Angular planner, chat, cards, English content and diagnostics |
+| `apps/api` | Fastify API, catalog, AI integration and scheduled CLI |
+| `packages/shared` | Data contracts, validation, eligibility and pricing |
+| `database` | Versioned migrations and synthetic catalog |
+| `tests` | Provider fixtures, integration tests, evaluations and browser journeys |
+| `docs` | Product, architecture, decisions, MVP and feature plans |
+
+Only the documentation structure exists today. Follow [AGENTS.md](AGENTS.md) when implementation begins.
