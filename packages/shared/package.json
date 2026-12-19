@@ -11,6 +11,10 @@
   "exports": {
     ".": "./dist/health.js",
     "./catalog": "./dist/catalog.js",
-    "./geography": "./dist/geography.js"
+    "./geography": "./dist/geography.js",
+    "./criteria": "./dist/criteria.js",
+    "./eligibility": "./dist/eligibility.js",
+    "./schedule": "./dist/schedule.js",
+    "./pricing": "./dist/pricing.js"
   }
 }

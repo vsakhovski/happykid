@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Interactive search and later workflows remain planned. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Interactive search and later workflows remain planned. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -15,6 +15,8 @@ flowchart TB
     Search --> Rules[Eligibility, price and ranking]
     Rules --> Cards[Structured reasons and evidence]
     Cards --> Web
+    Web --> Draft[Local editable enquiry]
+    Draft --> Copy[Parent copies text]
     Clock[Platform scheduler] --> CLI[Catalog CLI]
     CLI --> Discovery[Discover, verify and reconcile]
     Search --> Catalog[(PostgreSQL with PostGIS and pgvector)]
@@ -51,8 +53,13 @@ type SearchLocation = {
   placeId: string
 }
 
+type Strength = 'preferred' | 'important' | 'required'
+type Wish<T> = { value: T, strength: Strength }
+type FoodPreference = Partial<Record<'catering' | 'outsideMeals' | 'outsideCake', Strength>>
+type AdultPreference = Wish<'together' | 'someSeparate' | 'allSeparate'>
+
 type Budget =
-  | { basis: 'total' | 'perChild' | 'perParticipant', amountMinor: number }
+  | { basis: 'total' | 'perChild' | 'perParticipant', amountMinor: number, strength: Strength }
   | { basis: 'flexible' }
 
 interface EventCriteria {
@@ -64,38 +71,38 @@ interface EventCriteria {
   locationPreference: 'preferred' | 'required' | null
   adultCount: number | null
   budget: Budget | null
-  interests: string[]
-  activityDescription: string | null
+  interests: Wish<string>[]
+  activityDescription: Wish<string> | null
   food: FoodPreference | null
   adultPlan: AdultPreference | null
-  preferredTime: string | null
-  durationMinutes: number | null
+  preferredTime: Wish<{ earliest?: string, latest?: string }> | null
+  durationMinutes: Wish<{ min?: number, max?: number }> | null
 }
 ```
 
-The illustrative types show the stored values. Shared runtime schemas define allowed taxonomy IDs, preference strength and validation. Separate occasion, interests and offering format. A null value means unanswered or cleared. Zero is a valid explicit adult count. A missing patch key leaves that field unchanged.
+The illustrative types describe the in-memory draft. Equal window endpoints express an exact time or duration. At least one endpoint is required for a supplied window. Keep location intent separate from the three wish strengths. Shared runtime schemas define allowed taxonomy IDs, preference strength and validation. Separate occasion, interests and offering format. A null value means unanswered or cleared. Zero is a valid explicit adult count. A missing patch key leaves that field unchanged.
 
 1. For a form edit, validate locally and advance the draft revision. Do not query on each keystroke. Debounce and cache completed place queries.
 2. For chat, pass the current draft, pending question, current revision and relevant message. A structured model result proposes a patch, ambiguity or comparison. Validate field types and explicit textual support. Resolve the full location phrase against supported places, including aliases such as “Bonn center”. A city qualifying a district or ZIP does not replace the more specific place. Prefer the party destination over a home or school address. Extract location preference only from explicit language. Leave plain place names unspecified. A new area clears the old preference unless restated. Ask about ambiguous locations or unsupported strict distance requirements. Never accept model-provided prices, SQL or URLs as catalog facts.
-3. Derive required questions from validation. Use fixed localized prompts and the existing input controls. Resolve relative dates using the Bonn clock and clarify ambiguous dates or currency bases.
-4. When a parent explicitly searches, validate again on the server. Incomplete searches return focused questions. Keep old results visibly outdated after edits. Cancel obsolete work and discard delayed events for old revisions.
-5. The same search function handles chat and direct form submissions. Show results before optional source refresh. Keep manual planning available if the model fails.
+3. Require only an occasion, market-local calendar date and resolved place for exploration. Ask for missing essentials together. Resolve relative dates using the Bonn clock. Make derived totals visible, including the birthday child once. Omit ambiguous optional facts until corrected. Never turn a tentative budget or wish into a hard constraint. A requested search can resume after the last essential answer.
+4. Validate again on submission. Separate readiness to explore from the inputs each calculation needs. Do not invent counts or ages. Clarify unclear units before enforcing a cap. Keep old results visibly outdated after edits. Cancel obsolete work and discard delayed events for old revisions.
+5. The same search function handles chat and direct form submissions. Show results before optional source refresh. Offer refinements based on returned alternatives. Structured edits, price recalculation, scoring, card explanations and drafting work without generative AI.
 
 ### Public interfaces
 
 | Interface | Input | Output and failure behavior |
 |---|---|---|
 | `POST /api/plan` | Message, criteria, revision, pending question and optional displayed offer IDs | Validated patch, question or grounded comparison. Explicit search intent can return search events in the same response. Provider failure leaves manual editing available. |
-| `POST /api/search` | Criteria, revision and optional cursor | Initial matches and uncertain offers, effective area, optional widening suggestion, next cursor and optional verified updates |
+| `POST /api/search` | Criteria, revision and optional cursor | Matches and offers needing confirmation, structured reasons, conditions, price estimates, evidence references, original source action, effective area, optional widening, next cursor and verified updates |
 | `GET /api/places?q=…` | One ZIP, name, alias or prefix, 1–200 trimmed characters | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Invalid queries return 400 and database outages return 503. |
-| `GET /api/offerings/:id` | Offering ID | Offer, venue, price rules, policies, evidence and source dates. Return an unavailable response for inactive records. |
+| `GET /api/offerings/:id` | Offering ID | Offer, venue, price rules, policies, evidence, dates and verified source action. Return an unavailable response for inactive records. |
 | `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions. |
 | `GET /health/live` | None | Process liveness |
 | `GET /health/ready` | None | Required configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. |
 
 Use ordinary JSON for simple replies. For progressive results use a single fetch response with newline-delimited JSON events carrying `revision` and `kind`. Emit `results`, optional `refresh` and terminal `done` or `error`. A refresh replaces the displayed page atomically after reranking. A disconnected refresh preserves the last usable facts with pending items marked uncertain.
 
-Return machine-readable error codes and field names, without echoing invalid personal data. Use 400 for malformed payloads, 422 for invalid complete-search criteria and 503 for required dependency failures. A clarification is a successful planning response.
+Return machine-readable error codes and field names, without echoing invalid personal data. Use 400 for malformed payloads, 422 for missing exploration essentials or inconsistent submitted criteria and 503 for required dependency failures. A clarification is a successful planning response.
 
 ## Search and pricing
 
@@ -122,21 +129,28 @@ On acceptance remember only the original location and preference in page memory.
 
 ### Eligibility and money
 
-Evaluate each offering on the requested local day. Apply date exceptions before weekly schedules. Check range endpoints or all individual ages, counts, mandatory supervision, explicit food needs and other hard constraints. Separate catering, outside meals and cake. Absence of optional information cannot itself disqualify an offering.
+The API prepares current evidence by subject and fact once per batch. [Phase 04](plans/04-eligibility-and-pricing.md) evaluates each venue and offering pair once using shared TypeScript functions and an injected clock. The result carries eligibility, preference matches, venue requirements, uncertainties and a price estimate. Keep typed reasons, parameters and evidence IDs. Reserve ranking for Phase 05.
 
-For each applicable constraint return satisfied, contradicted or unresolved plus a reason code. Any contradiction excludes the offering. Remaining mandatory unknowns go into **Needs confirmation**. Slot availability is a distinct disclosure on every card. A schedule-compatible offer can still need booking confirmation.
+**Phase 04 entry points.** Pass the validated catalog batch and an explicit timestamp to `prepareOfferings` in `apps/api/src/catalog/evidence.ts`. Pass the resulting facts and a draft to `evaluateOfferings(draft, facts)` from `@happykid/shared/eligibility`. The caller owns location resolution and candidate scope. The evaluator parses the three essentials, prepares one Berlin calendar day and returns one evaluation per input offering in input order, including reasons for exclusions. It performs no I/O. Use `eventDraft` from `@happykid/shared/criteria` for incomplete form state. Free-text activity matching remains planned.
 
-Use integer EUR cents. Compute the package or participant subtotal, included headcounts, paid extras, mandatory charges and applicable minimums from explicit rules. Select price rules valid for the date. If their order or applicability is unclear, surface a partial or unknown amount. Never default an unanswered adult count to zero.
+The Bonn fixture maps each current `<subject>:identity` excerpt to the documented venue or package fields. Dedicated observations supply prices and outside cake. Typed evidence also supports `ageGuidance`, `schedule`, `supervision`, `food.catering` and `food.outsideMeals`. Missing or conflicting current values for a dedicated observation stay unresolved. The existing JSONB storage supports conditional and optional price services. No migration is required.
+
+- Check the requested day in Europe/Berlin, applying date exceptions before weekly hours. Distinguish fixed sessions, flexible starts and arrangements requiring contact. A possible slot never proves booking availability.
+- Separate mandatory admission and capacity limits from recommended ages. Evaluate supplied ages and counts only. Surface supervision and participation rules. Do not assume the supervising minimum is the actual adult count.
+- A proven violation of a venue rule or explicit requirement excludes the offer. An unresolved mandatory check produces **Needs confirmation**. Missing optional family information leaves the relevant comparison open. A known mismatch with a wish stays visible. Uncertainty about booking alone does not demote every offer.
+- Treat catering, outside meals and cake independently. A café or lounge alone cannot establish that supervising adults may leave. Identify who can resolve each open question.
+
+Calculate in integer EUR cents. Select rules valid on the event date. Apply included headcounts, paid extras, spend floors and mandatory fees. Include conditional charges only when triggered. Itemize optional extras separately. Return price status, rate basis, components, lower and upper bounds where supported, unresolved charges and evidence. Show published terms even when attendance is unknown.
 
 | Price information | Action |
 |---|---|
-| Exact known total | Compare to cap inclusive of mandatory charges. |
-| Minimum already exceeds cap | Exclude. |
-| Known minimum within cap but upper cost unresolved | Needs confirmation for a binding cap. Display the known costs. |
-| Explicitly free | Display free with applicable conditions. |
-| Missing price and no cap | Keep otherwise suitable results with “Price available on request.” |
+| No budget or explicitly flexible | Omit budget from ranking and filtering. |
+| Preferred or important target | Score affordability and show any known excess. Retain alternatives. |
+| Binding cap | Pass when the upper bound fits inclusively. Exclude only if the proven minimum exceeds the cap. Otherwise require confirmation. |
+| Explicitly free | Show conditions and separate optional paid services. |
+| Missing price | Show “Price available on request.” Require confirmation for a binding cap. |
 
-Compare per-child and per-participant limits against a consistent group total using the explicit count for that basis. If a necessary denominator is unknown, mark the comparison unresolved. Return integer amounts, basis, status, applicable extras and evidence references. The [product price examples](PRODUCT.md#price-and-decision-support) are regression cases.
+Compare total, per-child or per-participant amounts against the same group cost. A missing necessary count leaves the comparison open. See the [product price examples](PRODUCT.md#price-and-decision-support).
 
 ### Semantic search over venue descriptions
 
@@ -148,16 +162,30 @@ Store a short, source-backed description in `venues.description`, with language,
 
 1. Apply geographic and structured rules first. Retain unresolved candidates for their separate group. Never limit the catalog to the nearest vectors before eligibility checks.
 2. Compute cosine similarity once per candidate venue using `1 - (embedding <=> $1::vector)` with a bound query vector. Start with exact [pgvector search](https://github.com/pgvector/pgvector#querying). Benchmark before introducing an approximate index.
-3. Within each result group, preserve explicit occasion and exact interest matches first. Within each tie group reorder scored venues by similarity and preserve unscored positions. Break equal scores with the ordinary ranking. A missing vector leaves the offer eligible.
+3. Use similarity within the single activity dimension of [weighted ranking](#ranking-and-explanations). Combine the evidence of a match without double counting. Keep venues with missing vectors in the candidate set and use their structured facts.
 4. Similarity cannot verify a policy, prove an activity is offered or supply a factual explanation. Back every displayed claim with evidence. On timeout, quota exhaustion or invalid output, return ordinary structured ranking.
 
 The proposed live model is [OpenAI text-embedding-3-small](https://developers.openai.com/api/docs/guides/embeddings) with 1,536 dimensions. Use deterministic nonzero vectors of the same size in the offline MVP. Validate vector length and finite values. Keep the fixture and live model identifiers distinct.
 
 ### Ranking and explanations
 
-Rank each result group lexicographically by supported occasion fit, exact interest matches, semantic similarity when available, relevant food and adult preferences, comparable budget headroom, supported distinguishing features and stable ID. Omit unanswered preference dimensions. Prefer distinct venues on the first page. Return five recommended and three uncertain offers initially.
+[ADR-023](DECISIONS.md#adr-023--weighted-suitability-ranking) replaces fixed priority ordering. Evaluate hard constraints first. Rank eligible local offers and those needing confirmation independently. Use the same versioned TypeScript weights for chat and form searches. Never score a required condition or an unanswered wish. Geographic intent controls retrieval and widening separately.
 
-The API supplies reason codes, typed parameters and evidence IDs. An English template can link a painting interest to the fact that each child takes home a piece of pottery. Offer details show the evidence, its age and the original source. Suppress unsupported comparisons and statistics. See [FR-REC-01 through FR-REC-03](PRODUCT.md#price-and-decision-support).
+| Dimension | Activity and interests | Advisory age fit | Food and cake | Budget target | Adult experience | Timing and duration |
+|---|---:|---:|---:|---:|---:|---:|
+| Initial weight | 30 | 15 | 20 | 15 | 10 | 10 |
+
+Split each dimension's base weight equally among its active wishes before applying importance. Preferred uses ×1 and Important ×2. Strong, partial, unknown and mismatched facts contribute 1, 0.60, 0.35 and 0 respectively. Compute the weighted mean over active wishes. These initial values are hypotheses to test. [Phase 05](plans/05-venue-search-and-ranking.md#weighted-suitability) specifies semantic combination, fallback and tie handling. Keep scores internal. Prefer distinct venues and initially return up to five recommendations and three options needing confirmation.
+
+Render the experience first, using English templates with typed facts, personal relevance and a sourced distinguishing feature. Identify compromises, requirements, estimates and open questions. Make calculation details, original excerpts and freshness expandable. Suppress unsupported popularity claims. See [decision support](PRODUCT.md#price-and-decision-support).
+
+### Source actions and copy-only enquiries
+
+Resolve source actions once from authoritative evidence and `sources.canonical_url`. Prefer the specific offering, then the official birthday page, then the venue homepage. Label the destination accurately. For equal candidates prefer current evidence, then newest observation, then stable source ID. If no verified URL exists, say so. Fixture responses use source IDs for local previews and never navigate to synthetic hosts.
+
+After selection, offer an explicit **Draft enquiry** action. Phase 08 builds an English `VenueEnquiryDraft` in Angular from the selected offering, current applied criteria and its evaluation. Keep venue and offering IDs, subject, body and source action in page memory. Include only known group details, relevant wishes and questions to confirm the time, price and conditions. Omit children's names and private budget. No model call, draft endpoint, persistence or delivery integration is needed.
+
+Let the parent edit and copy the subject and body. If clipboard access fails, leave selectable text. Keep the source link independent of drafting. Flag outdated drafts after a change of criteria, selection or offer facts. Regenerate only on request, preserving manual edits until replacement is confirmed. Clear on reset or reload. Exclude text from logs and diagnostics.
 
 ## Persistence and lifecycle
 
@@ -189,7 +217,7 @@ Use immutable, ordered migrations with transactional execution and a recorded ch
 1. The scheduler calls `catalog -- discover --due`. Acquire a PostgreSQL advisory lock on a dedicated connection. Log skipped overlap and exit. Release the lock in all cases. Do not hold database transactions during network operations.
 2. Check new listing searches every 24 hours, known sources every 24 hours and maintenance hourly. Use German and English search terms. Derive due times from persisted job history. Prefer direct refresh of known URLs over a new web search.
 3. Canonicalize and deduplicate candidate URLs. Treat search results as leads. Require first-party venue, organizer or other authoritative evidence before publication.
-4. Use conditional HTTP retrieval and a normalized relevant-content hash. Skip extraction for unchanged content. Parse structured offers and venue metadata first, then visible HTML with Cheerio. Use one structured model extraction for unresolved facts on a page. Verify supporting excerpts and subject identity. Store conflicts for review.
+4. Use conditional HTTP retrieval and a normalized relevant-content hash. Skip extraction for unchanged content. Parse structured offers and venue metadata first, then visible HTML with Cheerio. Use one structured model extraction for unresolved facts on a page. Capture admission restrictions separately from age guidance, schedule modes, fee applicability and authoritative offer links. Verify supporting excerpts and subject identity. Store conflicts for review.
 5. Prefer known authoritative coordinates, then official source coordinates. Geocode only the public venue address when necessary. Cache by normalized address and verify the municipality. Hold ambiguous locations.
 6. Match stable source IDs, normalized identity, address and website. Keep ambiguous matches for review. Atomically update confirmed changes and evidence, preserving stable venue and offering IDs. Publish verified entities with optional facts marked unknown where necessary.
 7. Archive confirmed closures and ended offers immediately. For disappearance require at least three qualifying direct checks on separate days spanning 14 days. Search omission, rate limits, timeouts and provider outages do not count as removal evidence. Reactivate verified returns.
@@ -197,7 +225,7 @@ Use immutable, ordered migrations with transactional execution and a recorded ch
 
 Default ceilings per run are 40 discovery queries, 200 source pages, four concurrent fetches and a 10-second timeout per request. Set shorter request deadlines when the remaining operation budget requires it.
 
-An interactive search checks only missing or stale facts that could change the shortlist. Reuse the same verification functions. Coalesce concurrent checks by URL, cap the work at three pages and 15 seconds per search, and never broaden discovery in response to a parent. Treat time-sensitive facts as stale after 24 hours and stable policies after seven days unless a source specifies an earlier expiry.
+An interactive search checks only missing or stale facts that could change the shortlist, prioritizing hard requirements and the family’s most important wishes. Reuse the same verification functions. Coalesce concurrent checks by URL, cap the work at three pages and 15 seconds per search, and never broaden discovery in response to a parent. Treat time-sensitive facts as stale after 24 hours and stable policies after seven days unless a source specifies an earlier expiry.
 
 ## External integrations and safeguards
 

@@ -595,7 +595,7 @@
       "valid_from": "2027-01-01",
       "valid_until": "2027-12-31",
       "schedule": {"sat":["11:00","14:00"],"sun":["11:00"]},
-      "supervision": {"minAdults":0,"adultsMayLeave":true,"childrenPerAdult":5},
+      "supervision": {"adultsMayLeave":false,"childrenPerAdult":5},
       "food_policy": {"catering":false,"outsideMeals":false,"outsideCake":true},
       "price_rules": [{"basis":"perParticipant","amount":1400,"mandatoryFee":1200}]
     },
@@ -616,7 +616,7 @@
       "valid_from": "2027-01-01",
       "valid_until": "2027-12-31",
       "schedule": {"sat":["11:00","14:00"],"sun":["11:00"]},
-      "supervision": {"minAdults":0,"adultsMayLeave":true,"childrenPerAdult":5},
+      "supervision": {"adultsMayLeave":false,"childrenPerAdult":5},
       "food_policy": {"catering":false,"outsideMeals":false,"outsideCake":true},
       "price_rules": [{"basis":"perChild","amount":1450}]
     },
@@ -1687,7 +1687,7 @@
       "offering_id": "fixture:bonn:climb:party",
       "fact_key": "identity",
       "normalized_value": "Boulder games",
-      "excerpt": "Boulder games · Birthdays and groups · climbing · 6–12 years · 6–10 children · 120 minutes. Sat 11 or 14, Sun 11. No adult required. Adults may leave. 8–14 participants, one adult per five children. No catering. No outside meals.",
+      "excerpt": "Boulder games · Birthdays and groups · climbing · 6–12 years · 6–10 children · 120 minutes. Sat 11 or 14, Sun 11. 8–14 participants. One supervising adult per five children must stay. No catering. No outside meals.",
       "observed_at": "2027-04-01T10:00:00+02:00",
       "verification_method": "fixture",
       "expires_at": "2027-04-08T10:00:00+02:00"
@@ -1720,7 +1720,7 @@
       "offering_id": "fixture:bonn:climb:group",
       "fact_key": "identity",
       "normalized_value": "Climbing relay",
-      "excerpt": "Climbing relay · Groups · climbing · 6–12 years · 4–16 children · 90 minutes. Sat 11 or 14, Sun 11. No adult required. Adults may leave. 8–14 participants, one adult per five children. No catering. No outside meals.",
+      "excerpt": "Climbing relay · Groups · climbing · 6–12 years · 4–16 children · 90 minutes. Sat 11 or 14, Sun 11. 8–14 participants. One supervising adult per five children must stay. No catering. No outside meals.",
       "observed_at": "2027-04-01T10:00:00+02:00",
       "verification_method": "fixture",
       "expires_at": "2027-04-08T10:00:00+02:00"

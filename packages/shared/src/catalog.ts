@@ -12,6 +12,15 @@ const day = z.enum(['mon','tue','wed','thu','fri','sat','sun']);
 const time = z.iso.time({precision:-1});
 const intervals = z.array(z.tuple([time, time]).refine(([start, end]) => start < end, 'Invalid opening interval'));
 
+// Optional typed observations stored in evidence.normalized_value.
+export const ageGuidance = z.strictObject({min:count, max:count}).refine(g => g.min <= g.max);
+export const sessionPolicy = z.discriminatedUnion('mode', [
+  z.strictObject({mode:z.literal('fixed'), starts:z.partialRecord(day,z.array(time))}),
+  z.strictObject({mode:z.literal('flexible'), windows:z.partialRecord(day,intervals)}),
+  z.strictObject({mode:z.literal('byArrangement'), days:z.array(day).min(1)}),
+]);
+export type SessionPolicy = z.infer<typeof sessionPolicy>;
+
 export const placeSchema = z.strictObject({
   id: identifier, market: identifier, kind: z.enum(['city','district','postalCode']),
   canonical_name: text, aliases: z.array(text).default([]),
@@ -36,15 +45,23 @@ function orderedDates(value: {valid_from?:string, valid_until?:string}) {
 }
 
 // Amounts are EUR cents. An absent price is different from an explicit free rule.
+const services = z.array(z.strictObject({
+  id: identifier,
+  basis:z.enum(['flat','perChild','perParticipant']),
+  amount:count.optional(),
+  whenRequired:z.enum(['catering','outsideMeals','outsideCake']).optional(),
+})).refine(items=>new Set(items.map(item=>item.id)).size===items.length,'Repeated service');
 const charges = {
   mandatoryFee: count.optional(), minimum: count.optional(), extraAdult: count.optional(),
-  includedAdults: count.optional(), ...validity,
+  includedAdults: count.optional(), services:services.optional(), ...validity,
 };
 export const priceRules = z.array(z.discriminatedUnion('basis', [
-  z.strictObject({basis:z.literal('free'), ...validity}),
+  z.strictObject({basis:z.literal('free'), services:services.optional(), ...validity}),
   z.strictObject({basis:z.literal('package'), amount:count, includedChildren:count.optional(),
     extraChild:count.optional(), ...charges}),
-  z.strictObject({basis:z.enum(['perChild','perParticipant','minimum']), amount:count, ...charges}),
+  z.strictObject({basis:z.enum(['perChild','minimum']), amount:count, ...charges}),
+  z.strictObject({basis:z.literal('perParticipant'), amount:count,
+    participantScope:z.enum(['attendees','activityOnly']).optional(), ...charges}),
   z.strictObject({basis:z.literal('range'), amount:count, maximum:count, ...charges}),
 ]).refine(orderedDates, 'Invalid price dates')
   .refine(p => p.basis !== 'range' || p.maximum >= p.amount, 'Invalid price range')).min(1);
@@ -58,7 +75,7 @@ export const offeringSchema = z.strictObject({
   duration_minutes: count.positive().optional(), ...validity,
   schedule: z.partialRecord(day, z.array(time)).optional(),
   supervision: z.strictObject({minAdults:count.optional(), childrenPerAdult:count.positive().optional(),
-    adultsMayLeave:z.boolean().optional()}).optional(),
+    adultsMayLeave:z.boolean().optional(), adultsMayStay:z.boolean().optional()}).optional(),
   food_policy: z.strictObject({catering:z.boolean().optional(), outsideMeals:z.boolean().optional(),
     outsideCake:z.boolean().optional()}).optional(),
   price_rules: priceRules.optional(), archived_at: instant.optional(),

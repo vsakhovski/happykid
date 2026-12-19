@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { identifier, language, offeringSchema, placeSchema, priceRules, venueSchema } from '@happykid/shared/catalog';
+import { ageGuidance, identifier, language, offeringSchema, placeSchema, priceRules,
+  sessionPolicy, venueSchema } from '@happykid/shared/catalog';
 
 export const fixturePrefix = 'fixture:bonn:';
 export const fixtureTime = '2027-04-01T10:00:00+02:00';
@@ -33,7 +34,12 @@ const evidence = z.discriminatedUnion('fact_key', [
   z.strictObject({...observation, fact_key:z.enum(['identity','highlight']), normalized_value:z.string().trim().min(1)}),
   z.strictObject({...observation, fact_key:z.literal('description'), normalized_value:z.string().trim().min(1)}),
   z.strictObject({...observation, fact_key:z.literal('price'), normalized_value:priceRules}),
-  z.strictObject({...observation, fact_key:z.literal('food.outsideCake'), normalized_value:z.boolean()}),
+  z.strictObject({...observation, fact_key:z.enum(['food.outsideCake','food.outsideMeals','food.catering']),
+    normalized_value:z.boolean()}),
+  z.strictObject({...observation, fact_key:z.literal('ageGuidance'), normalized_value:ageGuidance}),
+  z.strictObject({...observation, fact_key:z.literal('schedule'), normalized_value:sessionPolicy}),
+  z.strictObject({...observation, fact_key:z.literal('supervision'),
+    normalized_value:offeringSchema.shape.supervision.unwrap()}),
 ]).refine(e => Boolean(e.venue_id) !== Boolean(e.offering_id), 'Exactly one evidence subject is required')
   .refine(e => Date.parse(e.expires_at) > Date.parse(e.observed_at), 'Invalid expiry');
 
@@ -105,7 +111,8 @@ export function parseFixtures(input:unknown): Catalog {
     const venue = e.venue_id && venues.get(e.venue_id);
     const offer = e.offering_id && offers.get(e.offering_id);
     if (!sources.has(e.source_id) || (!venue && !offer)) throw new FixtureError('missing_reference',field);
-    if ((e.fact_key === 'description' && !venue) || (['price','food.outsideCake'].includes(e.fact_key) && !offer)) {
+    if ((e.fact_key === 'description' && !venue) ||
+        (!['description','identity','highlight'].includes(e.fact_key) && !offer)) {
       throw new FixtureError('invalid_subject',field);
     }
     if (e.superseded_by_id) {

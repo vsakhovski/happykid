@@ -58,7 +58,7 @@ This can leave an offer uncertain under a binding cap. The parent can refine the
 
 **Selected** — Calculate hard constraints, eligibility, price and order in application code. Stable ordering and reason codes make behavior reproducible. Unsupported percentages in a weighted ranking could conceal arbitrary trade-offs.
 
-Use the model to interpret messages and facts. Revisit ranking priorities only with representative search evaluations.
+Use the model to interpret messages and facts. [ADR-023](#adr-023--weighted-suitability-ranking) revises the ordering policy while retaining deterministic calculation, grounded facts and the restriction on misleading percentages.
 
 ## ADR-010 · Evidence-backed highlights
 
@@ -135,3 +135,27 @@ A parent who says “only Beuel” has set a requirement. A parent who says “p
 Five packages at one studio offer a single choice of venue. Use distinct eligible venues for invitation thresholds and show activity counts separately. Start with prominent invitations below three venues and inline suggestions at three or four. At five or more keep the manual option, with a compact count for explicitly preferred areas. Suppress widening entirely for required and metro-wide searches. Validate these thresholds and the postal default with parents.
 
 Use one market pass with a membership flag for flexible local searches. Compare with on-demand retrieval at the Phase 05 benchmark. Required local queries can filter early. Neither approach needs an external provider call for wider counts.
+
+## ADR-021 · Exploration with three essentials
+
+**Selected on 2026-12-18** — Occasion, date and a resolved area are enough for discovery by a parent. Earlier plans also required a child count and ages to make every comparison possible. Let families see options before the guest list is final. Show untested limits and ask for details only where useful. Keep one editable draft, explicit search intent and the scope and widening rules of ADR-020.
+
+## ADR-022 · Venue rules and family wishes
+
+**Selected on 2026-12-18** — Record a venue's own conditions separately from Preferred, Important and Required wishes. Only proven incompatibilities remove offers. Put unresolved mandatory checks under Needs confirmation. Keep ordinary compromises visible. Apply published admission limits strictly, treat advisory ages as guidance and never infer permission to leave children from the existence of a café.
+
+**Phase 04 implementation, 2026-12-19** — The shared evaluator marks checks that lack optional family input as unchecked. A proven conflict still takes precedence. Typed fixture observations preserve the independent validity of price, schedule and policy facts. A required arrangement can be unresolved even if a related amenity is present.
+
+## ADR-023 · Weighted suitability ranking
+
+**Selected on 2026-12-18** — Supersedes the fixed priority ordering associated with [ADR-009](#adr-009--deterministic-matching-and-ranking). An activity similarity advantage could otherwise outweigh a parent's most important food or budget wish in every comparison. Use [versioned weights](ARCHITECTURE.md#ranking-and-explanations), omit unanswered dimensions, and combine semantic and explicit activity fit once. Separate eligibility from ranking. Keep weights and scores internal, give evidence-backed reasons and test sensitivity before tuning.
+
+## ADR-024 · Price estimates and conditional charges
+
+**Selected on 2026-12-18** — Extends [ADR-008](#adr-008--optional-adult-count-and-budget). A target influences order. Only a binding maximum can exclude. Itemize published rates, inclusions, triggered fees and optional services. Preserve known subtotals and provable lower bounds without assuming free adult admission or inventing a final attendance figure. This supports cost comparison while the parent is still exploring.
+
+**Phase 04 implementation, 2026-12-19** — Keep service fees in the existing JSONB price rules. Include a conditional service only when its explicit requirement applies. Use the supervising minimum to bound cost, never as the family's actual count. For activity-only tariffs, flag unknown paying adults. Reject an unsafe calculation as unknown so it cannot produce a false price.
+
+## ADR-025 · Sourced cards and copy-only enquiries
+
+**Selected on 2026-12-18** — Extend ADR-010 and ADR-016 through the contact step. Explain the experience, match, trade-offs and price from supported facts. Prefer an authoritative original offer link and use a local preview in the demo. On request, create an editable English enquiry in the browser with a deterministic template. Parents control what they copy and send. This avoids stored family data, additional provider calls and email or booking integrations.

@@ -2,7 +2,7 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Phases 01–03 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places and the server can filter geographic candidates. The following parent journey, full venue search and discovery remain [MVP goals](docs/MVP.md).
+**Phases 01–04 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The following parent journey, full venue search and discovery remain [MVP goals](docs/MVP.md).
 
 > “I'm planning a birthday in Bonn for ten children aged seven to nine. My daughter loves painting.”
 
@@ -200,6 +200,10 @@ Invoke-RestMethod 'http://127.0.0.1:4200/api/places?q=53117'
 Expect suggestions for Beuel and Beuel-Mitte, then resolved results for Bonn-Zentrum and 53117 Bonn. Try `Demo%20quarter` for ambiguity or `01234` for an unsupported ZIP. A place lookup never selects a partial match.
 
 The internal candidate query uses `DEFAULT_POSTAL_RADIUS_KM` only for ZIP searches. Omit it for 10 km or supply a positive, finite number and restart the API. Districts include nested areas. Bonn covers the supported market. The [Phase 03 plan](docs/plans/03-geographical-search.md) describes the API and internal filtering rules.
+
+### Check offering evaluation
+
+After upgrading from Phase 03, reload the fixtures to correct both climbing supervision policies. Run `npm.cmd test` for the evaluation rules and `npm.cmd run test:integration` for the database replay. The [Phase 04 plan](docs/plans/04-eligibility-and-pricing.md) covers the six-child birthday example, estimated prices and conditions needing confirmation. This phase exposes no new HTTP route or browser controls.
 
 ### Fixture replay and recovery
 
