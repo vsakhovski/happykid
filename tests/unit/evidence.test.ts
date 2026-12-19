@@ -41,8 +41,13 @@ test('evidence is independent by subject, key and search instant, including the 
     id:identity.id+':'+fact_key,fact_key,normalized_value});
   const changed = parseFixtures({...data,evidence:[...data.evidence,
     additional('ageGuidance',{min:7,max:10}),additional('schedule',{mode:'byArrangement',days:['sun']}),
-    additional('supervision',{minAdults:2}),additional('food.outsideMeals',false)]});
+    additional('food.outsideSnacks',true),additional('food.outsideDrinks',false),
+    additional('food.venueProvides',{meals:true}),additional('supervision',{minAdults:2}),additional('food.outsideMeals',false)]});
   const terms = find(prepareOfferings(changed,fixtureTime),'clay');
+  expect(terms.offer.food_policy).toMatchObject({outsideSnacks:true,outsideDrinks:false,venueProvides:{meals:true}});
+  const wishes=assessPreferences(explorationCriteria.parse({...base,food:{bringOwnFood:'preferred',outsideDrinks:'required'}}),terms,2);
+  expect(wishes.map(w=>w.match)).toEqual(['mismatch','partial']);
+  expect(classify([],wishes)).toBe('excluded');
   expect(terms.guidance).toEqual({min:7,max:10});
   expect(terms.sessions?.mode).toBe('byArrangement');
   expect(terms.offer.supervision?.minAdults).toBe(2);

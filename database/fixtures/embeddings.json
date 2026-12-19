@@ -1,5 +1,7 @@
 {
   "queries": {
+    "painting": [1],
+    "make a keepsake painting": [1],
     "make a keepsake": [1],
     "something quiet where everyone can make a keepsake": [1]
   },

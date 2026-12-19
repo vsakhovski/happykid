@@ -2,11 +2,22 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Phases 01–04 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The following parent journey, full venue search and discovery remain [MVP goals](docs/MVP.md).
+**Phases 01–05 are implemented.** The Angular shell checks the Fastify API and database readiness. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The search API returns ranked cards and widening suggestions. The following browser journey and discovery remain [MVP goals](docs/MVP.md).
 
 > “I'm planning a birthday in Bonn for ten children aged seven to nine. My daughter loves painting.”
 
 HappyKid asks for the date, shows the extracted details and waits for **Find activities**. Prices appear even if the parent has no budget in mind. The parent can change a requirement in chat or in the form. A suitable venue still needs to confirm an actual booking slot.
+
+## Search API
+
+After local setup, fixture loading and `npm.cmd run dev`, try the API directly in PowerShell.
+
+```powershell
+$body = '{"revision":1,"criteria":{"occasion":"birthday","date":"2027-04-18","location":{"kind":"city","placeId":"fixture:bonn:city"}}}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/search -ContentType application/json -Body $body
+```
+
+Read each response line as JSON. Expect 20 eligible offers, five initial recommendations and a terminal `done` event. Send `nextCursor` as `cursor` with unchanged criteria and revision to load more. Restart from page one on HTTP 409. All venues, curator picks and embeddings are synthetic. See [Phase 05](docs/plans/05-venue-search-and-ranking.md) for checks and tuning assumptions.
 
 ## Documentation
 
@@ -243,7 +254,7 @@ Integration and browser tests migrate the separate test database. Playwright sta
 | `npm run test:integration` | Exercise PostgreSQL, PostGIS, pgvector, catalog loading and telemetry |
 | `npm run test:evaluations` | Planned · Replay conversational and extraction cases |
 | `npm run test:e2e` | Check desktop and mobile readiness and retry behavior |
-| `npm run benchmark:search` | Planned · Measure search against the generated reference dataset |
+| `npm run benchmark:search` | Measure search over 10,000 synthetic offers in an isolated test schema |
 | `npm run catalog -- discover --dry-run` | Planned · Preview fixture discovery changes without catalog writes |
 | `npm run catalog -- discover --due` | Planned · Run due discovery and maintenance tasks once, then exit |
 | `npm run catalog -- review` | Planned · Inspect unresolved source candidates |

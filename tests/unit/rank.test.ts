@@ -1,0 +1,18 @@
+import {test,expect} from 'vitest';
+import {ageFit,budgetFit,timeFit} from '../../apps/api/src/search/rank.js';
+import {estimatePrice} from '@happykid/shared/pricing';
+import {explorationCriteria} from '@happykid/shared/criteria';
+const c=explorationCriteria.parse({occasion:'birthday',date:'2027-04-18',location:{kind:'city',placeId:'bonn'},childCount:6});
+test.each([[6,12,1],[8,12,.9],[6,9,.8],[9,13,.584],[10,14,.382],[4,7,.316],[3,5,.016]])('ages %i-%i',(min,max,v)=>{
+ expect(ageFit({min:7,max:10},{min,max})).toBeCloseTo(v);
+ expect(ageFit([7,8,9,10],{min,max})).toBeCloseTo(v);
+});
+test.each([[0,1],[15,.9],[30,.75],[45,.625],[60,.5],[120,0]])('time %i',(d,v)=>expect(timeFit(d)).toBeCloseTo(v));
+test.each([[200,1],[250,1],[252,.96],[260,.8],[275,.5],[300,0]])('target %i',(n,v)=>{
+ expect(budgetFit(25000,estimatePrice(c,[{basis:'package',amount:n*100}],0,[]))).toBeCloseTo(v);
+});
+test('bill eight without changing attendance',()=>{
+ const price=estimatePrice(c,[{basis:'perChild',minimumBillableChildren:8,amount:900,extraAdult:0}],0,[]);
+ expect(price.minimumMinor).toBe(7200);
+ expect(c.childCount).toBe(6);
+});

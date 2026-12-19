@@ -39,7 +39,7 @@ The occasion describes the parent's intent. An interest describes what the child
 | FR-SEARCH-01 | Respect the selected area and check the occasion and date. Exclude inactive offers, confirmed closures, proven violations of admission, capacity or supervision rules and known conflicts with explicit must-haves. Preserve offers with advisory age mismatches, preferences they cannot meet or missing optional answers. |
 | FR-SEARCH-02 | Use **Needs confirmation** for unresolved mandatory checks, with a specific question for the venue or parent. Show other uncertainties on the card. Do not promise age or capacity fit without the relevant inputs. Published sessions always need booking confirmation. |
 | FR-SEARCH-03 | Rank by weighted fit across activity and interests, age guidance, meals and cake, target budget, adult experience and timing. Skip unanswered wishes. Surface strengths and compromises in words. Keep scores internal. Prefer different venues before repeating packages. |
-| FR-SEARCH-04 | Initially show up to five recommendations and three uncertain options. Support loading more. Measure local choice by distinct suitable venues, regardless of how many packages each offers. Invite widening when allowed by the location preference. Explain limiting criteria and possible edits when nothing qualifies. |
+| FR-SEARCH-04 | Feature up to three distinct experiences among the first five recommendations and three uncertain options. Support loading more. Measure local choice by distinct suitable venues, regardless of how many packages each offers. Invite widening when allowed by the location preference. Explain limiting criteria and possible edits when nothing qualifies. |
 | FR-SEARCH-05 | Match an editable activity description to the meaning of verified venue descriptions, even without identical words. For example, “make a keepsake” can favor a pottery studio. Preserve mandatory filters, distinguish uncertain offers and keep search usable if semantic matching is offline. |
 
 ### Widening a local search
@@ -50,7 +50,7 @@ Start with the selected area. Use one optional preference shared by chat and for
 |---|---|
 | “Only Beuel” | Keep the area mandatory, including at zero results. Do not look for alternatives outside it or suggest widening. The parent can explicitly change this restriction. |
 | “Preferably Beuel” | Show local results first and proactively mention suitable alternatives, including a compact count for five or more local venues. |
-| “In Beuel” | Leave preference unspecified. Suggest widening with fewer than five suitable local venues. With five or more, keep the manual action only. |
+| “In Beuel” | Leave preference unspecified. Suggest widening with fewer than five suitable local venues. With five or more, offer widening if an Important structured wish lacks a confirmed local match. Otherwise keep the manual action only. |
 
 Use a prominent invitation for 0–2 local venues and an inline invitation for 3–4. Show numbers only for a positive, current count of additional distinct venues with at least one recommended offering. Exclude uncertain and disqualified offerings before counting. Optionally add the distinct activity count. Five packages at one venue represent one choice of venue.
 
@@ -67,15 +67,17 @@ For explicit alternatives such as “Beuel or Bad Godesberg”, ask which to try
 | FR-PRICE-01 | Show prices even without a budget. Support free, exact, minimum, range, partial and unknown amounts. Display package inclusions, published child and adult rates, mandatory fees, applicable conditional charges, optional extras separately and an estimated group total where supported. |
 | FR-PRICE-02 | Accept total, per-child or per-participant amounts. “Around €250” is a target, “maximum €250” a binding cap. Clarify unclear units before comparing. No budget or explicit flexibility means no price cutoff or ranking advantage for cheaper offers. |
 | FR-PRICE-03 | Preserve unknown attendance and unresolved adult charges. Show the proven subtotal and separately identify missing charges. Only a binding cap can exclude on price, when the proven minimum exceeds it. Use Needs confirmation if affordability under that cap remains unresolved. |
-| FR-REC-01 | Distinguish catering, outside meals and cake. Display supervision conditions. Explain whether adults can stay together or spend time separately on site only to the extent supported by attendance, permissions and verified facilities. |
+| FR-REC-01 | Show outside snacks, drinks, meals and cake separately from venue-provided options and catering. Display supervision conditions. Explain whether adults can stay together or spend time separately on site only to the extent supported by attendance, permissions and verified facilities. |
 | FR-REC-02 | Lead each card with the venue, offering and a short, appealing account of what children do and why it fits. Show location, schedule, requirements, estimates, compromises and open questions. Link factual claims to evidence. Make calculation details, source dates, original names and excerpts available on expansion. |
 | FR-REC-03 | Suppress unsupported popularity and rebooking claims. Require an attributable survey, sample size and reporting period for percentages. Require evidence covering the claimed geography and occasion for comparisons. |
+
+A minimum billable headcount affects price only. Show supervision requirements without an independent ranking penalty. Use directional age compatibility for guidance and gradual credit for soft price and time targets. Automatic curation may select up to three competitive experiences using verified facts. Keep stronger matches and all remaining options accessible.
 
 ### Wishes and requirements
 
 | Parent says | Interpretation |
 |---|---|
-| “We'd like to bring food and cake” | Two preferred wishes. A prohibition is a visible compromise. |
+| “We'd like to bring food and cake” | Preserve a general food wish and a separate cake wish. Clarify mandatory items only. |
 | “Cake is especially important” | Increase the influence of cake without removing alternatives. |
 | “We must bring our own cake” | Exclude confirmed prohibitions. Unclear permission needs confirmation. |
 | “Preferably around 14:00” | Retain other compatible starts. An explicitly required 14:00 start must match exactly. |

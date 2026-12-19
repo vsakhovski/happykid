@@ -42,9 +42,11 @@ const fields = z.strictObject({
   childAges:childAges.nullable().default(null),
   adultCount:z.int32().nonnegative().nullable().default(null),
   budget:budget.nullable().default(null),
+  activityDescription:z.strictObject({value:z.string().trim().min(1).max(500),strength:z.enum(['preferred','important']).default('preferred')}).nullish(),
   interests:z.array(wish(identifier)).default([])
     .refine(items=>new Set(items.map(i=>i.value)).size===items.length,'Repeated interest'),
   food:z.strictObject({
+    bringOwnFood:z.enum(['preferred','important']).optional(),outsideSnacks:strength.optional(),outsideDrinks:strength.optional(),
     catering:strength.optional(), outsideMeals:strength.optional(), outsideCake:strength.optional(),
   }).nullable().default(null),
   adultPlan:wish(z.enum(['together','someSeparate','allSeparate'])).nullable().default(null),

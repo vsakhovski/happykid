@@ -70,6 +70,21 @@ function evaluateStarts(
   return possible;
 }
 
+// Widen the requested window until a confirmed feasible start is included.
+export function startDistance(criteria:EventCriteria,facts:OfferingFacts){
+  const day=calendarDay(criteria.date),w=criteria.preferredTime!.value;
+  const format=(n:number)=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  let low=0,high=120;
+  while(low<high){
+    const mid=Math.floor((high+low)/2);
+    const result=evaluateStarts(day,facts,{
+      earliest:format(Math.max(0,minutes(w.earliest??'00:00')-mid)),
+      latest:format(Math.min(1439,minutes(w.latest??'23:59')+mid))});
+    if(result==='yes')high=mid;else low=mid+1;
+  }
+  return low;
+}
+
 export function assessSchedule(criteria:EventCriteria, facts:OfferingFacts, day=calendarDay(criteria.date)) {
   const {offer,venue,ids} = facts;
   const {date,preferredTime,durationMinutes} = criteria;

@@ -1,0 +1,109 @@
+import type {EventCriteria} from '@happykid/shared/criteria';
+import type {OfferingEvaluation,OfferingFacts,CriterionMatch,AgeGuidance} from '@happykid/shared/eligibility';
+import {startDistance} from '@happykid/shared/schedule';
+
+export const config={version:'5.1',gap:.05,limit:12,timeout:750,overrun:.2,
+  bands:[2,4,6,9,13,16], younger:[.75,.2],older:[.5,.1],
+  timing:[[0,1],[15,.9],[30,.75],[60,.5],[120,0]] as const,
+  weights:{interest:30,ageGuidance:20,budget:20,food:10,adultPlan:10,time:10}};
+type Dimension=keyof typeof config.weights;
+
+export function ageFit(ages:EventCriteria['childAges'],guide?:AgeGuidance){
+  if(!ages||!guide)return;
+  const band=(n:number)=>config.bands.filter(x=>x<=n).length;
+  function fit(n:number){
+    const edge=Math.max(guide!.min,Math.min(n,guide!.max));
+    if(n===edge)return 1;
+    return ((n<edge?config.younger:config.older)[Math.abs(n-edge)-1]??0)*(band(edge)===band(n)?1:.8);
+  }
+  let sum=0,min=1;
+  function add(n:number){const v=fit(n);sum+=v;min=Math.min(min,v)}
+  if(Array.isArray(ages))ages.forEach(add);
+  else {
+    // All ages more than two years beyond guidance contribute zero.
+    const lo=Math.max(ages.min,guide.min-2),hi=Math.min(ages.max,guide.max+2);
+    if(lo>ages.min||hi<ages.max)min=0;
+    sum=Math.max(0,Math.min(hi,guide.max)-Math.max(lo,guide.min)+1);
+    for(let n=lo;n<=Math.min(hi,guide.min-1);n++)add(n);
+    for(let n=Math.max(lo,guide.max+1);n<=hi;n++)add(n);
+  }
+  return .8*sum/(Array.isArray(ages)?ages.length:ages.max-ages.min+1)+.2*min;
+}
+export function timeFit(distance:number){
+  for(let i=1;i<config.timing.length;i++){
+    const [x,y]=config.timing[i-1]!,[a,b]=config.timing[i]!;
+    if(distance<=a)return y+(b-y)*(distance-x)/(a-x);
+  }
+  return 0;
+}
+export function budgetFit(target:number|undefined,price:OfferingEvaluation['price']){
+  const {minimumMinor:min,maximumMinor:max}=price;
+  if(target===undefined||min===null||max===null&&min<=target)return;
+  const credit=(n:number)=>n<=target?1:target===0?0:Math.max(0,1-(n-target)/(config.overrun*target));
+  return (credit(min)+credit(max??min))/2;
+}
+export interface Item {
+  result:OfferingEvaluation; facts:OfferingFacts; format:string; title:string; description?:string;
+  descriptionId?:string; score?:number; confidence?:number; group?:number;
+}
+export function score(item:Item,c:EventCriteria,similarity?:number){
+  const {result:r,facts:f}=item;
+  const wishes:{d:Dimension;value?:number;factor:number}[]=[];
+  function assess(m:CriterionMatch):[Dimension,number|undefined]{
+    const v=m.match==='unknown'?undefined:m.match==='strong'?1:m.match==='partial'?.6:0;
+    switch(m.criterion){
+      case 'interest':case 'adultPlan':return [m.criterion,v];
+      case 'ageGuidance':return ['ageGuidance',ageFit(c.childAges,f.guidance)];
+      case 'budget':return ['budget',budgetFit(m.amountMinor,r.price)];
+      case 'startTime':return ['time',m.match==='mismatch'?timeFit(startDistance(c,f)):v];
+      case 'duration':{
+        const n=f.offer.duration_minutes,w=c.durationMinutes!.value;
+        return ['time',n?timeFit(Math.max(0,(w.min??n)-n,n-(w.max??n))):undefined];
+      }
+      default:return ['food',v];
+    }
+  }
+  for(const m of r.matches)if(m.strength!=='required'){
+    const [d,value]=assess(m);
+    wishes.push({d,value,factor:m.strength==='important'?2:1});
+  }
+  const phrase=c.activityDescription;
+  if(phrase&&!c.interests.some(i=>i.value.toLowerCase()===phrase.value.toLowerCase()))
+    wishes.push({d:'interest',value:similarity,factor:phrase.strength==='important'?2:1});
+  let points=0,total=0,known=0;
+  const counts=new Map<Dimension,number>();
+  for(const {d} of wishes)counts.set(d,(counts.get(d)??0)+1);
+  for(const {d,value,factor} of wishes){
+    const w=config.weights[d]*factor/counts.get(d)!;
+    total+=w;
+    if(value!==undefined){points+=w*value;known+=w}
+  }
+  item.score=known?points/known:undefined;
+  item.confidence=total?known/total:0;
+}
+
+export function order(items:Item[]){
+  const value=(i:Item)=>i.score??-1;
+  const compare=(a:Item,b:Item)=>value(b)-value(a);
+  items.sort(compare);
+  let top=-2,group=0;
+  for(const i of items){
+    if(top===-2||top-value(i)>config.gap){top=value(i);group++}
+    i.group=group;
+  }
+  items.sort((a,b)=>a.group!-b.group!||b.confidence!-a.confidence!||compare(a,b)||
+    Number(!!b.description)-Number(!!a.description)||a.result.venueId.localeCompare(b.result.venueId)||
+    a.result.offeringId.localeCompare(b.result.offeringId));
+  const venues=new Set<string>(),formats=new Set<string>();
+  const first:Item[]=[],repeat:Item[]=[],same:Item[]=[];
+  let last='';
+  for(const i of items){
+    if(venues.has(i.result.venueId)){repeat.push(i);continue}
+    venues.add(i.result.venueId);
+    const tier=i.group+':'+i.confidence;
+    if(tier!==last){first.push(...same);same.length=0;last=tier}
+    (formats.has(i.format)?same:first).push(i);
+    formats.add(i.format);
+  }
+  return [...first,...same,...repeat];
+}

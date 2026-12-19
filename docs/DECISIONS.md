@@ -159,3 +159,13 @@ Use one market pass with a membership flag for flexible local searches. Compare 
 ## ADR-025 · Sourced cards and copy-only enquiries
 
 **Selected on 2026-12-18** — Extend ADR-010 and ADR-016 through the contact step. Explain the experience, match, trade-offs and price from supported facts. Prefer an authoritative original offer link and use a local preview in the demo. On request, create an editable English enquiry in the browser with a deterministic template. Parents control what they copy and send. This avoids stored family data, additional provider calls and email or booking integrations.
+
+## ADR-026 · Competitive recommendations
+
+**Phase 05, 2026-12-19** — Refines ADR-009, ADR-010, ADR-020 and ADR-023. Separate eligibility from ranking and curation. When offers compete for three featured slots, replay one recorded curator response from a shortlist of up to twelve distinct venues. Validate membership, evidence and approved English angles. Keep stronger groups fixed and preserve deterministic ordering on failure and subsequent pages. This makes broad searches useful without requiring live inference. A future live trial may allow one optional call.
+
+Use 30 for activity, 20 each for age and budget, and 10 each for food, adult wishes and timing. Grade age mismatches directionally across age bands. Gradually reduce soft budget and timing credit to avoid abrupt penalties for small misses. Compare known facts and track confidence separately. Offer widening for an unmet Important structured wish even in a dense area.
+
+## ADR-027 · Participation, charges and food permissions
+
+**Phase 05, 2026-12-19** — Refines ADR-022 and ADR-024. Minimum billing affects charges, while minimum attendance governs admission. Supervision requirements remain visible and affect feasibility. Only explicit adult wishes contribute to adult experience ranking. Missing policy alone leaves an open question. Preserve a general wish to bring food until specific items are stated. Keep outside permissions independent from venue-provided options and clarify mandatory items before enforcement.

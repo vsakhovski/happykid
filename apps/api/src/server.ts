@@ -9,7 +9,8 @@ async function main() {
   const pool = database(settings.DATABASE_URL);
   const { createGeography } = await import('./geography/index.js');
   const geography = createGeography(pool,settings);
-  const app = buildApp({level: settings.LOG_LEVEL, check: () => probe(pool),
+  const {createSearch}=await import('./search/index.js');
+  const app = buildApp({search:createSearch(pool,settings.DEFAULT_POSTAL_RADIUS_KM),level: settings.LOG_LEVEL, check: () => probe(pool),
     lookup: geography.lookup});
   app.addHook('onClose', async () => { await pool.end(); });
   let closing = false;

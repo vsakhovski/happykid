@@ -61,7 +61,8 @@ test('both climbing packages require supervising adults to stay and respect tota
 
 test('a known hard conflict takes precedence over missing facts and preferences never exclude', () => {
   const incomplete = check({}, {...offer,supervision:undefined});
-  expect(incomplete.eligibility).toBe('needsConfirmation');
+  expect(incomplete.eligibility).toBe('eligible');
+  expect(check({adultCount:0},{...offer,supervision:undefined}).eligibility).toBe('needsConfirmation');
   const wish: CriterionMatch = {criterion:'outsideMeals',strength:'important',match:'mismatch',
     reasonCode:'food_policy',evidenceIds:['id']};
   expect(classify([], [wish])).toBe('eligible');

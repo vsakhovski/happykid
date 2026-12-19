@@ -31,10 +31,12 @@ const observation = {
   expires_at: instant, superseded_by_id: identifier.optional(),
 };
 const evidence = z.discriminatedUnion('fact_key', [
+  z.strictObject({...observation,fact_key:z.literal('food.venueProvides'),
+    normalized_value:z.partialRecord(z.enum(['cake','snacks','drinks','meals']),z.boolean())}),
   z.strictObject({...observation, fact_key:z.enum(['identity','highlight']), normalized_value:z.string().trim().min(1)}),
   z.strictObject({...observation, fact_key:z.literal('description'), normalized_value:z.string().trim().min(1)}),
   z.strictObject({...observation, fact_key:z.literal('price'), normalized_value:priceRules}),
-  z.strictObject({...observation, fact_key:z.enum(['food.outsideCake','food.outsideMeals','food.catering']),
+  z.strictObject({...observation, fact_key:z.enum(['food.outsideCake','food.outsideSnacks','food.outsideDrinks','food.outsideMeals','food.catering']),
     normalized_value:z.boolean()}),
   z.strictObject({...observation, fact_key:z.literal('ageGuidance'), normalized_value:ageGuidance}),
   z.strictObject({...observation, fact_key:z.literal('schedule'), normalized_value:sessionPolicy}),

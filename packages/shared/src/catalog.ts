@@ -49,7 +49,7 @@ const services = z.array(z.strictObject({
   id: identifier,
   basis:z.enum(['flat','perChild','perParticipant']),
   amount:count.optional(),
-  whenRequired:z.enum(['catering','outsideMeals','outsideCake']).optional(),
+  whenRequired:z.enum(['catering','outsideMeals','outsideCake','outsideSnacks','outsideDrinks']).optional(),
 })).refine(items=>new Set(items.map(item=>item.id)).size===items.length,'Repeated service');
 const charges = {
   mandatoryFee: count.optional(), minimum: count.optional(), extraAdult: count.optional(),
@@ -59,7 +59,7 @@ export const priceRules = z.array(z.discriminatedUnion('basis', [
   z.strictObject({basis:z.literal('free'), services:services.optional(), ...validity}),
   z.strictObject({basis:z.literal('package'), amount:count, includedChildren:count.optional(),
     extraChild:count.optional(), ...charges}),
-  z.strictObject({basis:z.enum(['perChild','minimum']), amount:count, ...charges}),
+  z.strictObject({basis:z.enum(['perChild','minimum']), minimumBillableChildren:count.optional(), amount:count, ...charges}),
   z.strictObject({basis:z.literal('perParticipant'), amount:count,
     participantScope:z.enum(['attendees','activityOnly']).optional(), ...charges}),
   z.strictObject({basis:z.literal('range'), amount:count, maximum:count, ...charges}),
@@ -77,6 +77,8 @@ export const offeringSchema = z.strictObject({
   supervision: z.strictObject({minAdults:count.optional(), childrenPerAdult:count.positive().optional(),
     adultsMayLeave:z.boolean().optional(), adultsMayStay:z.boolean().optional()}).optional(),
   food_policy: z.strictObject({catering:z.boolean().optional(), outsideMeals:z.boolean().optional(),
+    outsideSnacks:z.boolean().optional(), outsideDrinks:z.boolean().optional(),
+    venueProvides:z.partialRecord(z.enum(['cake','snacks','drinks','meals']),z.boolean()).optional(),
     outsideCake:z.boolean().optional()}).optional(),
   price_rules: priceRules.optional(), archived_at: instant.optional(),
 }).refine(orderedDates, 'Invalid offering dates').refine(o => [

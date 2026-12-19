@@ -5,7 +5,12 @@ import { live, readiness } from '@happykid/shared';
 import { placeQuery, type PlaceResolution } from '@happykid/shared/geography';
 import { databaseUnavailable } from './geography/lookup.js';
 
+import {searchRequest} from '@happykid/shared/search';
+import {Restart,type createSearch} from './search/index.js';
+import {InvalidLocation} from './geography/candidates.js';
+
 type Options = {
+  search?: ReturnType<typeof createSearch>;
   check: () => Promise<boolean>;
   lookup?: (query:string, parent?:Span) => Promise<PlaceResolution>;
   level?: string;
@@ -24,7 +29,7 @@ async function boundedCheck(check: Options['check']) {
   } finally { clearTimeout(timer); }
 }
 
-export function buildApp({check, lookup, level = 'info', sink}: Options) {
+export function buildApp({search,check, lookup, level = 'info', sink}: Options) {
   const app = Fastify({
     logger: {level, stream: sink},
     logController: new Fastify.LogController({disableRequestLogging:true}),
@@ -55,6 +60,25 @@ export function buildApp({check, lookup, level = 'info', sink}: Options) {
     request.log.info({route, method, status, elapsed,
       ...(ids?.traceFlags ? {traceId:ids.traceId, spanId:ids.spanId} : {})}, 'http.completed');
   });
+  app.post('/api/search',async(request,reply)=>{
+    const parsed=searchRequest.safeParse(request.body);
+    if(!parsed.success){
+      const issues=parsed.error.issues.map(i=>({field:i.path.join('.'),code:i.code}));
+      return reply.code(issues.every(i=>i.field.startsWith('criteria.'))?422:400).send({code:'invalid_search',issues});
+    }
+    try{
+      if(search){
+        const result=await search(parsed.data,spans.get(request));
+        return reply.type('application/x-ndjson').send(JSON.stringify({kind:'results',...result})+'\n'+
+          JSON.stringify({kind:'done',revision:result.revision})+'\n');
+      }
+    }catch(error){
+      if(error instanceof InvalidLocation)return reply.code(422).send({code:'invalid_location',field:'criteria.location'});
+      if(error instanceof Restart)return reply.code(409).send({code:'restart_search'});
+      if(!databaseUnavailable(error))throw error;
+    }
+    return reply.code(503).send({code:'search_unavailable'});
+  });
   app.get('/health/live', async () => live.parse({status:'ok'}));
   app.get('/api/places', async (request,reply) => {
     const parsed = placeQuery.safeParse(request.query);
@@ -77,6 +101,10 @@ export function buildApp({check, lookup, level = 'info', sink}: Options) {
     span.end();
     return readiness.parse({status: ok ? 'ready' : 'unavailable', providerMode:'fixture'});
   });
-  app.setErrorHandler((_error, _req, reply) => reply.code(500).send({status:'error'}));
+  app.setErrorHandler((error,req,reply) => {
+    if(req.url==='/api/search' && error instanceof Error && 'statusCode' in error && Number(error.statusCode)<500)
+      return reply.code(400).send({code:'invalid_search'});
+    return reply.code(500).send({status:'error'});
+  });
   return app;
 }

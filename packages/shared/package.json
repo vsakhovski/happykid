@@ -15,6 +15,7 @@
     "./criteria": "./dist/criteria.js",
     "./eligibility": "./dist/eligibility.js",
     "./schedule": "./dist/schedule.js",
+    "./search": "./dist/search.js",
     "./pricing": "./dist/pricing.js"
   }
 }

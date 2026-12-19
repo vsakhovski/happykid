@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Detailed plans are available for [01 · Project foundation](01-project-foundation.md), [02 · Database and catalog](02-database-and-catalog.md), [03 · Geographical search](03-geographical-search.md), [04 · Offering evaluation and price estimation](04-eligibility-and-pricing.md) and [05 · Venue search and ranking](05-venue-search-and-ranking.md). Phases 01–04 are verified. Phase 05 implementation awaits separate approval.
+Detailed plans are available for [01 · Project foundation](01-project-foundation.md), [02 · Database and catalog](02-database-and-catalog.md), [03 · Geographical search](03-geographical-search.md), [04 · Offering evaluation and price estimation](04-eligibility-and-pricing.md) and [05 · Venue search and ranking](05-venue-search-and-ranking.md). Phases 01–05 are verified. Phase 06 awaits separate approval.
 
 Use [product requirements](../PRODUCT.md) for user-visible behavior, [technical architecture](../ARCHITECTURE.md) for shared contracts, [decisions](../DECISIONS.md) for rationale and [MVP checks](../MVP.md#release-checks) for release evidence.
 
@@ -14,7 +14,7 @@ The number sets the usual delivery order. Dependencies identify which work must 
 | 02 | [Database and catalog](02-database-and-catalog.md) | 01 | pgvector migration, 22 venues, 33 offerings and 20 reusable description vectors | Verified |
 | 03 | [Geographical search](03-geographical-search.md) | 02 | ZIP coverage, nested area membership, preference contracts and market candidates | Verified |
 | 04 | [Offering evaluation and price estimation](04-eligibility-and-pricing.md) | 02, 03 | Three essentials, wish assessments, conditions, supervision, partial estimates and binding caps | Verified |
-| 05 | [Venue search and ranking](05-venue-search-and-ranking.md) | 03, 04 | Weighted ranking, semantic fallback, venue diversity, widening counts, pagination and benchmarks | Planned |
+| 05 | [Venue search and ranking](05-venue-search-and-ranking.md) | 03, 04 | Weighted ranking, semantic fallback, venue diversity, widening counts, pagination and benchmarks | Verified |
 | 06 | Planning interface | 05 | Responsive form with three essentials, importance controls, priced cards, trade-offs and reversible widening without AI | Planned |
 | 07 | AI assistant | 06 | Thirty conversations, transparent child counts, preference strengths, progressive refinement, widening consent, corrections and fallback | Planned |
 | 08 | Recommendations, evidence and enquiries | 06 | Personal highlights, verified original offer actions, comparison and editable copy-only enquiries | Planned |
@@ -63,7 +63,7 @@ flowchart LR
 | FR-SEARCH-01, FR-SEARCH-02, FR-SEARCH-03, FR-SEARCH-04 | 03, 04, 05, 06, 07, 08 | M02, M03, M04, M05, M14 |
 | FR-SEARCH-05 | 02, 05, 06, 07, 09, 10, 12 | M10, M11, M13 |
 | FR-PRICE-01, FR-PRICE-02, FR-PRICE-03 | 04, 05, 06, 07 | M02, M03, M14 |
-| FR-REC-01, FR-REC-02, FR-REC-03 | 04, 06, 08 | M03, M05 |
+| FR-REC-01, FR-REC-02, FR-REC-03 | 04, 05, 06, 08 | M03, M05 |
 | FR-REC-04, FR-ENQ-01, FR-ENQ-02 | 05, 06, 08, 09, 12, 13 | M05, M12, M15 |
 | FR-DISC-01, FR-DISC-02 | 09, 11 | M06, M08 |
 | FR-CAT-01, FR-CAT-02 | 09, 10 | M06, M07 |

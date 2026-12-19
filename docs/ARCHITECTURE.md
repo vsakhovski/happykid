@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Interactive search and later workflows remain planned. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. The planning interface remains scheduled for Phase 06. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -55,7 +55,7 @@ type SearchLocation = {
 
 type Strength = 'preferred' | 'important' | 'required'
 type Wish<T> = { value: T, strength: Strength }
-type FoodPreference = Partial<Record<'catering' | 'outsideMeals' | 'outsideCake', Strength>>
+type FoodPreference = Partial<Record<'catering' | 'outsideMeals' | 'outsideCake' | 'outsideDrinks' | 'outsideSnacks', Strength>> & { bringOwnFood?: Exclude<Strength, 'required'> }
 type AdultPreference = Wish<'together' | 'someSeparate' | 'allSeparate'>
 
 type Budget =
@@ -72,7 +72,7 @@ interface EventCriteria {
   adultCount: number | null
   budget: Budget | null
   interests: Wish<string>[]
-  activityDescription: Wish<string> | null
+  activityDescription?: { value: string, strength: 'preferred' | 'important' } | null
   food: FoodPreference | null
   adultPlan: AdultPreference | null
   preferredTime: Wish<{ earliest?: string, latest?: string }> | null
@@ -121,7 +121,7 @@ The `geography.lookup` and `geography.candidates` spans share the `geography.dur
 
 ### Widening a local search
 
-Count distinct venue IDs with at least one recommended offer before pagination. Count distinct eligible offering IDs separately. Omit uncertain offers, duplicates and inactive records. Do not calculate alternatives for required or metro-wide searches. For unspecified local intent suggest widening below five venues. For preferred intent allow a compact suggestion even at five or more.
+Count distinct venue IDs with at least one recommended offer before pagination. Count distinct eligible offering IDs separately. Omit uncertain offers, duplicates and inactive records. Do not calculate alternatives for required or metro-wide searches. For unspecified local intent suggest widening below five venues or for an Important structured wish without confirmed local support. For preferred intent allow a compact suggestion even at five or more.
 
 Include `widening: { target: { kind: 'city', placeId }, additionalVenueCount, additionalOfferingCount }` only for a positive additional venue count. Use the canonical city ID in the same market. The count requires no ranking, embedding, web verification or model call. If unavailable, preserve local results and the manual action for flexible searches. Refresh or remove the suggestion on eligibility changes. Ignore stale revisions.
 
@@ -131,7 +131,7 @@ On acceptance remember only the original location and preference in page memory.
 
 The API prepares current evidence by subject and fact once per batch. [Phase 04](plans/04-eligibility-and-pricing.md) evaluates each venue and offering pair once using shared TypeScript functions and an injected clock. The result carries eligibility, preference matches, venue requirements, uncertainties and a price estimate. Keep typed reasons, parameters and evidence IDs. Reserve ranking for Phase 05.
 
-**Phase 04 entry points.** Pass the validated catalog batch and an explicit timestamp to `prepareOfferings` in `apps/api/src/catalog/evidence.ts`. Pass the resulting facts and a draft to `evaluateOfferings(draft, facts)` from `@happykid/shared/eligibility`. The caller owns location resolution and candidate scope. The evaluator parses the three essentials, prepares one Berlin calendar day and returns one evaluation per input offering in input order, including reasons for exclusions. It performs no I/O. Use `eventDraft` from `@happykid/shared/criteria` for incomplete form state. Free-text activity matching remains planned.
+**Phase 04 entry points.** Pass the validated catalog batch and an explicit timestamp to `prepareOfferings` in `apps/api/src/catalog/evidence.ts`. Pass the resulting facts and a draft to `evaluateOfferings(draft, facts)` from `@happykid/shared/eligibility`. The caller owns location resolution and candidate scope. The evaluator parses the three essentials, prepares one Berlin calendar day and returns one evaluation per input offering in input order, including reasons for exclusions. It performs no I/O. Use `eventDraft` from `@happykid/shared/criteria` for incomplete form state. Phase 05 matches free-text activity wishes after evaluation.
 
 The Bonn fixture maps each current `<subject>:identity` excerpt to the documented venue or package fields. Dedicated observations supply prices and outside cake. Typed evidence also supports `ageGuidance`, `schedule`, `supervision`, `food.catering` and `food.outsideMeals`. Missing or conflicting current values for a dedicated observation stay unresolved. The existing JSONB storage supports conditional and optional price services. No migration is required.
 
@@ -173,11 +173,13 @@ The proposed live model is [OpenAI text-embedding-3-small](https://developers.op
 
 | Dimension | Activity and interests | Advisory age fit | Food and cake | Budget target | Adult experience | Timing and duration |
 |---|---:|---:|---:|---:|---:|---:|
-| Initial weight | 30 | 15 | 20 | 15 | 10 | 10 |
+| Initial weight | 30 | 20 | 10 | 20 | 10 | 10 |
 
-Split each dimension's base weight equally among its active wishes before applying importance. Preferred uses ×1 and Important ×2. Strong, partial, unknown and mismatched facts contribute 1, 0.60, 0.35 and 0 respectively. Compute the weighted mean over active wishes. These initial values are hypotheses to test. [Phase 05](plans/05-venue-search-and-ranking.md#weighted-suitability) specifies semantic combination, fallback and tie handling. Keep scores internal. Prefer distinct venues and initially return up to five recommendations and three options needing confirmation.
+Split each dimension's base weight equally among its active wishes before applying importance. Preferred uses ×1 and Important ×2. Use 1, 0.60 and 0 for strong, partial and mismatched facts. Grade advisory ages, time and soft budgets continuously. Normalize over known comparisons and track evidence coverage separately. These initial values are hypotheses to test. [Phase 05](plans/05-venue-search-and-ranking.md#weighted-suitability) specifies semantic combination, fallback and tie handling. Keep scores internal. Prefer distinct venues and initially return up to five recommendations and three options needing confirmation.
 
 Render the experience first, using English templates with typed facts, personal relevance and a sourced distinguishing feature. Identify compromises, requirements, estimates and open questions. Make calculation details, original excerpts and freshness expandable. Suppress unsupported popularity claims. See [decision support](PRODUCT.md#price-and-decision-support).
+
+The search service evaluates local and wider candidates in batches and fetches source excerpts only for visible cards. Within a 0.05 score band, consider confidence and activity diversity. Up to three featured slots can use one recorded selection from twelve eligible venues. Validate IDs, angles and evidence before rendering. Keep the remaining order deterministic. Signed cursors bind revision, criteria, ordering, ranking version, featured offers and fixture vector reference. HTTP 409 signals a restart.
 
 ### Source actions and copy-only enquiries
 
@@ -232,7 +234,7 @@ An interactive search checks only missing or stale facts that could change the s
 - Use fixture and live implementations only at model, embedding, web search, page fetch and geocoding boundaries. Select the mode at startup. Fixture mode uses local data and an injected clock. Reject unmapped inputs explicitly. Never silently contact real providers.
 - The intended live path uses OpenAI Responses with [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), web search and OpenCage for missing venue coordinates. Use one configurable starting model. Check incomplete responses, refusals and schema failures. Keep provider credentials server-side. Disable model response storage and review provider retention before live use.
 - Parameterize SQL. Validate source ownership and public HTTPS destinations. Reject private network addresses, recheck destinations after redirects and bound page size and time. Never execute remote scripts or delegate privileged actions to page content. Separate untrusted extraction from planning.
-- Default to one interpretation request per free-text turn and zero generation calls for form searches. Allow at most one query embedding request per search with interests or an activity description. Batch catalog embeddings separately. Count verification separately. Enforce daily provider caps before live trials. If enrichment is paused, retain the form, search and supported highlights.
+- Default to one interpretation request per free-text turn and zero live generation calls for form searches. Allow one recorded curator invocation on a competitive initial page. Allow at most one query embedding request per search with interests or an activity description. Batch catalog embeddings separately. Count verification separately. Enforce daily provider caps before live trials. If enrichment is paused, retain the form, search and supported highlights.
 
 ## Language, privacy and operations
 

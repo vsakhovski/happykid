@@ -51,6 +51,7 @@ export function prepareOfferings(catalog: Pick<Catalog,'venues'|'offerings'|'evi
     const identity = get('identity');
     const supported = identity.row?.normalized_value===o.title && identity.ids.includes(o.id+':identity');
     const price = get('price');
+    const snacks=get('food.outsideSnacks'), drinks=get('food.outsideDrinks'), provides=get('food.venueProvides');
     const cake = get('food.outsideCake');
     const meals = get('food.outsideMeals');
     const catering = get('food.catering');
@@ -70,6 +71,9 @@ export function prepareOfferings(catalog: Pick<Catalog,'venues'|'offerings'|'evi
         ...(supported && covered(o,offerFields)),
         supervision:supervisionValue,
         food_policy:{
+          outsideSnacks:snacks.row?.fact_key==='food.outsideSnacks' ? snacks.row.normalized_value : undefined,
+          outsideDrinks:drinks.row?.fact_key==='food.outsideDrinks' ? drinks.row.normalized_value : undefined,
+          venueProvides:provides.row?.fact_key==='food.venueProvides' ? provides.row.normalized_value : undefined,
           outsideCake:cake.row?.fact_key==='food.outsideCake' ? cake.row.normalized_value : undefined,
           outsideMeals:meals.row?.fact_key==='food.outsideMeals' ? meals.row.normalized_value :
             !meals.present && supported ? o.food_policy?.outsideMeals : undefined,
@@ -83,7 +87,7 @@ export function prepareOfferings(catalog: Pick<Catalog,'venues'|'offerings'|'evi
       guidance:guidance.row?.fact_key==='ageGuidance' ? guidance.row.normalized_value : undefined,
       ids:{
         venue:parent.ids, offer:identity.ids, sessions:bundled(schedule), price:price.ids,
-        guidance:guidance.ids, supervision:bundled(supervision), outsideCake:cake.ids,
+        outsideSnacks:snacks.ids,outsideDrinks:drinks.ids,venueProvides:provides.ids,guidance:guidance.ids, supervision:bundled(supervision), outsideCake:cake.ids,
         catering:bundled(catering), outsideMeals:bundled(meals),
       },
     };

@@ -1,0 +1,110 @@
+import {test,expect,vi} from 'vitest';
+import {withCatalog} from './catalog-db.js';
+import {readFixtures} from '../../apps/api/src/catalog/fixtures.js';
+import {restoreCatalog} from '../../apps/api/src/catalog/persist.js';
+import {fixtureEmbeddings,backfill} from '../../apps/api/src/catalog/embeddings.js';
+import {createSearch,Restart} from '../../apps/api/src/search/index.js';
+import {buildApp} from '../../apps/api/src/app.js';
+import {searchRequest} from '@happykid/shared/search';
+
+const base={occasion:'birthday',date:'2027-04-18',location:{kind:'city',placeId:'fixture:bonn:city'}};
+const family={childCount:6,childAges:{min:7,max:10},food:{outsideMeals:'preferred',outsideCake:'preferred'}};
+const request=(more={})=>searchRequest.parse({revision:1,criteria:{...base,...more}});
+test('search route and family journey',()=>withCatalog(async db=>{
+ await restoreCatalog(db,await readFixtures());
+ await backfill(db,fixtureEmbeddings());
+ const provider=fixtureEmbeddings(),embed=vi.spyOn(provider,'embed');
+ const search=createSearch(db,10,provider);
+ const app=buildApp({search,check:async()=>true,level:'silent'});
+ const post=(payload:object)=>app.inject({method:'POST',url:'/api/search',payload});
+ expect((await post({})).statusCode).toBe(400);
+ expect((await post({revision:1,criteria:{}})).statusCode).toBe(422);
+ const reply=await post(request());
+ expect(reply.statusCode).toBe(200);
+ const [first,end]=reply.body.trim().split('\n').map(s=>JSON.parse(s));
+ expect(end.kind).toBe('done');
+ expect(first.eligibleOfferingCount).toBe(20);
+ expect(first.recommendations[0].explanation).toContain('Create a pottery');
+ expect(reply.body).not.toMatch(/score|demo.invalid|confidence/);
+ const initial=await search(request(family));
+ expect(initial.eligibleOfferingCount).toBe(17);
+ expect(initial.needsConfirmation).toHaveLength(1);
+ expect((await search(request({...family,food:{outsideMeals:'required'}}))).eligibleOfferingCount).toBe(5);
+ const budget={basis:'total',amountMinor:25000};
+ const target=await search(request({...family,adultCount:4,budget}));
+ expect(target.recommendations[0]?.price.minimumMinor).toBe(25200);
+ expect((await search(request({...family,adultCount:4,budget:{...budget,strength:'required'}}))).eligibleOfferingCount).toBe(5);
+ expect(embed).not.toHaveBeenCalled();
+ const q=request({activityDescription:{value:'make a keepsake'}});
+ let page=await search(q);
+ const ids:string[]=[];
+ do{
+   ids.push(...page.recommendations.map(x=>x.offeringId));
+   if(!page.nextCursor)break;
+   await expect(search({...q,revision:2,cursor:page.nextCursor})).rejects.toThrow(Restart);
+   page=await search({...q,cursor:page.nextCursor});
+ }while(true);
+ expect(new Set(ids).size).toBe(20);
+ expect(ids).toHaveLength(20);
+ expect(ids.indexOf('fixture:bonn:clay:party')).toBeLessThan(ids.indexOf('fixture:bonn:climb:party'));
+ expect(embed).toHaveBeenCalledTimes(1);
+ const unit=(axis:number,sign=1)=>JSON.stringify(Array.from({length:1536},(_,n)=>n===axis?sign:0));
+ const cos=await db.query('SELECT 1-($1::vector <=> $2::vector) eq,1-($1::vector <=> $3::vector) orth,1-($1::vector <=> $4::vector) opposite',
+   [unit(0),unit(0),unit(1),unit(0,-1)]);
+ expect(cos.rows[0]).toEqual({eq:1,orth:0,opposite:-1});
+ const corrupt=await createSearch(db,10,{modelId:'fixture-v1',embed:async()=>[[0]]})(q);
+ expect(corrupt.recommendations.map(x=>x.offeringId)).toEqual(first.recommendations.map((x:{offeringId:string})=>x.offeringId));
+ const stale=await search(q);
+ await db.query("UPDATE venue_embeddings SET description_hash=repeat('0',64) WHERE venue_id='fixture:bonn:clay'");
+ await expect(search({...q,cursor:stale.nextCursor})).rejects.toThrow(Restart);
+ expect((await search(q)).recommendations.some(x=>x.venueId.endsWith(':clay'))).toBe(false);
+ const broken=vi.fn(async()=>({picks:[]}));
+ const fallback=createSearch(db,10,{modelId:'fixture-v1',embed:async()=>{throw Error()}},broken);
+ const firstFallback=await fallback(q);
+ expect(firstFallback.recommendations).toEqual((await fallback(request())).recommendations);
+ expect(broken).toHaveBeenCalledTimes(2);
+ await fallback({...q,cursor:firstFallback.nextCursor});
+ expect(broken).toHaveBeenCalledTimes(2);
+ const district={location:{kind:'district',placeId:'fixture:bonn:beuel'}};
+ expect((await search(request(district))).widening?.additionalVenueCount).toBeGreaterThan(0);
+ expect((await search(request({...district,locationPreference:'required'}))).wideningTarget).toBeUndefined();
+ await db.query(`UPDATE venues SET location=ST_Project((SELECT reference_point FROM places
+   WHERE id='fixture:bonn:53111'),10010,0) WHERE id='fixture:bonn:kite'`);
+ const zip=await search(request({location:{kind:'postalCode',placeId:'fixture:bonn:53111'},locationPreference:'preferred'}));
+ expect(zip.widening?.additionalVenueCount).toBe(20-zip.eligibleVenueCount);
+ expect(zip.recommendations.some(x=>x.venueId.endsWith(':kite'))).toBe(false);
+ await app.close();
+}),20000);
+
+test('count distinct venues, handle important wishes and preserve strong picks',()=>withCatalog(async db=>{
+ await restoreCatalog(db,await readFixtures());
+ const search=createSearch(db,10);
+ await db.query("UPDATE venues SET admin_place_id='fixture:bonn:bad'");
+ const location={kind:'district',placeId:'fixture:bonn:beuel'};
+ const prefix='fixture:bonn:';
+ const offers=['clay','edge','music','kite','paper'];
+ for(let n=0;n<=5;n++){
+   if(n)await db.query('UPDATE venues SET admin_place_id=$1 WHERE id=$2',[location.placeId,prefix+offers[n-1]]);
+   const r=await search(request({location}));
+   expect(r.eligibleVenueCount).toBe(n);
+   expect(r.widening?.prominence).toBe(n<3?'prominent':n<5?'inline':undefined);
+   const p=await search(request({location,locationPreference:'preferred'}));
+   expect(p.widening?.additionalVenueCount).toBe(20-n);
+   expect((await search(request({location,locationPreference:'required'}))).widening).toBeUndefined();
+ }
+ const important=await search(request({location,interests:[{value:'astronomy',strength:'important'}]}));
+ expect(important.widening?.unmet).toEqual(['astronomy']);
+ const pair=await search(request({...family,location}));
+ expect(new Set(pair.recommendations.slice(0,3).map(r=>r.venueId))).toEqual(new Set(offers.slice(0,3).map(x=>prefix+x)));
+ // Five packages at Clay and two outside packages at Paper House.
+ await db.query(`INSERT INTO offerings SELECT (jsonb_populate_record(o,jsonb_build_object('id',id||n))).*
+   FROM offerings o CROSS JOIN generate_series(1,4)n
+   WHERE id='fixture:bonn:clay:party' OR (id='fixture:bonn:paper:party' AND n=1);
+   INSERT INTO evidence SELECT (jsonb_populate_record(e,jsonb_build_object('id',offering_id||n||':'||fact_key,'offering_id',offering_id||n))).*
+   FROM evidence e CROSS JOIN generate_series(1,4)n WHERE fact_key='identity'
+   AND (offering_id='fixture:bonn:clay:party' OR (offering_id='fixture:bonn:paper:party' AND n=1));
+   UPDATE venues SET admin_place_id='fixture:bonn:bad' WHERE id<>'fixture:bonn:clay'`);
+ const many=await search(request({location}));
+ expect(many).toMatchObject({eligibleVenueCount:1,eligibleOfferingCount:5,
+   widening:{additionalVenueCount:19,additionalOfferingCount:20}});
+}));

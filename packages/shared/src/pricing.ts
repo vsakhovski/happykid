@@ -100,7 +100,8 @@ function calculate(
       minimumQuantity:activityOnly ? children ?? 0 : participantFloor});
   } else if (rule.basis==='perChild') {
     if (children===null) open.add('child_count');
-    add({...base,quantity:children,includedAdults:rule.includedAdults});
+    add({...base,quantity:children===null ? null : Math.max(children,rule.minimumBillableChildren??0),
+      minimumQuantity:rule.minimumBillableChildren,includedAdults:rule.includedAdults});
   } else if (rule.basis==='package') {
     add({...base,quantity:1,includedChildren:rule.includedChildren,includedAdults:rule.includedAdults});
     if (rule.includedChildren!==undefined) {
