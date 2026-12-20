@@ -5,7 +5,7 @@ import {restoreCatalog} from '../../apps/api/src/catalog/persist.js';
 import {fixtureEmbeddings,backfill} from '../../apps/api/src/catalog/embeddings.js';
 import {createSearch,Restart} from '../../apps/api/src/search/index.js';
 import {buildApp} from '../../apps/api/src/app.js';
-import {searchRequest} from '@happykid/shared/search';
+import {resultFields,searchRequest} from '@happykid/shared/search';
 
 const base={occasion:'birthday',date:'2027-04-18',location:{kind:'city',placeId:'fixture:bonn:city'}};
 const family={childCount:6,childAges:{min:7,max:10},food:{outsideMeals:'preferred',outsideCake:'preferred'}};
@@ -27,7 +27,22 @@ test('search route and family journey',()=>withCatalog(async db=>{
  expect(first.recommendations[0].explanation).toContain('Create a pottery');
  expect(reply.body).not.toMatch(/score|demo.invalid|confidence/);
  const initial=await search(request(family));
+ resultFields.parse(initial);
  expect(initial.eligibleOfferingCount).toBe(17);
+ const wishes={bringOwnFood:'preferred',outsideCake:'preferred'};
+ const tests:[object,number,number][]=[
+   [{},17,1],[{childCount:5},0,0],[{date:'2027-04-19'},0,0],
+   [{food:{outsideMeals:'required',outsideCake:'preferred'}},5,1],
+   [{food:{outsideSnacks:'required',outsideCake:'preferred'}},0,18],
+   [{budget:{basis:'total',strength:'required',amountMinor:25000}},2,15],
+   [{adultCount:4,budget:{basis:'total',strength:'required',amountMinor:25000}},5,11]
+ ];
+ for(const [changes,eligibleVenueCount,needsConfirmationOfferingCount] of tests){
+   const response=await search(request({...family,food:wishes,...changes}));
+   resultFields.parse(response);
+   expect(response).toMatchObject({eligibleVenueCount,needsConfirmationOfferingCount});
+ }
+ expect(initial.needsConfirmationOfferingCount).toBe(1);
  expect(initial.needsConfirmation).toHaveLength(1);
  expect((await search(request({...family,food:{outsideMeals:'required'}}))).eligibleOfferingCount).toBe(5);
  const budget={basis:'total',amountMinor:25000};

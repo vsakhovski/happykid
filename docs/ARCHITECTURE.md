@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. The planning interface remains scheduled for Phase 06. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. Phase 06 adds the Angular planner, recorded interpretation and local evidence previews. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -11,7 +11,8 @@ flowchart TB
     Parent[Parent] --> Web[Angular planner and chat]
     Web -->|Same-origin HTTP| API[Fastify API]
     API --> Plan[Interpret and validate]
-    Plan --> Search[Candidate search]
+    Plan -->|Proposed draft changes| Web
+    API -->|Submitted criteria| Search[Candidate search]
     Search --> Rules[Eligibility, price and ranking]
     Rules --> Cards[Structured reasons and evidence]
     Cards --> Web
@@ -46,6 +47,8 @@ One API process serves the built Angular files and HTTP endpoints. During develo
 ## Planner and interaction model
 
 Use the Angular form as the one editable draft. A signal holds the result revision and response state. Contextual chat controls bind to the same fields. A message proposes changes to the draft, and only explicit user edits, clears or supported extractions update it.
+
+The [Phase 06 planner](plans/06-mobile-first-conversational-planner.md) introduces a recorded birthday conversation and a fully independent manual path. Keep badges, editors and the composer on the same draft. Retain the applied criteria with the visible cards. A successful replacement leaves earlier messages and compact search summaries in page memory. Phase 07 expands interpretation coverage.
 
 ```typescript
 type SearchLocation = {
@@ -84,7 +87,7 @@ The illustrative types describe the in-memory draft. Equal window endpoints expr
 
 1. For a form edit, validate locally and advance the draft revision. Do not query on each keystroke. Debounce and cache completed place queries.
 2. For chat, pass the current draft, pending question, current revision and relevant message. A structured model result proposes a patch, ambiguity or comparison. Validate field types and explicit textual support. Resolve the full location phrase against supported places, including aliases such as “Bonn center”. A city qualifying a district or ZIP does not replace the more specific place. Prefer the party destination over a home or school address. Extract location preference only from explicit language. Leave plain place names unspecified. A new area clears the old preference unless restated. Ask about ambiguous locations or unsupported strict distance requirements. Never accept model-provided prices, SQL or URLs as catalog facts.
-3. Require only an occasion, market-local calendar date and resolved place for exploration. Ask for missing essentials together. Resolve relative dates using the Bonn clock. Make derived totals visible, including the birthday child once. Omit ambiguous optional facts until corrected. Never turn a tentative budget or wish into a hard constraint. A requested search can resume after the last essential answer.
+3. Require only an occasion, market-local calendar date and resolved place for exploration. Ask for missing essentials together. Resolve relative dates using the Bonn clock. Make derived totals visible, including the birthday child once. Omit ambiguous optional facts until corrected. Never turn a tentative budget or wish into a hard constraint. Resume a clear search request once after the final answer. Clear conversational refinements can refresh current results. Saving the last essential or changing a preference triggers one automatic search. Unsaved editor changes stay local. Manual ZIP and district selections use preferred scope.
 4. Validate again on submission. Separate readiness to explore from the inputs each calculation needs. Do not invent counts or ages. Clarify unclear units before enforcing a cap. Keep old results visibly outdated after edits. Cancel obsolete work and discard delayed events for old revisions.
 5. The same search function handles chat and direct form submissions. Show results before optional source refresh. Offer refinements based on returned alternatives. Structured edits, price recalculation, scoring, card explanations and drafting work without generative AI.
 
@@ -92,15 +95,14 @@ The illustrative types describe the in-memory draft. Equal window endpoints expr
 
 | Interface | Input | Output and failure behavior |
 |---|---|---|
-| `POST /api/plan` | Message, criteria, revision, pending question and optional displayed offer IDs | Validated patch, question or grounded comparison. Explicit search intent can return search events in the same response. Provider failure leaves manual editing available. |
-| `POST /api/search` | Criteria, revision and optional cursor | Matches and offers needing confirmation, structured reasons, conditions, price estimates, evidence references, original source action, effective area, optional widening, next cursor and verified updates |
-| `GET /api/places?q=…` | One ZIP, name, alias or prefix, 1–200 trimmed characters | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Invalid queries return 400 and database outages return 503. |
-| `GET /api/offerings/:id` | Offering ID | Offer, venue, price rules, policies, evidence, dates and verified source action. Return an unavailable response for inactive records. |
+| `POST /api/plan` | Message, draft criteria, revision, optional pending question and whether results are current | JSON reply, proposed patch, outcome, revision, optional clarification and search intent. The browser validates and applies changes before using the shared search route. Manual editing remains available on failure. |
+| `POST /api/search` | Criteria, revision and optional cursor | Matches and offers needing confirmation, structured reasons, conditions, estimates, evidence, source action, area, optional widening and next cursor. Phase 06 adds the full local `needsConfirmationOfferingCount` before pagination. Phase 11 adds verified updates. |
+| `GET /api/places?q=…` | One ZIP, name, alias or prefix, 1–200 trimmed characters | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Phase 06 adds the configured `X-Default-Postal-Radius-Km` response header. Invalid queries return 400 and database outages return 503. |
 | `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions. |
 | `GET /health/live` | None | Process liveness |
 | `GET /health/ready` | None | Required configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. |
 
-Use ordinary JSON for simple replies. For progressive results use a single fetch response with newline-delimited JSON events carrying `revision` and `kind`. Emit `results`, optional `refresh` and terminal `done` or `error`. A refresh replaces the displayed page atomically after reranking. A disconnected refresh preserves the last usable facts with pending items marked uncertain.
+Use the card payload for details and local source previews without a second request. Use ordinary JSON for simple replies. For progressive results use a single fetch response with newline-delimited JSON events carrying `revision` and `kind`. Emit `results`, optional `refresh` and terminal `done` or `error`. A refresh replaces the displayed page atomically after reranking. A disconnected refresh preserves the last usable facts with pending items marked uncertain.
 
 Return machine-readable error codes and field names, without echoing invalid personal data. Use 400 for malformed payloads, 422 for missing exploration essentials or inconsistent submitted criteria and 503 for required dependency failures. A clarification is a successful planning response.
 

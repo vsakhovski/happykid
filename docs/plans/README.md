@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Detailed plans are available for [01 · Project foundation](01-project-foundation.md), [02 · Database and catalog](02-database-and-catalog.md), [03 · Geographical search](03-geographical-search.md), [04 · Offering evaluation and price estimation](04-eligibility-and-pricing.md) and [05 · Venue search and ranking](05-venue-search-and-ranking.md). Phases 01–05 are verified. Phase 06 awaits separate approval.
+Phases 01–05 are verified. The [Phase 06 mobile-first planner](06-mobile-first-conversational-planner.md) is implemented. Phase 07 awaits separate approval. The table links each available detailed plan.
 
 Use [product requirements](../PRODUCT.md) for user-visible behavior, [technical architecture](../ARCHITECTURE.md) for shared contracts, [decisions](../DECISIONS.md) for rationale and [MVP checks](../MVP.md#release-checks) for release evidence.
 
@@ -15,7 +15,7 @@ The number sets the usual delivery order. Dependencies identify which work must 
 | 03 | [Geographical search](03-geographical-search.md) | 02 | ZIP coverage, nested area membership, preference contracts and market candidates | Verified |
 | 04 | [Offering evaluation and price estimation](04-eligibility-and-pricing.md) | 02, 03 | Three essentials, wish assessments, conditions, supervision, partial estimates and binding caps | Verified |
 | 05 | [Venue search and ranking](05-venue-search-and-ranking.md) | 03, 04 | Weighted ranking, semantic fallback, venue diversity, widening counts, pagination and benchmarks | Verified |
-| 06 | Planning interface | 05 | Responsive form with three essentials, importance controls, priced cards, trade-offs and reversible widening without AI | Planned |
+| 06 | [Mobile-first conversational planner](06-mobile-first-conversational-planner.md) | 05 | Recorded birthday conversation and complete manual search, editable badges, priced cards, evidence previews and reversible widening | Implemented |
 | 07 | AI assistant | 06 | Thirty conversations, transparent child counts, preference strengths, progressive refinement, widening consent, corrections and fallback | Planned |
 | 08 | Recommendations, evidence and enquiries | 06 | Personal highlights, verified original offer actions, comparison and editable copy-only enquiries | Planned |
 | 09 | Venue discovery | 03, 04 | Fixture search, page parsing, schedule modes, admission rules, fees, offer URLs, geocoding, changed-description embeddings and idempotent publication | Planned |
@@ -48,7 +48,7 @@ flowchart LR
 
 ## Parent journey across phases
 
-- **06** — Keep the editable summary compact. Label the count “Children attending, including the birthday child”. Reveal optional fields on extraction or **Add preferences**. Show why each venue is interesting, the price and the most relevant matches, compromises and requirements first. Expand for evidence and calculations. Keep direct access to the original offer.
+- **06** — Start with the recorded birthday conversation or the manual form. Keep one row of editable badges above the composer. Search automatically when the three essentials are present and after each committed change. Embed current cards in the conversation with clear price terms, compromises, conditions and original source previews.
 - **07** — Extract wishes conservatively. Ask only for missing essentials before exploration. Suggest useful edits from the actual options, such as **Cake is enough** or **Only venues allowing both**. Apply the same draft and evaluation rules as the manual form.
 - **08** — Add evidence-backed personal highlights and comparisons. Offer the [local enquiry composer](../ARCHITECTURE.md#source-actions-and-copy-only-enquiries) on selection. Preserve the parent's edits, allow manual copying, and leave sending entirely to the parent. This also works without chat.
 - **09–13** — Capture authoritative facts, prioritize checks relevant to the family, and monitor aggregate outcomes without storing family input. Replay the [primary journey](../MVP.md#demo-runbook) through copying an enquiry.

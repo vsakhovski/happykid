@@ -74,7 +74,8 @@ export async function load(db:Database,ids:string[],criteria:EventCriteria){
       explanation:(angle?angle+' — ':'')+i.title+(strengths.length?' · Matches '+strengths.join(', '):''),
       source:source?{kind:source.offering_id?'offer':source.canonical_url.includes('birthday')?'birthday':'venue',
         previewId:source.source_id}:undefined,
-      evidence:rows.map(({id,excerpt,source_id,observed_at,expires_at})=>({id,excerpt,source_id,observed_at,expires_at}))};
+      evidence:rows.map(({id,excerpt,source_id,observed_at,expires_at})=>({id,excerpt,source_id,
+        observed_at:new Date(observed_at).toISOString(),expires_at:new Date(expires_at).toISOString()}))};
   }
   return {items,card,hydrate};
 }

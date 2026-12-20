@@ -12,12 +12,13 @@ test('GET /api/places resolves the supported catalog and keeps ambiguity distinc
     await db.query(`INSERT INTO places (id,kind,market,canonical_name,reference_point)
       VALUES ('fixture:bonn:external','city','other','Bonn','POINT(7 50)'),
              ('unrelated','city','de-bonn','Bonn','POINT(7 50)')`);
-    const app = buildApp({level:'silent',check:async()=>true,lookup:q=>lookupPlaces(db,q)});
+    const app = buildApp({radius:7.5,level:'silent',check:async()=>true,lookup:q=>lookupPlaces(db,q)});
     try {
       async function get(q:string) {
         const response = await app.inject('/api/places?q='+encodeURIComponent(q));
         expect(response.statusCode).toBe(200);
         expect(response.headers['cache-control']).toBe('no-store');
+        expect(response.headers['x-default-postal-radius-km']).toBe('7.5');
         return placeResolution.parse(response.json());
       }
       const exact = {

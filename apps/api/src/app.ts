@@ -9,7 +9,11 @@ import {searchRequest} from '@happykid/shared/search';
 import {Restart,type createSearch} from './search/index.js';
 import {InvalidLocation} from './geography/candidates.js';
 
+import {planRequest,planResponse} from '@happykid/shared/planning';
+import {interpret} from './planning.js';
+
 type Options = {
+  radius?:number;
   search?: ReturnType<typeof createSearch>;
   check: () => Promise<boolean>;
   lookup?: (query:string, parent?:Span) => Promise<PlaceResolution>;
@@ -29,7 +33,7 @@ async function boundedCheck(check: Options['check']) {
   } finally { clearTimeout(timer); }
 }
 
-export function buildApp({search,check, lookup, level = 'info', sink}: Options) {
+export function buildApp({radius,search,check, lookup, level = 'info', sink}: Options) {
   const app = Fastify({
     logger: {level, stream: sink},
     logController: new Fastify.LogController({disableRequestLogging:true}),
@@ -60,6 +64,17 @@ export function buildApp({search,check, lookup, level = 'info', sink}: Options) 
     request.log.info({route, method, status, elapsed,
       ...(ids?.traceFlags ? {traceId:ids.traceId, spanId:ids.spanId} : {})}, 'http.completed');
   });
+  app.post('/api/plan',async(request,reply)=>{
+    const parsed=planRequest.safeParse(request.body);
+    if(!parsed.success)return reply.code(400).send({code:'invalid_plan'});
+    try{
+      return planResponse.parse(await interpret(parsed.data,()=>lookup?lookup('Bonn',spans.get(request)):
+        Promise.resolve({status:'unknown',places:[],reason:'unknown_place'})));
+    }catch(error){
+      if(!databaseUnavailable(error))throw error;
+      return reply.code(503).send({code:'planning_unavailable'});
+    }
+  });
   app.post('/api/search',async(request,reply)=>{
     const parsed=searchRequest.safeParse(request.body);
     if(!parsed.success){
@@ -84,7 +99,11 @@ export function buildApp({search,check, lookup, level = 'info', sink}: Options) 
     const parsed = placeQuery.safeParse(request.query);
     if (!parsed.success) return reply.code(400).send({code:'invalid_query',field:'q'});
     try {
-      if (lookup) return await lookup(parsed.data.q,spans.get(request));
+      if (lookup) {
+        const result=await lookup(parsed.data.q,spans.get(request));
+        if(radius)reply.header('X-Default-Postal-Radius-Km',radius);
+        return result;
+      }
     } catch (error) {
       if (!databaseUnavailable(error)) throw error;
     }

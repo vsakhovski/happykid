@@ -1,0 +1,151 @@
+import {Component,input,output,signal,type OnDestroy} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {eventDraft,type EventDraft,type Strength} from '@happykid/shared/criteria';
+import {placeResolution,type PlaceOption,type PlaceResolution} from '@happykid/shared/geography';
+import {badges,cents,foods,interests,plans,strengths,titles,type Badge,type Group} from './planner';
+
+export interface Selection {draft:EventDraft;area:string}
+@Component({selector:'hk-editor',imports:[FormsModule],templateUrl:'./editor.html'})
+export class Editor implements OnDestroy{
+ initial=input.required<Selection>(); start=input<Group>(); canWiden=input(false);returnArea=input<string>();
+ expand=output<void>();back=output<void>();
+ adding=false;
+ sections=[
+   {name:'Required',tone:'essential',keys:['occasion','date','location']},
+   {name:'Preferred',tone:'wish',keys:[]},
+   {name:'Optional details',tone:'optional',keys:['childCount','childAges','adultCount']}
+ ];
+ section(b:Badge){
+   if(b.strength==='required')return 'essential';
+   return this.sections.find(s=>(s.keys as string[]).includes(b.key))?.tone??'wish';
+ }
+ get extra(){return this.groups.filter(k=>!['date','location','occasion','priorities'].includes(k))}
+ month='2027-04'; // First visible month on the fixture clock, never a selected answer.
+ get monthLabel(){return new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(this.month+'-01'))}
+ get days(){
+   const first=new Date(this.month+'-01');
+   const end=new Date(first);
+   end.setUTCMonth(end.getUTCMonth()+1,0);
+   const offset=(first.getUTCDay()+6)%7;
+   return Array.from({length:offset+end.getUTCDate()},(_,i)=>i<offset?'':this.month+'-'+String(i-offset+1).padStart(2,'0'));
+ }
+ move(delta:number){
+   const date=new Date(this.month+'-01');
+   date.setUTCMonth(date.getUTCMonth()+delta);
+   if(date.getUTCFullYear()>0&&date.getUTCFullYear()<10000)this.month=date.toISOString().slice(0,7);
+ }
+ private resolving=false;
+ private submitOnResolve=false;
+ accept(){
+   if(this.group==='location'&&!this.d.location&&this.resolving){
+     this.submitOnResolve=true;
+     return;
+   }
+   this.commit();
+ }
+ removed=output<Badge>();
+ get summary(){return badges(this.d,this.area)}
+ saved=output<Selection>();close=output<void>();
+ cache=input.required<Map<string,{result:PlaceResolution;radius:number}>>();
+ groups=Object.keys(titles) as Group[];
+ titles=titles; interests=interests;plans=plans;foods=foods;
+ keys=Object.keys; levels=Object.keys(strengths) as Strength[];strengths=strengths;
+ group?:Group;d!:EventDraft;area='';error='';ages='';amount='';basis='';description='';adult='';
+ from='';until='';min:number|null=null;max:number|null=null;
+ priority:Record<string,Strength>={};
+ query='';status=signal('');choices=signal<PlaceOption[]>([]);radius=0;
+ private timer?:ReturnType<typeof setTimeout>;
+ private controller?:AbortController;
+ ngOnInit(){
+   this.group=this.start();
+   const {draft,area}=this.initial();
+   this.d=structuredClone(draft);this.area=area;
+   this.month=draft.date?.slice(0,7)??this.month;
+   const d=this.d,a=d.childAges;
+   this.ages=!a?'':Array.isArray(a)?a.join(', '):a.min+'-'+a.max;
+   this.description=d.activityDescription?.value??'';this.adult=d.adultPlan?.value??'';
+   this.basis=d.budget?.basis??'';
+   if(d.budget&&d.budget.basis!=='flexible')this.amount=String(d.budget.amountMinor/100);
+   this.from=d.preferredTime?.value.earliest??'';this.until=d.preferredTime?.value.latest??'';
+   this.min=d.durationMinutes?.value.min??null;this.max=d.durationMinutes?.value.max??null;
+   for(const b of badges(d,area))if(b.strength)this.priority[b.key]=b.strength;
+ }
+ get wishes(){return badges(this.d,this.area).filter(b=>b.strength&&b.key!=='location')}
+ ngOnDestroy(){this.cancelLookup()}
+ private cancelLookup(){clearTimeout(this.timer);this.controller?.abort()}
+ choose(p:PlaceOption){
+   if(p.kind==='postalCode'&&!(this.radius>0)){this.status.set('ZIP coverage unavailable. Try a named area.');return}
+   this.d.location={kind:p.kind,placeId:p.placeId};this.d.locationPreference=p.kind==='city'?null:'preferred';
+   this.area=p.kind==='city'?p.label+' and surroundings':p.kind==='district'?p.label+' and neighbourhoods':p.label+' · '+this.radius+' km';
+   this.choices.set([]);this.status.set('');this.error='';
+   if(this.submitOnResolve)this.commit();
+ }
+ lookup(){
+   this.resolving=!!this.query.trim();this.submitOnResolve=false;this.error='';this.cancelLookup();this.d.location=null;this.area='';this.d.locationPreference=null;this.choices.set([]);
+   const q=this.query.trim();this.status.set(q?'Looking up area…':'');if(!q)return;
+   const controller=this.controller=new AbortController();
+   this.timer=setTimeout(async()=>{
+     try{
+       let entry=this.cache().get(q);
+       if(!entry){
+         const res=await fetch('/api/places?q='+encodeURIComponent(q),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)])});
+         if(!res.ok)throw Error();
+         entry={result:placeResolution.parse(await res.json()),radius:Number(res.headers.get('X-Default-Postal-Radius-Km'))};
+         if(controller.signal.aborted)return;
+         this.cache().set(q,entry);
+       }
+       this.radius=entry.radius;
+       const r=entry.result;
+       if(r.status==='resolved')this.choose(r.places[0]);
+       else{
+         this.submitOnResolve=false;this.choices.set(r.places);
+         this.status.set(r.status==='unknown'?'Outside demo coverage. Try Bonn or a district.':'Choose an area');
+       }
+     }catch{if(!controller.signal.aborted)this.status.set('Lookup unavailable. Try again.')}
+     finally{if(!controller.signal.aborted)this.resolving=false}
+   },250);
+ }
+ toggle(k:string){
+   if(this.priority[k])delete this.priority[k];
+   else{
+     if(k==='bringOwnFood'){delete this.priority['outsideMeals'];delete this.priority['outsideSnacks']}
+     if(['outsideMeals','outsideSnacks'].includes(k))delete this.priority['bringOwnFood'];
+     this.priority[k]='preferred';
+   }
+ }
+ commit(){
+   try{
+     const d=structuredClone(this.d);
+     if(this.group==='date'&&!d.date)throw Error('Choose a date.');
+     if(this.group==='location'&&!d.location)throw Error('Choose a supported area.');
+     if(this.group==='children'){
+       const a=this.ages.trim();
+       if(a&&!/^\d+(\s*[-–]\s*\d+|(?:\s*,\s*\d+)*)$/.test(a))throw Error('Enter ages like 7–10 or 7, 8, 10.');
+       const nums=a.split(/[-–,]/).map(Number);
+       d.childAges=!a?null:/[-–]/.test(a)||nums.length===1?{min:nums[0]!,max:nums.at(-1)!}:nums;
+     }
+     const level=(key:string)=>this.priority[key]??'preferred';
+     if(this.group==='budget'||this.group==='priorities'){
+       if(!this.basis&&this.amount)throw Error('Choose a budget basis.');
+       d.budget=!this.basis?null:this.basis==='flexible'?{basis:'flexible'}:
+         {basis:this.basis as 'total'|'perChild'|'perParticipant',amountMinor:cents(this.amount),strength:level('budget')};
+     }
+     if(this.group==='activities'||this.group==='priorities'){
+       d.activityDescription=this.description.trim()?{value:this.description.trim(),strength:level('activityDescription') as 'preferred'|'important'}:null;
+       d.interests=interests.filter(i=>this.priority[i]).map(value=>({value,strength:level(value)}));
+     }
+     if(this.group==='adults'||this.group==='priorities')d.adultPlan=this.adult?{value:this.adult as keyof typeof plans,strength:level('adultPlan')}:null;
+     if(this.group==='food'||this.group==='priorities'){
+       const terms=Object.entries(this.priority).filter(([k])=>k in foods);
+       d.food=terms.length?Object.fromEntries(terms):null;
+     }
+     if(this.group==='time'||this.group==='priorities'){
+       d.preferredTime=this.from||this.until?{value:{earliest:this.from||undefined,latest:this.until||undefined},strength:level('preferredTime')}:null;
+       d.durationMinutes=this.min!=null||this.max!=null?{value:{min:this.min??undefined,max:this.max??undefined},strength:level('durationMinutes')}:null;
+     }
+     const parsed=eventDraft.safeParse(d);
+     if(!parsed.success)throw Error('Check '+parsed.error.issues[0]?.path.join(' ')+'. '+parsed.error.issues[0]?.message);
+     this.saved.emit({draft:parsed.data,area:this.area});
+   }catch(e){this.error=(e as Error).message}
+ }
+}

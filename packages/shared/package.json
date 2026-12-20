@@ -12,6 +12,7 @@
     ".": "./dist/health.js",
     "./catalog": "./dist/catalog.js",
     "./geography": "./dist/geography.js",
+    "./planning": "./dist/planning.js",
     "./criteria": "./dist/criteria.js",
     "./eligibility": "./dist/eligibility.js",
     "./schedule": "./dist/schedule.js",

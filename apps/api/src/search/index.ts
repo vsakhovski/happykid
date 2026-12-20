@@ -81,7 +81,7 @@ export function createSearch(db:Database,radius:number,provider=fixtureEmbedding
     const count=new Set(eligible.map(venue)).size;
     const target=geo.wideningTarget;
     await hydrate([...ordered.slice(page*5,page*5+5),...pending.slice(page*3,page*3+3)]);
-    const result:SearchResult={revision,area:geo.area,eligibleVenueCount:count,eligibleOfferingCount:eligible.length,
+    const result:SearchResult={revision,area:geo.area,needsConfirmationOfferingCount:uncertain.length,eligibleVenueCount:count,eligibleOfferingCount:eligible.length,
       wideningTarget:target,limitingReasons:[...reasons].map(([reasonCode,count])=>({reasonCode,count})),
       recommendations:ordered.slice(page*5,page*5+5).map(i=>card(i,featured.includes(id(i)),picks.find(p=>p.offeringId===id(i))?.angle)),
       needsConfirmation:pending.slice(page*3,page*3+3).map(i=>card(i,false))};

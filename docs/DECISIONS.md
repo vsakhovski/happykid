@@ -169,3 +169,15 @@ Use 30 for activity, 20 each for age and budget, and 10 each for food, adult wis
 ## ADR-027 · Participation, charges and food permissions
 
 **Phase 05, 2026-12-19** — Refines ADR-022 and ADR-024. Minimum billing affects charges, while minimum attendance governs admission. Supervision requirements remain visible and affect feasibility. Only explicit adult wishes contribute to adult experience ranking. Missing policy alone leaves an open question. Preserve a general wish to bring food until specific items are stated. Keep outside permissions independent from venue-provided options and clarify mandatory items before enforcement.
+
+## ADR-028 · Conversational search and manual edits
+
+**Approved in Phase 06, 2026-12-20** — Refines [ADR-003](#adr-003--native-dynamic-controls) and [ADR-021](#adr-021--exploration-with-three-essentials). A clear conversational planning request establishes intent. Answering its last clarification or clearly refining current results can run one search without a redundant confirmation. Independent manual changes wait for **Find activities** or **Update results** so a parent can edit several fields together.
+
+Keep the chronological conversation, one editable Angular draft and a separate snapshot of the applied criteria. This lets a parent see which prices and checks belong to the previous search while editing. Keep only the latest result collection interactive. Source previews and details reuse its evidence. Distinguish minimum prices with known rates from subtotals with unresolved charges.
+
+Bring the [recorded birthday journey](plans/06-mobile-first-conversational-planner.md) into Phase 06 to exercise the mobile interface with real search. Keep general interpretation in Phase 07. Retain one exact date for the existing schedule engine and evaluate flexible dates separately.
+
+## ADR-029 · Apply completed edits immediately
+
+**Phase 06 revision, 2026-12-20** — Supersedes the manual submission rule in [ADR-028](#adr-028--conversational-search-and-manual-edits). Saving a complete draft triggers one search. Keep temporary values isolated until commit. Outside dismissal and Escape cancel. Use preferred local scope for picker entries and expose area actions in the editor. On phones, move full facts and source access into the detail sheet so the three featured choices can be scanned together.

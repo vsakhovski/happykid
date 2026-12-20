@@ -1,0 +1,52 @@
+import {eventDraft,type EventDraft,type Strength} from '@happykid/shared/criteria';
+export const foods={bringOwnFood:'Bring food',outsideCake:'Bring cake',outsideMeals:'Bring meals',outsideSnacks:'Bring snacks',outsideDrinks:'Bring drinks',catering:'Catering'};
+export const plans={together:'Stay together',someSeparate:'Some adults separate',allSeparate:'All adults separate'};
+export const interests='painting sculpting nature astronomy climbing jumping robotics baking drumming puzzles kites football stories play concerts printing'.split(' ');
+export const titles={occasion:'Occasion',location:'Area',date:'Date',children:'Children and ages',adults:'Adults',activities:'Activities',food:'Food and drinks',budget:'Budget',time:'Time and duration',priorities:'Review priorities'};
+export type Group=keyof typeof titles;
+export const strengths={preferred:'Nice to have',important:'Important',required:'Must have'};
+const euro=(digits:number)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR',minimumFractionDigits:digits});
+const whole=euro(0),fraction=euro(2);
+const calendar=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Europe/Berlin'});
+export const money=(n:number)=>(n%100?fraction:whole).format(n/100);
+export const day=(date:string)=>calendar.format(new Date(date));
+export function cents(value:string){
+ if(!/^\d+([.,]\d{1,2})?$/.test(value))throw Error('Use euros with up to two decimal places.');
+ const [euros,fraction='']=value.split(/[.,]/);
+ return Number(euros)*100+Number(fraction.padEnd(2,'0'));
+}
+export function range(a?:number|string,b?:number|string){
+ return a===b?String(a):a==null?'Up to '+b:b==null?'From '+a:a+'–'+b;
+}
+export interface Badge{key:string;label:string;group:Group;strength?:Strength}
+export function badges(d:EventDraft,area:string){
+ const list:Badge[]=[];
+ function add(key:string,label:string,group:Group,strength?:Strength){list.push({key,label,group,strength})}
+ if(d.occasion)add('occasion',d.occasion==='birthday'?'Birthday':'Group activity','occasion');
+ if(d.location)add('location',area,'location',d.locationPreference??undefined);
+ if(d.date)add('date',day(d.date),'date');
+ if(d.childCount)add('childCount',d.childCount+(d.childCount===1?' child':' children'),'children');
+ if(d.childAges)add('childAges','Ages '+(Array.isArray(d.childAges)?d.childAges.join(', '):range(d.childAges.min,d.childAges.max)),'children');
+ if(d.adultCount!==null)add('adultCount',d.adultCount+(d.adultCount===1?' adult':' adults'),'adults');
+ if(d.adultPlan)add('adultPlan',plans[d.adultPlan.value],'adults',d.adultPlan.strength);
+ for(const i of d.interests)add(i.value,i.value,'activities',i.strength);
+ if(d.activityDescription)add('activityDescription',d.activityDescription.value,'activities',d.activityDescription.strength);
+ for(const [key,strength] of Object.entries(d.food??{}))if(strength)add(key,foods[key as keyof typeof foods],'food',strength);
+ const b=d.budget;
+ if(b)add('budget',b.basis==='flexible'?'Flexible budget':(b.strength==='required'?'Max ':'Around ')+money(b.amountMinor)+
+   ({total:' total',perChild:' per child',perParticipant:' per person'})[b.basis],'budget',b.basis==='flexible'?undefined:b.strength);
+ const t=d.preferredTime,l=d.durationMinutes;
+ if(t)add('preferredTime',range(t.value.earliest,t.value.latest),'time',t.strength);
+ if(l)add('durationMinutes',range(l.value.min,l.value.max)+' min','time',l.strength);
+ return list;
+}
+export function clearBadge(current:EventDraft,b:Badge){
+ const d=structuredClone(current);
+ if(b.key in foods&&d.food)delete d.food[b.key as keyof typeof foods];
+ else if(interests.includes(b.key))d.interests=d.interests.filter(i=>i.value!==b.key);
+ else{
+   Reflect.set(d,b.key,null);
+   if(b.key==='location')d.locationPreference=null;
+ }
+ return eventDraft.parse(d);
+}

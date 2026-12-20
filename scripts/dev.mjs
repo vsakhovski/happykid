@@ -9,6 +9,8 @@ if (testing) {
   delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
   const migration = spawnSync(process.execPath, ['apps/api/dist/db/cli.js'], {stdio:'inherit'});
   if (migration.status !== 0) process.exit(1);
+  const loaded = spawnSync(process.execPath, ['apps/api/dist/catalog/cli.js'], {stdio:'inherit'});
+  if (loaded.status !== 0) process.exit(1);
 }
 const settings = config();
 const api = fork('apps/api/dist/server.js', [], {execArgv: []});
