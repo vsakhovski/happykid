@@ -38,6 +38,7 @@ const fields = z.strictObject({
   occasion,
   date:z.iso.date(),
   location:searchLocation,
+  birthdayChildAge:age.nullish(),
   childCount:count.nullable().default(null),
   childAges:childAges.nullable().default(null),
   adultCount:z.int32().nonnegative().nullable().default(null),
@@ -48,7 +49,7 @@ const fields = z.strictObject({
   food:z.strictObject({
     bringOwnFood:z.enum(['preferred','important']).optional(),outsideSnacks:strength.optional(),outsideDrinks:strength.optional(),
     catering:strength.optional(), outsideMeals:strength.optional(), outsideCake:strength.optional(),
-  }).nullable().default(null),
+  }).transform(food=>{for(const key of Object.keys(food) as (keyof typeof food)[]) if(food[key]==="required")food[key]="important"; return food}).nullable().default(null),
   adultPlan:wish(z.enum(['together','someSeparate','allSeparate'])).nullable().default(null),
   preferredTime:wish(startWindow).nullable().default(null),
   durationMinutes:wish(durationWindow).nullable().default(null),

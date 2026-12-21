@@ -10,7 +10,8 @@ async function main() {
   const { createGeography } = await import('./geography/index.js');
   const geography = createGeography(pool,settings);
   const {createSearch}=await import('./search/index.js');
-  const app = buildApp({radius:settings.DEFAULT_POSTAL_RADIUS_KM,search:createSearch(pool,settings.DEFAULT_POSTAL_RADIUS_KM),level: settings.LOG_LEVEL, check: () => probe(pool),
+  const {planningProvider}=await import('./planning/live.js');
+  const app = buildApp({planning:planningProvider(pool),radius:settings.DEFAULT_POSTAL_RADIUS_KM,search:createSearch(pool,settings.DEFAULT_POSTAL_RADIUS_KM),level: settings.LOG_LEVEL, check: () => probe(pool),
     lookup: geography.lookup});
   app.addHook('onClose', async () => { await pool.end(); });
   let closing = false;

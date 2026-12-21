@@ -1,17 +1,19 @@
 # HappyKid product requirements
 
+**Phase 07 evidence** The [local implementation record](plans/07-conversational-planning-assistant.md#implementation-record) covers the synthetic Bonn experience. Configured live interpretation still needs provider verification. Later MVP phases remain open.
+
 **Purpose** — Help parents discover what is possible, compare the cost and conditions of a few interesting venues, then prepare an enquiry they can send themselves.
 
 This document defines the intended behavior. The [Bonn MVP](MVP.md) specifies how to demonstrate it with synthetic data. The [architecture](ARCHITECTURE.md) and [phase index](plans/README.md) describe delivery.
 
 ## Audience and journey
 
-The initial user is an English-speaking parent organizing a birthday or hosted group activity in the Bonn area. They may be comparing prices for the first time, have children of different ages, or want adults to spend time together at the venue.
+The initial user is an English-speaking parent organizing a birthday or hosted activity in the Bonn area. A celebration can be one child with a parent, a small group of friends or a larger party. Parents may be exploring prices, comparing activities for different ages or deciding how adults will participate.
 
 1. Describe the celebration in chat or start with the form. Supply the occasion, date and one area to explore.
 2. Check the editable badges above the conversation input. HappyKid asks for missing essentials together. Answering the last question completes a clear planning request in chat. Saving the last essential also starts a manual search.
 3. Compare what children would do, what makes each venue special, prices, supervision, trade-offs and what to confirm.
-4. Refine wishes in chat or the form. Adjust their importance or make a particular condition mandatory. A clear conversational refinement refreshes the current selection. Each committed edit refreshes a complete search.
+4. Refine wishes in chat or the form. Refresh a complete search on commit. If a binding non-food condition is unclear, keep previous cards available for inspection and wait for clarification or withdrawal before showing new results.
 5. Open an offer, check its original source and optionally prepare an editable message to copy and send independently.
 
 **Example** — “Our daughter wants to invite five friends for her birthday. They're all aged 7–10. We'd like to bring our own food and cake.” Show **6 children including your daughter**, the age range and two separate wishes. Ask together for the area and date. A studio permitting both should outrank an otherwise comparable venue allowing only cake. Keep the latter visible with the meal restriction and its price.
@@ -21,11 +23,13 @@ The initial user is an English-speaking parent organizing a birthday or hosted g
 | ID | Requirement |
 |---|---|
 | FR-PLAN-01 | Require only occasion, calendar date and one resolved ZIP, named area or city to explore. Display the interpreted area. Keep the existing location preference and widening controls independent of wish importance. |
-| FR-PLAN-02 | Child count, ages or age range, adult count, interests, food, adult plans, timing, duration and budget are optional. Preserve explicit zero, clears and flexibility. Use supplied facts for checks and estimates. Display published limits when personal fit is unknown. |
-| FR-PLAN-03 | Present one editable draft. Keep a compact row of badges above the composer. Allow editing, removal and undo. Offer Nice to have, Important and Must have for supported wishes in each editor and in **Review priorities**. An edit marks older results out of date until applied. |
+| FR-PLAN-02 | Birthday age, group ages or range, child and adult counts, interests, food, adult plans, timing, duration and budget are optional. Preserve explicit zero, clears and flexibility. Use supplied facts for checks and estimates. Display published limits when personal fit is unknown. |
+| FR-PLAN-03 | Present one editable draft with up to two rows of badges above the composer and access to all preferences. Allow editing, removal and undo, including compound chat edits. Offer Nice to have, Important and, where supported, Must have in editors and **Review priorities**. Mark old results visibly during changes. |
 | FR-CHAT-01 | Extract stated facts and show how counts were derived. Count the birthday child once. “Five friends plus our daughter” gives six. “Five children in total” gives five. If ambiguous, leave the count open and offer correction without blocking exploration. Ask about ambiguous essentials together. A correction changes only the specified values. |
 | FR-CHAT-02 | Keep manual edits authoritative over delayed replies. Allow parents to use the entire form when AI is unavailable. Offer an explicit reset that clears the in-memory session. |
-| FR-CHAT-03 | Keep messages chronological with current results embedded and earlier searches summarized. A clear planning request, its final answer or an explicit refinement can trigger one search per turn. Manual edits trigger a search on commit. Explain or compare using verified facts. Suggest relevant edits from actual results, such as “Cake is enough”. Never silently change a requirement. |
+| FR-CHAT-03 | Keep messages chronological with current results embedded and earlier searches summarized. Run at most one initial search per clear turn or committed edit. Preserve previous details while clarifying ambiguous essentials or binding non-food conditions. Resume once when ready. Answer simple questions about displayed activities from evidence without editing preferences. Offer one relevant next step at a time. Never silently change a requirement. |
+
+“Turning eight” describes the birthday child at the celebration. Do not assign this age to the whole group. If a guest range appears inconsistent, clarify who it covers. Apply admission checks to each known age. Combine birthday and group guidance equally when both are available. Volunteered group composition can inform a neutral follow-up, never an assumption about interests, a filter or a ranking signal.
 
 The occasion describes the parent's intent. An interest describes what the children enjoy. The format describes what a venue sells. A birthday can be a private pottery workshop even if the package title never mentions birthdays, provided the evidence supports birthday groups.
 
@@ -36,10 +40,10 @@ The occasion describes the parent's intent. An interest describes what the child
 | FR-GEO-01 | Resolve German ZIPs and named areas, including aliases. Preserve leading zeros. Resolve “Bonn center” to Bonn-Zentrum. Prefer an explicit party destination over background information. Clarify ambiguity. For unsupported ZIPs explain the coverage gap and offer a named area or the Bonn area. |
 | FR-GEO-02 | Use a configurable default of 10 km around the ZIP center. A named area includes its neighborhoods. A city searches the whole supported metropolitan catalog. Show the area and ZIP default before searching. Show district and address when available on cards. |
 | FR-GEO-03 | Use the same three area choices in chat and the form. If a parent requires a custom distance, explain the available choices without claiming to enforce it. No map, radius field, proximity ranking, per-venue distances, device permission or home address. |
-| FR-SEARCH-01 | Respect the selected area and check the occasion and date. Exclude inactive offers, confirmed closures, proven violations of admission, capacity or supervision rules and known conflicts with explicit must-haves. Preserve offers with advisory age mismatches, preferences they cannot meet or missing optional answers. |
-| FR-SEARCH-02 | Use **Needs confirmation** for unresolved mandatory checks, with a specific question for the venue or parent. Show other uncertainties on the card. Do not promise age or capacity fit without the relevant inputs. Published sessions always need booking confirmation. |
+| FR-SEARCH-01 | Respect area, occasion and date. Exclude inactive offers, confirmed closures and proven violations of admission, capacity, attendance or supervision. Show otherwise feasible offers that miss a firm parental condition in **Other options**, with precise reasons. Retain ordinary preference mismatches in the main ranking. |
+| FR-SEARCH-02 | Use **Worth checking** for unresolved decision-critical issues without a known firm conflict. Name what the parent or venue can clarify. Food uncertainty stays on the card. Do not promise age or capacity fit without the relevant inputs. Published sessions always need booking confirmation. |
 | FR-SEARCH-03 | Rank by weighted fit across activity and interests, age guidance, meals and cake, target budget, adult experience and timing. Skip unanswered wishes. Surface strengths and compromises in words. Keep scores internal. Prefer different venues before repeating packages. |
-| FR-SEARCH-04 | Feature up to three distinct experiences among the first five recommendations and three uncertain options. Support loading more. Measure local choice by distinct suitable venues, regardless of how many packages each offers. Invite widening when allowed by the location preference. Explain limiting criteria and possible edits when nothing qualifies. |
+| FR-SEARCH-04 | Feature up to three distinct experiences among the first five recommendations. Show up to three uncertain choices and three alternatives per page. Expand Other options below three distinct recommended venues. Otherwise offer its count and expansion. Lead with the available group when recommendations are empty. If all groups are empty, explain supported reasons. Never suggest misreporting attendance. |
 | FR-SEARCH-05 | Match an editable activity description to the meaning of verified venue descriptions, even without identical words. For example, “make a keepsake” can favor a pottery studio. Preserve mandatory filters, distinguish uncertain offers and keep search usable if semantic matching is offline. |
 
 ### Widening a local search
@@ -50,9 +54,9 @@ Start with the selected area. Manual district and ZIP entries use preferred scop
 |---|---|
 | “Only Beuel” | Keep the area mandatory, including at zero results. Do not look for alternatives outside it or suggest widening. The parent can explicitly change this restriction. |
 | “Preferably Beuel” | Show local results first and proactively mention suitable alternatives, including a compact count for five or more local venues. |
-| “In Beuel” | Leave preference unspecified. Suggest widening with fewer than five suitable local venues. With five or more, offer widening if an Important structured wish lacks a confirmed local match. Otherwise keep the manual action only. |
+| “In Beuel” | Leave preference unspecified. Suggest widening with fewer than five suitable local venues. With five or more, offer widening if an Important structured non-food wish lacks a confirmed local match. Otherwise keep the manual action only. |
 
-Use a prominent invitation for 0–2 local venues and an inline invitation for 3–4. Show numbers only for a positive, current count of additional distinct venues with at least one recommended offering. Exclude uncertain and disqualified offerings before counting. Optionally add the distinct activity count. Five packages at one venue represent one choice of venue.
+Use a prominent invitation for 0–2 local venues and an inline invitation for three or four. Show numbers only for a positive, current count of additional distinct venues with at least one recommended offering. Exclude uncertain choices, parental compromises in Other options and disqualified offerings from both counts. Five packages at one venue represent one choice of venue. An unmet food wish alone never triggers widening.
 
 > We found 2 suitable venues in Beuel. Another 8 venues in the Bonn area offer 13 matching activities.
 
@@ -66,8 +70,8 @@ For explicit alternatives such as “Beuel or Bad Godesberg”, ask which to try
 |---|---|
 | FR-PRICE-01 | Show prices even without a budget. Support free, exact, minimum, range, partial and unknown amounts. Display package inclusions, published child and adult rates, mandatory fees, applicable conditional charges, optional extras separately and an estimated group total where supported. |
 | FR-PRICE-02 | Accept total, per-child or per-participant amounts. “Around €250” is a target, “maximum €250” a binding cap. Clarify unclear units before comparing. No budget or explicit flexibility means no price cutoff or ranking advantage for cheaper offers. |
-| FR-PRICE-03 | Preserve unknown attendance and unresolved adult charges. Distinguish a known minimum with published rates from a subtotal with missing mandatory rates, such as “€96 for 6 children · Adult price unknown”. Only a binding cap can exclude on price, when the proven minimum exceeds it. Use Needs confirmation if affordability under that cap remains unresolved. |
-| FR-REC-01 | Show outside snacks, drinks, meals and cake separately from venue-provided options and catering. Display supervision conditions. Explain whether adults can stay together or spend time separately on site only to the extent supported by attendance, permissions and verified facilities. |
+| FR-PRICE-03 | Preserve unknown attendance and unresolved adult charges. Distinguish a known minimum with published rates from a subtotal with missing mandatory rates. If a proven minimum exceeds a binding cap, show the excess in Other options. Use Worth checking for unresolved affordability unless another proven parental conflict already places it in Other options. |
+| FR-REC-01 | Show outside snacks, drinks, meals and cake separately from venue-provided options and catering. Use only Nice to have or Important for these wishes. No food wish blocks, hides or separates offers. Show known fees. Carry relevant unknowns to the enquiry. Show supervision and adult participation based on attendance, permissions and verified facilities. |
 | FR-REC-02 | On mobile show compact previews with price and move full terms and source access into the details sheet. Lead each card with the venue, offering and a short, appealing account of what children do and why it fits. Show location, schedule, requirements, estimates, compromises and open questions. Link factual claims to evidence. Make calculation details, source dates, original names and excerpts available on expansion. |
 | FR-REC-03 | Suppress unsupported popularity and rebooking claims. Require an attributable survey, sample size and reporting period for percentages. Require evidence covering the claimed geography and occasion for comparisons. |
 
@@ -77,10 +81,11 @@ A minimum billable headcount affects price only. Show supervision requirements w
 
 | Parent says | Interpretation |
 |---|---|
-| “We'd like to bring food and cake” | Preserve a general food wish and a separate cake wish. Clarify mandatory items only. |
+| “We'd like to bring food and cake” | Keep general food and cake as separate wishes. Show known permissions by item. |
+| “We must bring our own food” | Record an Important wish. Search as soon as the essentials are ready. No item clarification required. |
 | “Cake is especially important” | Increase the influence of cake without removing alternatives. |
-| “We must bring our own cake” | Exclude confirmed prohibitions. Unclear permission needs confirmation. |
-| “Preferably around 14:00” | Retain other compatible starts. An explicitly required 14:00 start must match exactly. |
+| “We must bring our own cake” | Favor permission gently. Show “Outside cake prohibited” when known. Leave uncertainty for the enquiry. |
+| “Preferably around 14:00” | Retain other compatible starts. If 14:00 is explicitly required, label other known starts on that day as alternatives. |
 
 Distinguish requirements imposed by the venue from wishes expressed by the family. For example, show “One adult must stay” even if the adult count is blank. If the parent specifies zero adults, the offer is incompatible. Do not treat a recommended age range as an admission rule.
 
@@ -90,11 +95,11 @@ The synthetic workshop charges €220 for up to ten children plus €8 per adult
 
 | Parent input | Expected presentation |
 |---|---|
-| No adult count or budget | “€220 for 10 children + €8 per adult” |
+| No adult count or budget | “From €228 · €220 for up to 10 children + €8 per adult” |
 | Four adults, no budget | €252 estimated total, with the calculation available |
 | €250 target, four adults | Keep the workshop and show €2 above target. |
-| €250 total cap, adults unknown | Needs confirmation. Ask how many adults will attend if the parent wants an exact comparison. |
-| €250 total cap, four adults | Excluded, since €252 exceeds the cap |
+| €250 total cap, adults unknown | Worth checking. Offer to add the adult count for an exact comparison. |
+| €250 total cap, four adults | Other options · €252 estimated total · €2 above your maximum |
 | Explicit zero adults | Check supervision first. A venue requiring an accompanying adult is ineligible. |
 
 ### Original offers and enquiries
@@ -121,14 +126,16 @@ The synthetic workshop charges €220 for up to ten children plus €8 per adult
 | NFR-I18N-01 | English UI and replies, English formatting, EUR, kilometers and Europe/Berlin local dates. Preserve German venue names and addresses. Keep facts language-independent. |
 | NFR-OBS-01 | Diagnose latency, AI usage, source failures and catalog freshness through structured logs, metrics, traces and limited anonymous UI diagnostics. Monitoring failure must not block planning. |
 | NFR-PRIV-01 | No login or saved family profiles. Keep parent input in current-page memory. Avoid requesting identifying details about children. Exclude sensitive input from telemetry. |
-| NFR-RUN-01 | Run the internal demo with repeatable external responses, no provider credentials and zero provider expenditure. Keep fixture and live mode clearly distinguishable. |
+| NFR-RUN-01 | Configured development uses real chat. Provide a separate offline demo and ordinary tests with repeatable external responses, zero provider expenditure and no required credentials. Label modes clearly and keep manual search usable after provider failures. |
 | NFR-PERF-01 | Meet the [MVP performance targets](MVP.md#release-checks) with accessible, responsive controls. Show useful catalog results before optional verification completes. |
 
 ## Scope boundaries
 
 **Internal MVP** — Bonn birthdays and hosted group activities. Include the automated discovery and verification workflows with external traffic replaced by fixtures. Parents can compare visible offers, inspect the original source preview and copy an enquiry without saving a plan.
 
-**Subsequent validation** — Real provider access, coverage sampling, parent usability research and production operations. Public performances and other date-specific ticketed events require occurrence, group-ticket and rescheduling support before release.
+**Phase 07 development** — Verify [real conversational interpretation](plans/07-live-interpretation-trial.md) separately using fictional input, bounded spending and a synthetic local catalog. The offline demo remains available independently.
+
+**Subsequent validation** — Live catalog providers, coverage sampling, parent usability research and production operations. Public performances and other date-specific ticketed events require occurrence, group-ticket and rescheduling support before release.
 
 **Deferred ideas** — Pinned shortlists, more languages, more markets, family accounts, feedback collection and an administration UI. These have no MVP implementation dependencies.
 

@@ -13,6 +13,7 @@ import {planRequest,planResponse} from '@happykid/shared/planning';
 import {interpret} from './planning.js';
 
 type Options = {
+  planning?:ReturnType<typeof import('./planning/live.js').planningProvider>;
   radius?:number;
   search?: ReturnType<typeof createSearch>;
   check: () => Promise<boolean>;
@@ -33,7 +34,7 @@ async function boundedCheck(check: Options['check']) {
   } finally { clearTimeout(timer); }
 }
 
-export function buildApp({radius,search,check, lookup, level = 'info', sink}: Options) {
+export function buildApp({planning,radius,search,check, lookup, level = 'info', sink}: Options) {
   const app = Fastify({
     logger: {level, stream: sink},
     logController: new Fastify.LogController({disableRequestLogging:true}),
@@ -68,10 +69,11 @@ export function buildApp({radius,search,check, lookup, level = 'info', sink}: Op
     const parsed=planRequest.safeParse(request.body);
     if(!parsed.success)return reply.code(400).send({code:'invalid_plan'});
     try{
-      return planResponse.parse(await interpret(parsed.data,()=>lookup?lookup('Bonn',spans.get(request)):
-        Promise.resolve({status:'unknown',places:[],reason:'unknown_place'})));
-    }catch(error){
-      if(!databaseUnavailable(error))throw error;
+      if(planning?.mode==='live'&&!['http://127.0.0.1:4200','http://localhost:4200'].includes(request.headers.origin??''))return reply.code(403).send({code:'invalid_origin'});
+      if(radius)reply.header('X-Default-Postal-Radius-Km',radius);
+      return planResponse.parse(await interpret(parsed.data,query=>lookup?lookup(query,spans.get(request)):
+        Promise.resolve({status:'unknown',places:[],reason:'unknown_place'}),planning?.interpret));
+    }catch{
       return reply.code(503).send({code:'planning_unavailable'});
     }
   });
@@ -118,7 +120,7 @@ export function buildApp({radius,search,check, lookup, level = 'info', sink}: Op
       reply.code(503);
     }
     span.end();
-    return readiness.parse({status: ok ? 'ready' : 'unavailable', providerMode:'fixture'});
+    return readiness.parse({status: ok ? 'ready' : 'unavailable', providerMode:'fixture',planningMode:planning?.mode});
   });
   app.setErrorHandler((error,req,reply) => {
     if(req.url==='/api/search' && error instanceof Error && 'statusCode' in error && Number(error.statusCode)<500)

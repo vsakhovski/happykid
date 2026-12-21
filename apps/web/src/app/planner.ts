@@ -25,6 +25,7 @@ export function badges(d:EventDraft,area:string){
  if(d.occasion)add('occasion',d.occasion==='birthday'?'Birthday':'Group activity','occasion');
  if(d.location)add('location',area,'location',d.locationPreference??undefined);
  if(d.date)add('date',day(d.date),'date');
+ if(d.birthdayChildAge!=null)add('birthdayChildAge','Turning '+d.birthdayChildAge,'children');
  if(d.childCount)add('childCount',d.childCount+(d.childCount===1?' child':' children'),'children');
  if(d.childAges)add('childAges','Ages '+(Array.isArray(d.childAges)?d.childAges.join(', '):range(d.childAges.min,d.childAges.max)),'children');
  if(d.adultCount!==null)add('adultCount',d.adultCount+(d.adultCount===1?' adult':' adults'),'adults');

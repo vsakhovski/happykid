@@ -1,0 +1,12 @@
+package-lock.json
+database/fixtures/
+**/dist/
+**/build/
+**/out-tsc/
+**/.angular/
+**/coverage/
+**/test-results/
+**/playwright-report/
+**/blob-report/
+**/tmp/
+**/temp/

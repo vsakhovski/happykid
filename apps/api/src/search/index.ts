@@ -7,7 +7,8 @@ import {createGeography} from '../geography/index.js';
 import {fixtureEmbeddings,validVector} from '../catalog/embeddings.js';
 import {normalizeDescription} from '../catalog/fixtures.js';
 import {bounded,curate,duration,outcomes,type Curator} from './curate.js';
-import {order,score,config,type Item} from './rank.js';
+import {startDistance} from '@happykid/shared/schedule';
+import {timeFit,order,score,config,type Item} from './rank.js';
 import {load} from './catalog.js';
 
 export class Restart extends Error {}
@@ -33,13 +34,14 @@ export function createSearch(db:Database,radius:number,provider=fixtureEmbedding
     const geo=await geography.candidates({location:c.location,locationPreference:c.locationPreference},parent);
     const local=new Set(geo.candidates.filter(x=>x.withinSelectedArea).map(x=>x.venueId));
     const {items,card,hydrate}=await load(db,geo.candidates.map(x=>x.venueId),c);
-    const eligible:Item[]=[],uncertain:Item[]=[],outside:Item[]=[];
+    const eligible:Item[]=[],alternatives:Item[]=[],uncertain:Item[]=[],outside:Item[]=[];
     const reasons=new Map<ReasonCode,number>();
     for(const i of items){
       const r=i.result;
       if(!local.has(venue(i))){
         if(r.eligibility==='eligible')outside.push(i);
       }else if(r.eligibility==='eligible')eligible.push(i);
+      else if(r.eligibility==='alternative')alternatives.push(i);
       else if(r.eligibility==='needsConfirmation')uncertain.push(i);
       else{
         const codes=new Set([...r.requirements.filter(x=>x.status==='contradicted'),
@@ -48,7 +50,7 @@ export function createSearch(db:Database,radius:number,provider=fixtureEmbedding
       }
     }
     duration.record((performance.now()-start)/1000,{operation:'retrieve_evaluate'});
-    const all=[...eligible,...uncertain];
+    const all=[...eligible,...uncertain,...alternatives];
     const rankStart=performance.now();
     const query=[...new Set([c.activityDescription?.value??'',...c.interests.filter(i=>i.strength!=='required')
       .map(i=>i.value).sort()].filter(Boolean).map(s=>normalizeDescription(s).toLowerCase()))].join(' ');
@@ -70,8 +72,33 @@ export function createSearch(db:Database,radius:number,provider=fixtureEmbedding
     if(prior&&prior.vector!==vector)throw new Restart();
     for(const i of all)score(i,c,similarities?.values.get(venue(i)));
     const ranked=order(eligible),pending=order(uncertain);
+    const penalties=new Map(alternatives.map(i=>{
+      const misses=i.result.matches.filter(m=>m.strength==='required'&&m.match==='mismatch');
+      const severity=misses.reduce((sum,m)=>{
+        if(m.criterion==='budget')return sum+Math.min(1,(m.excessMinor??0)/Math.max(1,(m.amountMinor??0)*config.overrun));
+        if(m.criterion==='startTime'){
+          const delta=startDistance(c,i.facts,1440);
+          m.requestedWindow=c.preferredTime!.value;
+          if(delta<1440)m.differenceMinutes=delta;
+          return sum+1-timeFit(delta);
+        }
+        if(m.criterion==='duration'){
+          const {min,max}=c.durationMinutes!.value,n=i.facts.offer.duration_minutes!;
+          m.requestedWindow=c.durationMinutes!.value;
+          m.actualMinutes=n;
+          m.differenceMinutes=Math.max((min??n)-n,n-(max??n));
+          return sum+1-timeFit(m.differenceMinutes);
+        }
+        return sum+1;
+      },0);
+      return [i,{count:misses.length,severity}] as const;
+    }));
+    const other=order(alternatives).sort((a,b)=>{
+      const x=penalties.get(a)!,y=penalties.get(b)!;
+      return x.count-y.count||x.severity-y.severity;
+    });
     duration.record((performance.now()-rankStart)/1000,{operation:'rank'});
-    const fingerprint=digest([ranked.map(id),pending.map(id)]);
+    const fingerprint=digest([ranked.map(id),pending.map(id),other.map(id)]);
     if(prior&&prior.fingerprint!==fingerprint)throw new Restart();
     const picks=prior?[]:await curate(ranked,curator);
     const featured=prior?.featured??(picks.length?picks.map(p=>p.offeringId):
@@ -80,14 +107,15 @@ export function createSearch(db:Database,radius:number,provider=fixtureEmbedding
     const page=prior?.page??0;
     const count=new Set(eligible.map(venue)).size;
     const target=geo.wideningTarget;
-    await hydrate([...ordered.slice(page*5,page*5+5),...pending.slice(page*3,page*3+3)]);
+    await hydrate([...ordered.slice(page*5,page*5+5),...other.slice(page*3,page*3+3),...pending.slice(page*3,page*3+3)]);
     const result:SearchResult={revision,area:geo.area,needsConfirmationOfferingCount:uncertain.length,eligibleVenueCount:count,eligibleOfferingCount:eligible.length,
       wideningTarget:target,limitingReasons:[...reasons].map(([reasonCode,count])=>({reasonCode,count})),
       recommendations:ordered.slice(page*5,page*5+5).map(i=>card(i,featured.includes(id(i)),picks.find(p=>p.offeringId===id(i))?.angle)),
+      alternativeOfferingCount:other.length,alternatives:other.slice(page*3,page*3+3).map(i=>card(i,false)),
       needsConfirmation:pending.slice(page*3,page*3+3).map(i=>card(i,false))};
     if(target&&outside.length){
       const important=new Set<string>(),met=new Set<string>();
-      for(const i of [...eligible,...outside])for(const m of i.result.matches)if(m.strength==='important'){
+      for(const i of [...eligible,...outside])for(const m of i.result.matches)if(m.strength==='important'&&m.reasonCode!=='food_policy'){
         const name=m.criterion==='interest'?m.value!:m.criterion;
         important.add(name);
         if(local.has(venue(i))&&m.match==='strong')met.add(name);
@@ -97,12 +125,12 @@ export function createSearch(db:Database,radius:number,provider=fixtureEmbedding
         result.widening={target,unmet,additionalVenueCount:new Set(outside.map(venue)).size,
           additionalOfferingCount:outside.length,prominence:count<3?'prominent':count<5?'inline':'compact'};
     }
-    if((page+1)*5<ordered.length||(page+1)*3<pending.length){
+    if((page+1)*5<ordered.length||(page+1)*3<Math.max(pending.length,other.length)){
       const payload=Buffer.from(JSON.stringify({page:page+1,featured,vector,fingerprint})).toString('base64url');
       result.nextCursor=payload+'.'+sign(payload);
     }
     for(const [kind,n] of Object.entries({eligible:eligible.length,uncertain:uncertain.length,
-      excluded:items.length-all.length-outside.length,widening:result.widening?.additionalVenueCount??0}))
+      alternatives:other.length,excluded:items.length-all.length-outside.length,widening:result.widening?.additionalVenueCount??0}))
       outcomes.record(n,{kind,version:config.version});
     duration.record((performance.now()-start)/1000,{operation:'search'});
     return result;

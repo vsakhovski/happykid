@@ -29,7 +29,7 @@ test('exact cosine probes and a model backfill preserve venue-level identity', (
   const versions = await backfill(db,{...provider,modelId:'fixture-v2'});
   expect(versions.generated).toBe(20);
   expect((await db.query("SELECT model_id FROM venue_embeddings WHERE venue_id='fixture:bonn:clay'")).rowCount).toBe(2);
-  expect((await db.query("SELECT id FROM offerings WHERE venue_id='fixture:bonn:clay'")).rowCount).toBe(2);
+  expect((await db.query("SELECT id FROM offerings WHERE venue_id='fixture:bonn:clay'")).rowCount).toBe(3);
 }));
 
 test('only text changes invalidate vectors, and removal or archival clears them', () => withCatalog(async db => {

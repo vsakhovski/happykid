@@ -62,7 +62,7 @@ test('spatial and vector bootstrap, repeat, checksum and rollback', async () => 
         await migrate(client,files);
         expect(await probe(client)).toBe(true);
         expect((await client.query('SELECT * FROM venues')).rowCount).toBe(0);
-        expect((await client.query('SELECT count(*) FROM pg_tables WHERE schemaname = $1',[schema])).rows[0].count).toBe('7');
+        expect((await client.query('SELECT count(*) FROM pg_tables WHERE schemaname = $1',[schema])).rows[0].count).toBe('8');
       } finally {
         await client.query('RESET search_path');
         await client.query('DROP SCHEMA ' + schema + ' CASCADE');

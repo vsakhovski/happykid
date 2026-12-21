@@ -33,7 +33,7 @@ test('missing answers leave size and age unchecked, supplied limits are inclusiv
 
 test('both climbing packages require supervising adults to stay and respect total capacity', async () => {
   const data = await readFixtures();
-  const climbing = data.offerings.filter(o=>o.venue_id==='fixture:bonn:climb');
+  const climbing = data.offerings.filter(o=>!o.id.endsWith(':visit')&&o.venue_id==='fixture:bonn:climb');
   expect(climbing).toHaveLength(2);
   for (const item of climbing) {
     expect(item.supervision).toEqual({childrenPerAdult:5,adultsMayLeave:false});
@@ -66,7 +66,7 @@ test('a known hard conflict takes precedence over missing facts and preferences 
   const wish: CriterionMatch = {criterion:'outsideMeals',strength:'important',match:'mismatch',
     reasonCode:'food_policy',evidenceIds:['id']};
   expect(classify([], [wish])).toBe('eligible');
-  expect(classify([], [{...wish,strength:'required',match:'unknown'}])).toBe('needsConfirmation');
-  expect(classify(incomplete.requirements, [{...wish,strength:'required'}])).toBe('excluded');
+  expect(classify([], [{...wish,strength:'required',match:'unknown'}])).toBe('eligible');
+  expect(classify(incomplete.requirements, [{...wish,strength:'required'}])).toBe('eligible');
   expect(check({adultCount:0},{...offer,supervision:{minAdults:0}}).eligibility).toBe('eligible');
 });

@@ -2,7 +2,7 @@
     <path fill="#fabc47" d="M21 0q6 0 8 8 8-2 11 4t-4 11q5 7 0 12t-12 1q-5 8-11 5T8 29q-9-1-8-8t9-8Q9 3 21 0"/>
     <path d="M15 17v2m11-2v2m-11 5q6 8 12-1" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
   </svg>HappyKid</h1>
-<span class="mode">{{text.mode}}</span><button class="link" (click)="reset()">Reset</button></header>
+<span class="mode">{{mode==='live'?'Live chat · Synthetic venues':mode==='unavailable'?'Chat unavailable':'Recorded chat · Demo'}}</span><button class="link" (click)="reset()">Reset</button></header>
 <div role="status" class="health" [class.sr]="state()==='ready'">{{text[state()]}}
 @if(state()!=='ready'){<button (click)="check()" [disabled]="state()==='loading'">Retry</button>}</div>
 <main #feed (wheel)="reading=reading+1" (touchmove)="reading=reading+1" (keydown)="reading=reading+1" (scroll)="away=(feed.querySelector('#current')?.getBoundingClientRect()?.top??0)>feed.clientHeight">
@@ -22,7 +22,7 @@
 <p>Find a birthday or group activity around Bonn.</p>
 <button class="primary" (click)="change({draft:{...d,occasion:'birthday'},area})">Birthday</button>
 <button (click)="change({draft:{...d,occasion:'groupActivity'},area})">Group activity</button>
-<p>Explore synthetic venues with recorded chat examples.</p>
+<p>{{mode==='live'?'Messages go to OpenAI and may incur costs. Use fictional examples only.':'Explore synthetic venues with recorded chat examples.'}}</p>
 <button class="link" (click)="message.setValue(sample);input.focus()">Try an example</button>
 <button class="link" (click)="open()">Edit preferences</button></div></section>
 @for(t of turns();track t){
@@ -30,7 +30,7 @@
 @if(t.current&&result();as r){
 <div class="result-title"><h2>{{t.message}}</h2>
 @if(stale){<b class="warn">Results for your previous search</b>}
-@if(r.needsConfirmation.length){<button class="link" (click)="pendingList.scrollIntoView()">Needs confirmation · {{r.needsConfirmationOfferingCount??'View'}}</button>}
+@if(r.needsConfirmation.length){<button class="link" (click)="pendingList.scrollIntoView()">Worth checking · {{r.needsConfirmationOfferingCount??'View'}}</button>}
 
 </div>
 @if(!stale&&r.wideningTarget){
@@ -40,35 +40,46 @@
  <button (click)="dismissed=true">Keep {{area.split(' and ')[0]}}</button></div>}
  <button (click)="widen()">Search the Bonn area</button>
 }
-@if(origin&&(!stale||error())){<button (click)="back()">Back to {{origin.area.split(' and ')[0]}}</button>}
+@if(origin&&!paused&&(!stale||error())){<button (click)="back()">Back to {{origin.area.split(' and ')[0]}}</button>}
 @if(r.recommendations.length){
  <details class="criteria"><summary>Search details</summary>{{t.summary}}</details>
  <div class="grid recommendations">@for(c of r.recommendations;track c.offeringId){<hk-card [class.featured]="c.featured" [card]="c" [date]="applied!.criteria.date"/>}</div>
-}@else if(!r.needsConfirmation.length){
+}@else if(!r.needsConfirmation.length&&!r.alternatives?.length){
  <p>No matching activities this time. Check {{reasons||'your selected area and date'}}.</p>
- <button (click)="open('date')">Change date</button><button (click)="open('children')">Review group size</button>
+ <button (click)="open('date')">Change date</button>
 }
 <div #pendingList>@if(r.needsConfirmation.length){
- <h2>Needs confirmation</h2><p>These activities could work if the open questions check out.</p>
+ <h2>Worth checking</h2><p>These activities could work if the open questions check out.</p>
  <div class="grid">@for(c of r.needsConfirmation;track c.offeringId){<hk-card [card]="c" [date]="applied!.criteria.date"/>}</div>
 }</div>
+@if(r.alternatives?.length){
+<button (click)="showOther=!showOther" [attr.aria-expanded]="showOther">Other options · {{r.alternativeOfferingCount}}</button>
+@if(showOther){<div class="grid alternatives">@for(c of r.alternatives;track c.offeringId){<hk-card [card]="c" [date]="applied!.criteria.date"/>}</div>}
+}
 @if(!stale){
  @if(r.nextCursor){<button [disabled]="!!busy()" (click)="find(true)">Show more</button>}
  <div class="suggest">
- @if(needsAdults){<button (click)="open('adults')">Add adult count</button>}
+ @if(needsAdults){<button (click)="open('adults')">Add adults for a clearer price</button>}
  @if(d.budget){<button (click)="open('budget')">Review budget</button>}@else{<button (click)="budget()">Group budget</button>}
- @if(d.food?.bringOwnFood||d.food?.outsideMeals){<button (click)="message.setValue('Cake is enough');input.focus()">Cake is enough</button>}
- @else{<button (click)="open('activities')">Choose interests</button>}
  </div>
 }
 }@else if(t.summary){<details><summary>Earlier search · {{t.message}}</summary>{{t.summary}}</details>}
 @else{<div class="bubble">{{t.message}}</div>}
 </section>}
+@if(composition){<button class="link" (click)="composition=undefined;stop()">Remove group context ({{composition}})</button>}
 </main>
 <footer>
 <div class="sr" aria-live="polite">{{turns().at(-1)?.message}}</div><div aria-live="polite">{{busy()||error()}}@if(error()){<button (click)="retry()">Retry</button>}
-@if(undo){Preference removed <button (click)="restore()">Undo</button>}
+
 @if(away&&result()){<button (click)="scroll('#current')">Back to current results</button>}</div>
+@if(paused){
+ <div role="status">Search paused
+ @for(k of problems;track k){<button (click)="open(k)">Review {{k}}</button>}
+ <button (click)="cancelChange()">Cancel change</button></div>
+}
+@if(pending?.kind==='resolve'&&pending.amount!==undefined){
+ @for(unit of ['For everyone','Per child','Per person'];track unit){<button (click)="answerBasis(unit)">{{unit}}</button>}
+}
 @if(chips.length||pending){
 @if(d.location&&(!result()||stale)){<small>{{area}}</small>}
 <div class="badges">
@@ -81,10 +92,10 @@
  @if(!d.location){<button (click)="open('location')">Choose area</button>}
  @if(!d.date){<button (click)="open('date')">Choose date</button>}
 }}
-<div class="composer"><button aria-label="Add or edit preferences" (click)="open()">+</button>
+<div class="composer">@if(undo){<button class="undo" (click)="restore()">Undo</button>}<button aria-label="Add or edit preferences" (click)="open()">+</button>
 <textarea #input rows="1" aria-label="Your message" maxlength="2000" [formControl]="message" [placeholder]="result()?'Refine your search…':'Describe your celebration…'" (keydown)="ifEnter($event)"></textarea>
 <button class="primary" aria-label="Send" [disabled]="!!busy()" (click)="send()">↑</button></div>
 </footer>
 <dialog #sheet aria-label="Preferences" (cancel)="close()" (click)="outside($event)" (keydown)="editorKey($event)">
-@if(editing){<hk-editor [initial]="selection" [start]="group" [cache]="cache" [canWiden]="!!result()?.wideningTarget&&!stale&&!busy()" [returnArea]="origin?.area" (expand)="close();widen()" (back)="close();back()" (saved)="save($event)" (removed)="close();remove($event)" (close)="close()"/>}
+@if(editing){<hk-editor [initial]="selection" [start]="group" [cache]="cache" [canWiden]="!!result()?.wideningTarget&&!stale&&!busy()" [returnArea]="paused?undefined:origin?.area" (expand)="close();widen()" (back)="close();back()" (saved)="save($event)" (removed)="close();remove($event)" (cancelled)="close()"/>}
 </dialog>

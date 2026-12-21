@@ -3,7 +3,7 @@ import { explorationCriteria, type EventCriteria, type Strength } from './criter
 import { calendarDay, assessSchedule } from './schedule.js';
 import { compareBudget, estimatePrice, type PriceEstimate } from './pricing.js';
 
-export type Eligibility = 'eligible' | 'needsConfirmation' | 'excluded';
+export type Eligibility = 'eligible' | 'alternative' | 'needsConfirmation' | 'excluded';
 export type Match = 'strong' | 'partial' | 'unknown' | 'mismatch';
 export type Criterion = 'ageGuidance' | 'interest' | 'catering' | 'outsideMeals' | 'outsideCake'
   | 'outsideSnacks' | 'outsideDrinks' | 'bringOwnFood' | 'adultPlan' | 'startTime' | 'duration' | 'budget';
@@ -21,6 +21,9 @@ export interface CriterionMatch {
   value?: string;
   amountMinor?: number;
   excessMinor?: number;
+  differenceMinutes?: number;
+  requestedWindow?: {earliest?:string;latest?:string} | {min?:number;max?:number};
+  actualMinutes?: number;
 }
 
 export interface VenueRequirement {
@@ -53,10 +56,9 @@ export interface UnresolvedFact {
 }
 
 export function classify(requirements: VenueRequirement[], matches: CriterionMatch[]): Eligibility {
-  const required = matches.filter(m => m.strength === 'required');
-  if (requirements.some(r => r.status === 'contradicted') || required.some(m => m.match === 'mismatch')) {
-    return 'excluded';
-  }
+  const required = matches.filter(m => m.strength === 'required' && m.reasonCode!=='food_policy');
+  if (requirements.some(r=>r.status==='contradicted')) return 'excluded';
+  if(required.some(m=>m.match==='mismatch'))return 'alternative';
   if (requirements.some(r => r.status === 'unresolved') || required.some(m => m.match !== 'strong')) {
     return 'needsConfirmation';
   }
@@ -119,6 +121,11 @@ export function assessAttendance(
   } else if (childAges) {
     youngest = childAges.min;
     oldest = childAges.max;
+  }
+  if(criteria.occasion==='birthday'&&criteria.birthdayChildAge!=null){
+    const age=criteria.birthdayChildAge;
+    youngest=Math.min(youngest??age,age);
+    oldest=Math.max(oldest??age,age);
   }
   const {min_age:min, max_age:max} = offer;
   let ageStatus: VenueRequirement['status'] = 'unchecked';

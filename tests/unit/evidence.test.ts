@@ -7,13 +7,13 @@ import { assessPreferences, classify, type OfferingFacts } from '@happykid/share
 const base = {occasion:'birthday',date:'2027-04-18',location:{kind:'city',placeId:'c'}};
 const find = (all:OfferingFacts[],key:string)=>all.find(f=>f.offer.id==='fixture:bonn:'+key+':party')!;
 
-test('enforces only explicit food requirements, preserves false, handles stale, missing and conflicting observations', async () => {
+test('keeps all food wishes advisory, preserves false, handles stale, missing and conflicting observations', async () => {
   const all = prepareOfferings(await readFixtures(),fixtureTime);
   const preferred = explorationCriteria.parse({...base,food:{outsideCake:'preferred'}});
   const required = explorationCriteria.parse({...base,food:{outsideCake:'required'}});
   for (const [key,expected] of [
-    ['clay','eligible'],['bread','excluded'],['unknown','needsConfirmation'],
-    ['bounce','needsConfirmation'],['drum','needsConfirmation'],
+    ['clay','eligible'],['bread','eligible'],['unknown','eligible'],
+    ['bounce','eligible'],['drum','eligible'],
   ] as const) {
     const facts = find(all,key);
     expect(classify([],assessPreferences(preferred,facts,null))).toBe('eligible');
@@ -30,6 +30,7 @@ test('enforces only explicit food requirements, preserves false, handles stale, 
 
 test('evidence is independent by subject, key and search instant, including the expiry boundary', async () => {
   const data = await readFixtures();
+  data.evidence=data.evidence.filter(e=>e.fact_key!=='ageGuidance');
   const clay = find(prepareOfferings(data,'2027-04-02T08:00:00Z'),'clay');
   expect(clay.offer.price_rules).toBeUndefined();
   expect(clay.offer.food_policy?.outsideCake).toBe(true);
@@ -47,7 +48,7 @@ test('evidence is independent by subject, key and search instant, including the 
   expect(terms.offer.food_policy).toMatchObject({outsideSnacks:true,outsideDrinks:false,venueProvides:{meals:true}});
   const wishes=assessPreferences(explorationCriteria.parse({...base,food:{bringOwnFood:'preferred',outsideDrinks:'required'}}),terms,2);
   expect(wishes.map(w=>w.match)).toEqual(['mismatch','partial']);
-  expect(classify([],wishes)).toBe('excluded');
+  expect(classify([],wishes)).toBe('eligible');
   expect(terms.guidance).toEqual({min:7,max:10});
   expect(terms.sessions?.mode).toBe('byArrangement');
   expect(terms.offer.supervision?.minAdults).toBe(2);

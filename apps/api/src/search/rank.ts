@@ -2,7 +2,7 @@ import type {EventCriteria} from '@happykid/shared/criteria';
 import type {OfferingEvaluation,OfferingFacts,CriterionMatch,AgeGuidance} from '@happykid/shared/eligibility';
 import {startDistance} from '@happykid/shared/schedule';
 
-export const config={version:'5.1',gap:.05,limit:12,timeout:750,overrun:.2,
+export const config={version:'7.1',gap:.05,limit:12,timeout:750,overrun:.2,
   bands:[2,4,6,9,13,16], younger:[.75,.2],older:[.5,.1],
   timing:[[0,1],[15,.9],[30,.75],[60,.5],[120,0]] as const,
   weights:{interest:30,ageGuidance:20,budget:20,food:10,adultPlan:10,time:10}};
@@ -53,7 +53,11 @@ export function score(item:Item,c:EventCriteria,similarity?:number){
     const v=m.match==='unknown'?undefined:m.match==='strong'?1:m.match==='partial'?.6:0;
     switch(m.criterion){
       case 'interest':case 'adultPlan':return [m.criterion,v];
-      case 'ageGuidance':return ['ageGuidance',ageFit(c.childAges,f.guidance)];
+      case 'ageGuidance':{
+        const group=ageFit(c.childAges,f.guidance);
+        const child=c.occasion==='birthday'&&c.birthdayChildAge!=null?ageFit([c.birthdayChildAge],f.guidance):undefined;
+        return ['ageGuidance',group!=null&&child!=null?(group+child)/2:group??child];
+      }
       case 'budget':return ['budget',budgetFit(m.amountMinor,r.price)];
       case 'startTime':return ['time',m.match==='mismatch'?timeFit(startDistance(c,f)):v];
       case 'duration':{

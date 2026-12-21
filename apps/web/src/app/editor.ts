@@ -1,4 +1,4 @@
-import {Component,input,output,signal,type OnDestroy} from '@angular/core';
+import {Component,input,output,signal,type OnDestroy,type OnInit} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {eventDraft,type EventDraft,type Strength} from '@happykid/shared/criteria';
 import {placeResolution,type PlaceOption,type PlaceResolution} from '@happykid/shared/geography';
@@ -6,14 +6,14 @@ import {badges,cents,foods,interests,plans,strengths,titles,type Badge,type Grou
 
 export interface Selection {draft:EventDraft;area:string}
 @Component({selector:'hk-editor',imports:[FormsModule],templateUrl:'./editor.html'})
-export class Editor implements OnDestroy{
+export class Editor implements OnDestroy,OnInit{
  initial=input.required<Selection>(); start=input<Group>(); canWiden=input(false);returnArea=input<string>();
  expand=output<void>();back=output<void>();
  adding=false;
  sections=[
    {name:'Required',tone:'essential',keys:['occasion','date','location']},
    {name:'Preferred',tone:'wish',keys:[]},
-   {name:'Optional details',tone:'optional',keys:['childCount','childAges','adultCount']}
+   {name:'Optional details',tone:'optional',keys:['birthdayChildAge','childCount','childAges','adultCount']}
  ];
  section(b:Badge){
    if(b.strength==='required')return 'essential';
@@ -45,7 +45,7 @@ export class Editor implements OnDestroy{
  }
  removed=output<Badge>();
  get summary(){return badges(this.d,this.area)}
- saved=output<Selection>();close=output<void>();
+ saved=output<Selection>();cancelled=output<void>();
  cache=input.required<Map<string,{result:PlaceResolution;radius:number}>>();
  groups=Object.keys(titles) as Group[];
  titles=titles; interests=interests;plans=plans;foods=foods;
@@ -124,6 +124,7 @@ export class Editor implements OnDestroy{
        const nums=a.split(/[-–,]/).map(Number);
        d.childAges=!a?null:/[-–]/.test(a)||nums.length===1?{min:nums[0]!,max:nums.at(-1)!}:nums;
      }
+     if(d.occasion!=='birthday')d.birthdayChildAge=null;
      const level=(key:string)=>this.priority[key]??'preferred';
      if(this.group==='budget'||this.group==='priorities'){
        if(!this.basis&&this.amount)throw Error('Choose a budget basis.');

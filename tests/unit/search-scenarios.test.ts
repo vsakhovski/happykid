@@ -28,21 +28,21 @@ const cases:[string,object,string,number?][]=[
  ['no adults',{adultCount:0},'excluded'],
  ['one adult',{adultCount:1},'eligible'],
  ['budget uncertain',{childCount:6,budget:cap},'needsConfirmation'],
- ['strict cap',{...count,budget:cap},'excluded'],
+ ['strict cap',{...count,budget:cap},'alternative'],
  ['inclusive cap',{...count,budget:{...cap,amountMinor:25200}},'eligible'],
  ['target',{...count,budget:{...cap,strength:'preferred'}},'eligible',.96],
  ['per child',{...count,budget:{basis:'perChild',amountMinor:4200}},'eligible',1],
  ['flexible',{...count,budget:{basis:'flexible'}},'eligible'],
  ['general food',{food:{bringOwnFood:'preferred'}},'eligible',1],
- ['snacks unknown',{food:{outsideSnacks:'required'}},'needsConfirmation'],
+ ['snacks unknown',{food:{outsideSnacks:'required'}},'eligible'],
  ['drinks open',{food:{outsideDrinks:'preferred'}},'eligible'],
  ['cake',{food:{outsideCake:'required'}},'eligible'],
- ['leave',{adultPlan:{value:'allSeparate',strength:'required'}},'excluded'],
+ ['leave',{adultPlan:{value:'allSeparate',strength:'required'}},'alternative'],
  ['prefer leave',{adultPlan:{value:'allSeparate'}},'eligible',0],
  ['exact start',time('11:00'),'eligible',1],
  ['near start',time('11:15'),'eligible',.9],
  ['late start',time('14:00'),'eligible',0],
- ['required start',time('14:00','required'),'excluded'],
+ ['required start',time('14:00','required'),'alternative'],
  ['duration',{durationMinutes:{value:{min:150}}},'eligible',.75],
  ['painting',{interests:[{value:'painting'}]},'eligible',1],
  ['unverified interest',{interests:[{value:'swimming',strength:'required'}]},'needsConfirmation']
@@ -52,7 +52,7 @@ test.each(cases)('%s',(_,input,status,value)=>{
  expect(row.result.eligibility).toBe(status);
  if(value!==undefined)expect(row.score).toBeCloseTo(value);
 });
-test('importance changes the trade-off and a hard wish changes eligibility',()=>{
+test('importance changes the trade-off and legacy food requirements remain advisory',()=>{
  const alternative=structuredClone(clay);
  alternative.offer.food_policy={outsideMeals:false};
  alternative.offer.price_rules=[{basis:'package',amount:27000}];
@@ -62,7 +62,7 @@ test('importance changes the trade-off and a hard wish changes eligibility',()=>
    budget:{basis:'total',amountMinor:25000},food:{outsideMeals:strength}},f));
  expect(order(search('preferred'))[0]?.facts).toBe(alternative);
  expect(order(search('important'))[0]?.facts).toBe(expensive);
- expect(search('required')[1]?.result.eligibility).toBe('excluded');
+ expect(search('required')[1]?.result.eligibility).toBe('eligible');
 });
 test('overlapping guidance, different group composition and flexible hours',()=>{
  const f={...clay,guidance:{min:9,max:12},sessions:{mode:'flexible' as const,windows:{sun:[['11:00','14:00'] as [string,string]]}}};

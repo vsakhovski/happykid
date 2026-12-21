@@ -71,10 +71,10 @@ function evaluateStarts(
 }
 
 // Widen the requested window until a confirmed feasible start is included.
-export function startDistance(criteria:EventCriteria,facts:OfferingFacts){
+export function startDistance(criteria:EventCriteria,facts:OfferingFacts,limit=120){
   const day=calendarDay(criteria.date),w=criteria.preferredTime!.value;
   const format=(n:number)=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-  let low=0,high=120;
+  let low=0,high=limit;
   while(low<high){
     const mid=Math.floor((high+low)/2);
     const result=evaluateStarts(day,facts,{

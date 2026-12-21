@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Phases 01–05 are verified. The [Phase 06 mobile-first planner](06-mobile-first-conversational-planner.md) is implemented. Phase 07 awaits separate approval. The table links each available detailed plan.
+Phases 01–05 are verified. The [Phase 06 mobile-first planner](06-mobile-first-conversational-planner.md) is implemented. [Phase 07 conversational venue discovery](07-conversational-planning-assistant.md) is implemented locally with live verification pending. Its [live integration and evaluation specification](07-live-interpretation-trial.md) covers configured development and separate live verification. The offline demo and ordinary tests remain repeatable without credentials.
 
 Use [product requirements](../PRODUCT.md) for user-visible behavior, [technical architecture](../ARCHITECTURE.md) for shared contracts, [decisions](../DECISIONS.md) for rationale and [MVP checks](../MVP.md#release-checks) for release evidence.
 
@@ -16,7 +16,7 @@ The number sets the usual delivery order. Dependencies identify which work must 
 | 04 | [Offering evaluation and price estimation](04-eligibility-and-pricing.md) | 02, 03 | Three essentials, wish assessments, conditions, supervision, partial estimates and binding caps | Verified |
 | 05 | [Venue search and ranking](05-venue-search-and-ranking.md) | 03, 04 | Weighted ranking, semantic fallback, venue diversity, widening counts, pagination and benchmarks | Verified |
 | 06 | [Mobile-first conversational planner](06-mobile-first-conversational-planner.md) | 05 | Recorded birthday conversation and complete manual search, editable badges, priced cards, evidence previews and reversible widening | Implemented |
-| 07 | AI assistant | 06 | Thirty conversations, transparent child counts, preference strengths, progressive refinement, widening consent, corrections and fallback | Planned |
+| 07 | [AI-powered conversational venue discovery](07-conversational-planning-assistant.md) | 06 | Family activities, birthday age, transparent alternatives, two badge rows, 38 offline conversations and [live interpretation checks](07-live-interpretation-trial.md#5-verification) | Implemented · Live checks pending |
 | 08 | Recommendations, evidence and enquiries | 06 | Personal highlights, verified original offer actions, comparison and editable copy-only enquiries | Planned |
 | 09 | Venue discovery | 03, 04 | Fixture search, page parsing, schedule modes, admission rules, fees, offer URLs, geocoding, changed-description embeddings and idempotent publication | Planned |
 | 10 | Catalog maintenance | 09 | Due-task scheduling, locking, dry runs, controlled archival and recovery | Planned |
@@ -49,7 +49,7 @@ flowchart LR
 ## Parent journey across phases
 
 - **06** — Start with the recorded birthday conversation or the manual form. Keep one row of editable badges above the composer. Search automatically when the three essentials are present and after each committed change. Embed current cards in the conversation with clear price terms, compromises, conditions and original source previews.
-- **07** — Extract wishes conservatively. Ask only for missing essentials before exploration. Suggest useful edits from the actual options, such as **Cake is enough** or **Only venues allowing both**. Apply the same draft and evaluation rules as the manual form.
+- **07** — Explore options for one child or a group. Use live chat in configured development and recordings in the offline demo. Ask for missing essentials together. Keep food advisory. Retain previous cards while clarifying other binding conditions. Label unknowns and alternatives, including budget overruns, and show up to two rows of preferences.
 - **08** — Add evidence-backed personal highlights and comparisons. Offer the [local enquiry composer](../ARCHITECTURE.md#source-actions-and-copy-only-enquiries) on selection. Preserve the parent's edits, allow manual copying, and leave sending entirely to the parent. This also works without chat.
 - **09–13** — Capture authoritative facts, prioritize checks relevant to the family, and monitor aggregate outcomes without storing family input. Replay the [primary journey](../MVP.md#demo-runbook) through copying an enquiry.
 
@@ -63,11 +63,11 @@ flowchart LR
 | FR-SEARCH-01, FR-SEARCH-02, FR-SEARCH-03, FR-SEARCH-04 | 03, 04, 05, 06, 07, 08 | M02, M03, M04, M05, M14 |
 | FR-SEARCH-05 | 02, 05, 06, 07, 09, 10, 12 | M10, M11, M13 |
 | FR-PRICE-01, FR-PRICE-02, FR-PRICE-03 | 04, 05, 06, 07 | M02, M03, M14 |
-| FR-REC-01, FR-REC-02, FR-REC-03 | 04, 05, 06, 08 | M03, M05 |
+| FR-REC-01, FR-REC-02, FR-REC-03 | 04, 05, 06, 07, 08 | M03, M05 |
 | FR-REC-04, FR-ENQ-01, FR-ENQ-02 | 05, 06, 08, 09, 12, 13 | M05, M12, M15 |
 | FR-DISC-01, FR-DISC-02 | 09, 11 | M06, M08 |
 | FR-CAT-01, FR-CAT-02 | 09, 10 | M06, M07 |
-| NFR-I18N-01, NFR-PERF-01 | 01, 03, 05, 06, 13 | M04, M11, M12 |
+| NFR-I18N-01, NFR-PERF-01 | 01, 03, 05, 06, 07, 13 | M04, M11, M12 |
 | NFR-OBS-01, NFR-PRIV-01, NFR-RUN-01 | 01, 07, 08, 09, 10, 12 | M09, M10, M15 |
 
 ## Planned root commands by phase
@@ -77,7 +77,7 @@ flowchart LR
 | 01 | `npm run dev`, `npm run build`, `npm test`, `npm run db:migrate`, `npm run test:integration`, `npm run test:e2e` |
 | 02 | `npm run fixtures:load` |
 | 05 | `npm run benchmark:search` |
-| 07 | `npm run test:evaluations` |
+| 07 | `npm run demo` and `npm run test:evaluations` for offline use, `npm run dev` with configured live chat and `npm run evaluate:live` for separately authorized evaluation |
 | 09 | `npm run catalog -- discover --dry-run` and `npm run catalog -- review` |
 | 10 | `npm run catalog -- discover --due` |
 

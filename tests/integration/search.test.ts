@@ -23,19 +23,19 @@ test('search route and family journey',()=>withCatalog(async db=>{
  expect(reply.statusCode).toBe(200);
  const [first,end]=reply.body.trim().split('\n').map(s=>JSON.parse(s));
  expect(end.kind).toBe('done');
- expect(first.eligibleOfferingCount).toBe(20);
+ expect(first.eligibleOfferingCount).toBe(31);
  expect(first.recommendations[0].explanation).toContain('Create a pottery');
  expect(reply.body).not.toMatch(/score|demo.invalid|confidence/);
  const initial=await search(request(family));
  resultFields.parse(initial);
- expect(initial.eligibleOfferingCount).toBe(17);
+ expect(initial.eligibleOfferingCount).toBe(20);
  const wishes={bringOwnFood:'preferred',outsideCake:'preferred'};
  const tests:[object,number,number][]=[
-   [{},17,1],[{childCount:5},0,0],[{date:'2027-04-19'},0,0],
-   [{food:{outsideMeals:'required',outsideCake:'preferred'}},5,1],
-   [{food:{outsideSnacks:'required',outsideCake:'preferred'}},0,18],
-   [{budget:{basis:'total',strength:'required',amountMinor:25000}},2,15],
-   [{adultCount:4,budget:{basis:'total',strength:'required',amountMinor:25000}},5,11]
+   [{},17,1],[{childCount:5},7,0],[{date:'2027-04-19'},0,0],
+   [{food:{outsideMeals:'required',outsideCake:'preferred'}},17,1],
+   [{food:{outsideSnacks:'required',outsideCake:'preferred'}},17,1],
+   [{budget:{basis:'total',strength:'required',amountMinor:25000}},5,15],
+   [{adultCount:4,budget:{basis:'total',strength:'required',amountMinor:25000}},7,11]
  ];
  for(const [changes,eligibleVenueCount,needsConfirmationOfferingCount] of tests){
    const response=await search(request({...family,food:wishes,...changes}));
@@ -44,23 +44,23 @@ test('search route and family journey',()=>withCatalog(async db=>{
  }
  expect(initial.needsConfirmationOfferingCount).toBe(1);
  expect(initial.needsConfirmation).toHaveLength(1);
- expect((await search(request({...family,food:{outsideMeals:'required'}}))).eligibleOfferingCount).toBe(5);
+ expect((await search(request({...family,food:{outsideMeals:'required'}}))).eligibleOfferingCount).toBe(20);
  const budget={basis:'total',amountMinor:25000};
  const target=await search(request({...family,adultCount:4,budget}));
  expect(target.recommendations[0]?.price.minimumMinor).toBe(25200);
- expect((await search(request({...family,adultCount:4,budget:{...budget,strength:'required'}}))).eligibleOfferingCount).toBe(5);
+ expect((await search(request({...family,adultCount:4,budget:{...budget,strength:'required'}}))).eligibleOfferingCount).toBe(8);
  expect(embed).not.toHaveBeenCalled();
  const q=request({activityDescription:{value:'make a keepsake'}});
  let page=await search(q);
  const ids:string[]=[];
- do{
+ for(;;){
    ids.push(...page.recommendations.map(x=>x.offeringId));
    if(!page.nextCursor)break;
    await expect(search({...q,revision:2,cursor:page.nextCursor})).rejects.toThrow(Restart);
    page=await search({...q,cursor:page.nextCursor});
- }while(true);
- expect(new Set(ids).size).toBe(20);
- expect(ids).toHaveLength(20);
+ }
+ expect(new Set(ids).size).toBe(31);
+ expect(ids).toHaveLength(31);
  expect(ids.indexOf('fixture:bonn:clay:party')).toBeLessThan(ids.indexOf('fixture:bonn:climb:party'));
  expect(embed).toHaveBeenCalledTimes(1);
  const unit=(axis:number,sign=1)=>JSON.stringify(Array.from({length:1536},(_,n)=>n===axis?sign:0));
@@ -120,6 +120,6 @@ test('count distinct venues, handle important wishes and preserve strong picks',
    AND (offering_id='fixture:bonn:clay:party' OR (offering_id='fixture:bonn:paper:party' AND n=1));
    UPDATE venues SET admin_place_id='fixture:bonn:bad' WHERE id<>'fixture:bonn:clay'`);
  const many=await search(request({location}));
- expect(many).toMatchObject({eligibleVenueCount:1,eligibleOfferingCount:5,
-   widening:{additionalVenueCount:19,additionalOfferingCount:20}});
+ expect(many).toMatchObject({eligibleVenueCount:1,eligibleOfferingCount:6,
+   widening:{additionalVenueCount:19,additionalOfferingCount:30}});
 }));

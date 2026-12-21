@@ -23,15 +23,15 @@ test('a child package keeps the published rate and a separate proven minimum', (
       {basis:'perAdult',amountMinor:800,quantity:null,minimumQuantity:1,subtotalMinor:null},
     ]});
   expect(quote(clay,{budget:cap(25000)}).status).toBe('needsConfirmation');
-  expect(quote(clay,{budget:cap(22799)}).status).toBe('excluded');
+  expect(quote(clay,{budget:cap(22799)}).status).toBe('alternative');
   expect(quote(clay,{adultCount:1}).price.minimumMinor).toBe(22800);
   const known = quote(clay,{adultCount:4,budget:{basis:'total',amountMinor:25000}});
   expect(known.price).toMatchObject({status:'exact',minimumMinor:25200,maximumMinor:25200});
   expect(known.match).toMatchObject({match:'mismatch',excessMinor:200});
   expect(known.status).toBe('eligible');
-  expect(quote(clay,{adultCount:4,budget:cap(25000)}).status).toBe('excluded');
+  expect(quote(clay,{adultCount:4,budget:cap(25000)}).status).toBe('alternative');
   expect(quote(clay,{adultCount:4,budget:cap(25200)}).status).toBe('eligible');
-  expect(quote(clay,{adultCount:4,budget:cap(25199)}).status).toBe('excluded');
+  expect(quote(clay,{adultCount:4,budget:cap(25199)}).status).toBe('alternative');
 });
 
 test('included quantities, extra children and adults, missing rates and optional attendance', () => {
@@ -52,11 +52,11 @@ test('included quantities, extra children and adults, missing rates and optional
 
 test('a per-participant price includes mandatory fees once, with distinct budget denominators', () => {
   const rate:PriceRule = {basis:'perParticipant',amount:1400,mandatoryFee:1200};
-  expect(quote(rate,{budget:cap(17500)},2)).toMatchObject({status:'excluded',
+  expect(quote(rate,{budget:cap(17500)},2)).toMatchObject({status:'alternative',
     price:{minimumMinor:18000,maximumMinor:null}});
   expect(quote(rate,{adultCount:4},2).price.maximumMinor).toBe(20800);
   expect(quote(rate,{adultCount:4,budget:cap(2080,'perChild')},2).status).toBe('eligible');
-  expect(quote(rate,{adultCount:4,budget:cap(1485,'perParticipant')},2).status).toBe('excluded');
+  expect(quote(rate,{adultCount:4,budget:cap(1485,'perParticipant')},2).status).toBe('alternative');
   expect(quote(rate,{budget:cap(2000,'perParticipant')},2).status).toBe('needsConfirmation');
   expect(quote(rate,{childCount:null,budget:cap(2000,'perChild')}).match?.reasonCode).toBe('child_count');
   expect(quote({...rate,participantScope:'activityOnly'},{adultCount:4}).price)
@@ -69,7 +69,7 @@ test('a per-participant price includes mandatory fees once, with distinct budget
 test('minimum, range and free prices remain distinct, including zero and inclusive limits', () => {
   const range:PriceRule = {basis:'range',amount:12000,maximum:19000};
   expect(quote(range).price.status).toBe('range');
-  expect(quote(range,{budget:cap(11999)}).status).toBe('excluded');
+  expect(quote(range,{budget:cap(11999)}).status).toBe('alternative');
   expect(quote(range,{budget:cap(12000)}).status).toBe('needsConfirmation');
   expect(quote(range,{budget:cap(19000)}).status).toBe('eligible');
   expect(quote({basis:'minimum',amount:11000},{budget:cap(15000)}))
@@ -88,10 +88,9 @@ test('charge only triggered services and keep unavailable rates open', () => {
   expect(preferred.price).toMatchObject({status:'free',maximumMinor:0});
   expect(preferred.price.components[1]).toMatchObject({applied:false,charge:'optional',amountMinor:5000});
   const required = quote(rule,{food:{catering:'required'},budget:cap(11999)});
-  expect(required.status).toBe('excluded');
-  expect(required.price).toMatchObject({status:'exact',maximumMinor:12000});
-  expect(quote(rule,{food:{outsideCake:'required'},budget:cap(10000)})).toMatchObject({
-    status:'needsConfirmation',price:{status:'partial',maximumMinor:null,unresolvedCharges:['service_rate']}});
+  expect(required.status).toBe('eligible');
+  expect(required.price).toMatchObject({status:'free',maximumMinor:0});
+  expect(required.price.components).toContainEqual(expect.objectContaining({serviceId:'meal',applied:false,amountMinor:1200}));
 });
 
 test('uses event dates, rejects ambiguous terms and never compares rounded unsafe money', () => {

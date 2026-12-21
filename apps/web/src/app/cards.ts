@@ -38,6 +38,17 @@ export function priceText(p:SearchCard['price']){
  }
  return p.minimumMinor?'From '+amount:'Ask venue for pricing';
 }
+export function slotText(card:SearchCard,date:string){
+   const req=card.requirements.find(r=>r.reasonCode==='schedule'),s=req?.sessions;
+   const weekday=calendarDay(date).weekday;
+   const length=req?.durationMinutes;
+   const times=s?.mode==='fixed'?s.starts[weekday]?.filter(time=>!req?.hours||req.hours.some(([start,end])=>{
+     const minutes=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3));
+     return start<=time&&time<end&&minutes(end)-minutes(time)>=(length??0);
+   })).join(' or '):s?.mode==='flexible'?'Flexible window · '+s.windows[weekday]?.map(x=>x.join('–')).join(', '):
+     s?.mode==='byArrangement'?'By arrangement':'Ask about timing';
+   return [times||'Confirm start',length&&(length%60?length+' min':length/60+' h')].filter(Boolean).join(' · ');
+ }
 @Component({selector:'hk-card',imports:[NgTemplateOutlet],templateUrl:'./cards.html'})
 export class Card{
  card=input.required<SearchCard>();date=input.required<string>();
@@ -45,8 +56,19 @@ export class Card{
  get c(){return this.card()}
  get art(){return this.c.title==='Paint a tote bag'?'tote':this.c.format}
  get shape(){return shapes[this.art]??shapes['science']}
- get description(){const s=this.c.description;return s&&this.c.evidence.some(e=>e.excerpt===s)?translations[s]??s:undefined}
+ get description(){if(this.c.offeringId.endsWith(':visit'))return;const s=this.c.description;return s&&this.c.evidence.some(e=>e.excerpt===s)?translations[s]??s:undefined}
+ excess(amount:number,required:boolean){
+   return (this.c.price.status==='exact'?'':'At least ')+money(amount)+(required?' above your maximum':' above target');
+ }
+ get warning(){
+   const miss=this.c.unmetCriteria?.[0];
+   if(miss?.excessMinor)return this.excess(miss.excessMinor,true);
+   if(miss)return (labels[miss.criterion]??miss.criterion)+' differs from your requirement';
+   const denied=this.policies.find(p=>p.show&&p.value===false);
+   return denied?foods[denied.key]+' · No':'';
+ }
  get teaser(){
+   if(this.c.offeringId.endsWith(':visit'))return this.allowed||'Enjoy a smaller session in '+this.c.district+'.';
    if(this.c.title==='Paint a pottery keepsake')return 'Paint a ceramic keepsake to take home.';
    if(this.art==='tote')return 'Design a tote bag to take home.';
    if(this.c.title==='Little concert')return 'Try instruments and play a concert together.';
@@ -70,17 +92,7 @@ export class Card{
    if(p.status==='partial'&&!this.total.startsWith('From'))return 'Subtotal';
    return '';
  }
- get slot(){
-   const req=this.c.requirements.find(r=>r.reasonCode==='schedule'),s=req?.sessions;
-   const weekday=calendarDay(this.date()).weekday;
-   const length=req?.durationMinutes;
-   const times=s?.mode==='fixed'?s.starts[weekday]?.filter(time=>!req?.hours||req.hours.some(([start,end])=>{
-     const minutes=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3));
-     return start<=time&&time<end&&minutes(end)-minutes(time)>=(length??0);
-   })).join(' or '):s?.mode==='flexible'?'Flexible window · '+s.windows[weekday]?.map(x=>x.join('–')).join(', '):
-     s?.mode==='byArrangement'?'By arrangement':'Ask about timing';
-   return [times||'Confirm start',length&&(length%60?length+' min':length/60+' h')].filter(Boolean).join(' · ');
- }
+ get slot(){return slotText(this.c,this.date())}
  get rules(){return this.c.requirements.filter(r=>['child_capacity','admission_age','total_capacity'].includes(r.reasonCode)&&(r.min!=null||r.max!=null))}
  get supervision(){
    const r=this.c.requirements.find(x=>x.reasonCode==='supervision'),n=this.c.requiredAdults;

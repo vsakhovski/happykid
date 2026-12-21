@@ -137,3 +137,17 @@ select,input{font-weight:400;border:1px solid #93aca6;padding:8px;background:whi
  .compact p{margin:0}
  .grid{gap:5px}
 }
+
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.badges .chip button:first-child{flex:1}
+.badges .chip{justify-content:space-between}
+@media(min-width:700px){.badges{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:369px){.badges{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:500px){footer:focus-within .badges,.badges{display:flex;flex-wrap:nowrap}}
+.alternatives article{border-color:#bb8735}
+
+.composer button.undo{font-size:12px;width:auto;padding:0 6px;border-radius:12px}.badges button{min-height:38px}
+
+@media(max-height:680px){footer .badges{display:flex;flex-wrap:nowrap}}
+
+.badges .chip button:first-child{padding:0 0 0 6px;font-size:12px}.badges .chip button:last-child{min-width:34px}

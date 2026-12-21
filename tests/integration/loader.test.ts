@@ -75,7 +75,7 @@ async function snapshot(db:pg.PoolClient) {
 test('replays the baseline, repairs edits, drops obsolete fixtures and preserves unrelated data', () => withCatalog(async db => {
   await db.query(`INSERT INTO sources (id,canonical_url,language) VALUES ('outside','https://outside.invalid/','en')`);
   const summary = await loadFixtures(db);
-  expect(summary).toMatchObject({places:9,venues:22,offerings:33,sources:28,evidence:140});
+  expect(summary).toMatchObject({places:9,venues:22,offerings:45,sources:28,evidence:199});
   const initial = await snapshot(db);
   await loadFixtures(db);
   expect(await snapshot(db)).toEqual(initial);

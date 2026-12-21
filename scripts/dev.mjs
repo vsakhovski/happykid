@@ -2,6 +2,10 @@ import { fork, spawnSync } from 'node:child_process';
 import { config, testDatabase } from '../apps/api/dist/config.js';
 
 const testing = process.argv.includes('--test');
+if(testing||process.argv.includes('--offline')||process.env.CI){
+  process.env.PLANNING_MODE='fixture';
+  delete process.env.OPENAI_API_KEY;
+}
 const webPort = testing ? '14200' : '4200';
 if (testing) {
   process.env.DATABASE_URL = testDatabase();
@@ -42,7 +46,7 @@ monitor(api, 'API');
 api.once('message', message => {
   if (message !== 'ready' || stopping) return;
   const env = {...process.env, PORT:webPort, HK_API_PORT:String(settings.PORT), NG_CLI_ANALYTICS:'false'};
-  for (const key of ['DATABASE_URL','TEST_DATABASE_URL','OTEL_EXPORTER_OTLP_ENDPOINT']) delete env[key];
+  for (const key of ['OPENAI_API_KEY','DATABASE_URL','TEST_DATABASE_URL','OTEL_EXPORTER_OTLP_ENDPOINT']) delete env[key];
   web = fork('../../node_modules/@angular/cli/bin/ng.js',
     ['serve','--host','127.0.0.1','--port',webPort],
     {cwd:'apps/web', execArgv:[], env, stdio:['ignore','inherit','inherit','ipc']});

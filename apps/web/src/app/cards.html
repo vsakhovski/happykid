@@ -17,7 +17,7 @@
 <div class="compact">
  <strong class="quote">{{total}}<small>{{qualifier}}</small></strong>
  <small>{{c.name}}</small><h3>{{c.title}}</h3>
- <p>{{teaser}}</p>
+ <p [class.warn]="!!warning">{{warning||teaser}}</p>
  <button (click)="detail.showModal()">View details <span aria-hidden="true">→</span></button>
 </div>
 <div class="inside">
@@ -29,7 +29,8 @@
 @for(m of c.matches;track $index){
 
  @if(!m.criterion.startsWith('outside')&&m.criterion!=='bringOwnFood'&&m.criterion!=='catering'){
- @if(m.excessMinor){<p class="warn">{{money(m.excessMinor)}} above target</p>}
+ @if(m.excessMinor){<p class="warn">{{excess(m.excessMinor,m.strength==='required')}}</p>}
+ @else if(m.differenceMinutes){<p class="warn">{{labels[m.criterion]}} · {{m.differenceMinutes}} min outside your request</p>}
  @else if(m.match!=='unknown'){<p [class.warn]="m.match!=='strong'">{{m.criterion==='interest'?m.value:labels[m.criterion]}} · {{m.match==='strong'?'Matches':m.match==='partial'?'Partial fit':'Different from your wish'}}</p>}
  }}
 @if(allowed){<p>✓ {{allowed}}</p>}
@@ -49,14 +50,15 @@
 <small>{{c.name}} · {{c.district}}</small>
 <h2>{{c.title}}</h2><p class="story">{{description||teaser}}</p>
 <p>{{c.address}}</p><p>{{day(date())}} · {{slot}} · Confirm availability</p>
-<div class="estimate"><strong>{{price(c.price)}}</strong>
+@if(warning){<p class="warn">{{warning}}</p>}<div class="estimate"><strong>{{price(c.price)}}</strong>
 @for(r of rates;track $index){<p>{{r.text}}{{r.detail}}</p>}
 @for(u of c.price.unresolvedCharges;track u){<p>{{u==='adult_rate'?'Adult price unknown':u==='adult_count'?'Final total depends on adult count':u.replaceAll('_',' ')+' to confirm'}}</p>}
 </div>
 <h3>Your group</h3>
 @if(c.guidance){<p>Recommended ages {{range(c.guidance.min,c.guidance.max)}}</p>}
 @for(m of c.matches;track $index){
- @if(m.excessMinor){<p class="warn">{{money(m.excessMinor)}} above target</p>}
+ @if(m.excessMinor){<p class="warn">{{excess(m.excessMinor,m.strength==='required')}}</p>}
+ @else if(m.differenceMinutes){<p class="warn">{{labels[m.criterion]}} · {{m.differenceMinutes}} min outside your request</p>}
  @else if(m.match==='mismatch'||m.match==='partial'){<p class="warn">{{labels[m.criterion]}} · {{m.match==='partial'?'Partial fit':'Different from your wish'}}</p>}
 }
 @for(r of rules;track r.reasonCode){<p>{{labels[r.reasonCode]}} {{range(r.min,r.max)}}</p>}

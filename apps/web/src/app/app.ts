@@ -1,18 +1,18 @@
-import {Component,signal,ViewChild,type ElementRef} from '@angular/core';
+import {Component,signal,ViewChild,type ElementRef,type OnInit} from '@angular/core';
 import {FormControl,ReactiveFormsModule} from '@angular/forms';
 import {readiness,type Readiness} from '@happykid/shared';
-import {eventDraft,explorationCriteria,type EventDraft} from '@happykid/shared/criteria';
+import {eventDraft,explorationCriteria} from '@happykid/shared/criteria';
 import {sample,planResponse,type PlanRequest} from '@happykid/shared/planning';
 import type {SearchRequest,SearchResult} from '@happykid/shared/search';
 import {messages} from './content';
 import {Editor,type Selection} from './editor';
-import {Card,labels} from './cards';
+import {Card,labels,priceText,slotText} from './cards';
 import {strengths,badges,clearBadge,type Group,type Badge} from './planner';
 import {search,post} from './search-client';
 
 interface Turn{message:string;user?:boolean;summary?:string;current?:boolean}
-@Component({selector:'hk-root',imports:[ReactiveFormsModule,Editor,Card],templateUrl:'./app.html'})
-export class App{
+@Component({host:{'(window:resize)':'resize()'},selector:'hk-root',imports:[ReactiveFormsModule,Editor,Card],templateUrl:'./app.html'})
+export class App implements OnInit{
  @ViewChild(Editor) editor?:Editor;
  editorKey(e:KeyboardEvent){
    if(e.key==='Enter'&&!e.isComposing&&e.target instanceof HTMLInputElement){
@@ -21,6 +21,19 @@ export class App{
  }
  @ViewChild('sheet') sheet!:ElementRef<HTMLDialogElement>;
  @ViewChild('feed') feed!:ElementRef<HTMLElement>;
+ mode='fixture';composition?:PlanRequest['groupComposition'];showOther=false;
+ get paused(){return this.pending?.kind==='resolve'&&this.pending.missing.length>0}
+ get problems(){return this.pending?.kind==='resolve'?this.pending.missing:[]}
+ answerBasis(unit:string){
+   const p=this.pending;
+   if(p?.kind!=='resolve'||p.amount==null)return;
+   const amountMinor=p.amount;
+   delete p.amount;
+   p.missing=p.missing.filter(k=>k!=='budget');
+   if(!p.missing.length)this.pending=undefined;
+   this.change({area:this.area,draft:{...this.d,budget:{amountMinor,basis:unit==='Per child'?'perChild':unit==='Per person'?'perParticipant':'total',strength:p.cap?'required':'preferred'}}});
+ }
+ cancelChange(){this.stop();this.pending=undefined;if(this.ready&&(this.stale||!this.result()))void this.find()}
  readonly text=messages;readonly sample=sample;
  state=signal<Readiness['status']|'loading'>('loading');
  draft=new FormControl(eventDraft.parse({}),{nonNullable:true});
@@ -38,20 +51,24 @@ export class App{
    try{
      const res=await fetch('/health/ready',{signal:AbortSignal.timeout(5000),cache:'no-store'});
      const value=readiness.parse(await res.json());
-     this.state.set(res.ok?value.status:'unavailable');
+     this.mode=value.planningMode??'fixture';this.state.set(res.ok?value.status:'unavailable');
    }catch{this.state.set('unavailable')}
  }
  get d(){return this.draft.value}
  get selection(){return {draft:this.d,area:this.area}}
  get ready(){return !!(this.d.occasion&&this.d.location&&this.d.date)}
- get stale(){return !!this.applied&&this.revision!==this.applied.revision}
+ get stale(){return this.paused||!!this.applied&&this.revision!==this.applied.revision}
  get chips(){return badges(this.d,this.area).sort((a,b)=>Number(b.key===this.recent)-Number(a.key===this.recent)||Number(a.key==='occasion')-Number(b.key==='occasion'))}
  short(b:Badge){
+   if(b.key==='childCount')return b.label.replace('children','kids');
+   if(b.key==='bringOwnFood')return 'Bring food';
    if(b.key==='location')return b.label.split(' and ')[0];
    if(b.key==='date')return b.label.slice(0,-5);
    return b.label;
  }
- get visible(){return this.chips.slice(0,innerWidth<370?1:innerWidth<700?2:4)}
+ viewport=signal([innerWidth,innerHeight]);
+ resize(){this.viewport.set([innerWidth,innerHeight])}
+ get visible(){this.viewport();return this.chips.slice(0,innerHeight<=680?2:innerWidth<370?3:innerWidth<700?5:8)}
  open(group?:Group){
    this.group=group;this.editing=true;this.sheet.nativeElement.showModal();
  }
@@ -64,7 +81,18 @@ export class App{
  close(){this.sheet.nativeElement.close();this.editing=false}
  save(value:Selection){
    this.close();
+   if(this.pending?.kind==='resolve'){
+     const p=this.pending;
+     const answered=(k:typeof p.missing[number])=>{
+       const field=k==='time'?'preferredTime':k;
+       return !!value.draft[field]&&(this.group===k||JSON.stringify(this.d[field])!==JSON.stringify(value.draft[field]));
+     };
+     if(answered('budget'))delete p.amount;
+     p.missing=p.missing.filter(k=>!answered(k));
+     if(!p.missing.length&&p.amount==null)this.pending=undefined;
+   }
    if(JSON.stringify(this.d)!==JSON.stringify(value.draft))this.change(value);
+   else if(!this.paused&&this.ready&&(this.stale||!this.result()))void this.find();
  }
  remove(b:Badge){
    const before=this.selection;this.previous=this.origin;
@@ -74,15 +102,16 @@ export class App{
  restore(){if(this.undo){this.change(this.undo);this.origin=this.previous}}
  stop(){this.job?.abort();this.busy.set('');this.error.set('');this.retryMessage=''}
  change(value:Selection,auto=true){
-   this.stop();this.undo=undefined;this.pending=undefined;
+   this.stop();this.undo=undefined;
+   if(this.pending?.kind==='essentials')this.pending=undefined;
    if(value.area!==this.area)this.origin=undefined;
    const before=this.chips;
    this.draft.setValue(value.draft);this.area=value.area;this.revision++;
    this.recent=this.chips.find(b=>!before.some(a=>a.key===b.key&&a.label===b.label&&a.strength===b.strength))?.key??'';
-   if(auto&&this.ready)void this.find();
+   if(auto&&this.ready&&!this.paused)void this.find();
  }
  reset(){
-   clearTimeout(this.scrollTask);this.change({draft:eventDraft.parse({}),area:''});this.cache.clear();this.message.reset();
+   this.pending=undefined;this.composition=undefined;this.showOther=false;clearTimeout(this.scrollTask);this.change({draft:eventDraft.parse({}),area:''});this.cache.clear();this.message.reset();
    this.previous=this.origin=this.applied=undefined;this.result.set(null);this.turns.set([]);this.away=false;
  }
  private scrollTask?:ReturnType<typeof setTimeout>;
@@ -106,17 +135,47 @@ export class App{
    const job=this.job=new AbortController();
    this.busy.set('Reading your plans…');
 
-   const q:PlanRequest={message,criteria:this.d,revision:this.revision,pendingQuestion:this.pending,hasCurrentResults:!!this.result()};
+   const actions:NonNullable<PlanRequest['actions']>=[];
+   if(!this.stale&&this.result()?.wideningTarget){actions.push('widen');if(!this.dismissed)actions.push('decline')}
+   if(this.origin&&!this.stale)actions.push('back');
+   const q:PlanRequest={message,actions,groupComposition:this.composition,conversationVersion:2,criteria:this.d,revision:this.revision,pendingQuestion:this.pending,hasCurrentResults:!!this.result()&&!this.stale};
    try{
-     const r=planResponse.parse(JSON.parse(await post('plan',q,job.signal)));
+     let radius=0;
+     const r=planResponse.parse(JSON.parse(await post('plan',q,job.signal,h=>radius=Number(h.get('X-Default-Postal-Radius-Km')))));
      if(job.signal.aborted||q.revision!==this.revision)return;
      if(r.revision!==q.revision)throw Error();
      const draft=eventDraft.parse({...this.d,...r.patch});
      const changed=JSON.stringify(draft)!==JSON.stringify(this.d);
-     if(changed)this.change({draft,area:r.place?r.place.label+' and surroundings':this.area},false);
+     const before=this.selection;
+     const place=r.place;
+     if(place?.kind==='postalCode'&&!(radius>0))throw Error();
+     if(changed){
+       this.previous=this.origin;
+       this.change({draft,area:place?place.label+(place.kind==='postalCode'?' · '+radius+' km':place.kind==='district'?' and neighbourhoods':' and surroundings'):this.area},false);
+       this.undo=before;
+     }
      this.busy.set('');this.pending=r.pendingQuestion;
+     if(r.groupComposition!==undefined)this.composition=r.groupComposition;
      this.say(r.reply);
-     if(this.ready&&(changed||r.searchRequested))void this.find();
+     if(r.question){
+       const result=this.result(),ref=r.question.reference.toLowerCase();
+       const cards=result&&!this.stale?[...result.recommendations,...result.needsConfirmation,...(this.showOther?result.alternatives??[]:[])]:[];
+       const found=/^\d+$/.test(ref)?cards.slice(Number(ref)-1,Number(ref)):cards.filter(c=>(c.name+' '+c.title).toLowerCase().includes(ref));
+       const card=found.length===1?found[0]:undefined;
+       if(!card)this.say('Which activity do you mean? Please use its title.');
+       else{
+
+         const answer=r.question.field==='price'?priceText(card.price):r.question.field==='cake'?card.food?.outsideCake===undefined?'Ask the venue about cake.':card.food.outsideCake?'Outside cake is welcome.':'Outside cake is prohibited.':
+          r.question.field==='supervision'?card.requiredAdults==null?'Confirm supervision with the venue.':card.requiredAdults+' supervising adults required.':
+          r.question.field==='food'?['outsideMeals','outsideSnacks','outsideCake','outsideDrinks'].map(k=>labels[k]+' · '+(card.food?.[k as 'outsideMeals']==null?'Ask venue':card.food[k as 'outsideMeals']?'Yes':'No')).join(', '):
+          slotText(card,this.applied!.criteria.date);
+         this.say(card.title+' · '+answer);
+       }
+     }
+     if(r.action==='widen')return this.widen();
+     if(r.action==='back')return this.back();
+     if(r.action==='decline')this.dismissed=true;
+     if(!this.paused&&this.ready&&(changed||r.searchRequested||this.stale&&r.outcome==='updated'))void this.find();
    }catch{
      if(!job.signal.aborted){this.busy.set('');this.retryMessage=message;this.error.set('Chat unavailable. Edit preferences or retry.')}
    }
@@ -129,17 +188,17 @@ export class App{
    this.origin=old;
  }
  back(){
-   const old=this.origin;if(!old||this.busy())return;
+   const old=this.origin;if(!old||this.busy()||this.paused)return;
    this.change({area:old.area,draft:{...this.d,location:old.draft.location,locationPreference:old.draft.locationPreference}});
    this.origin=undefined;
  }
  async find(page=false){
-   if(!this.ready||this.busy()||page&&this.stale)return;
+   if(this.paused||!this.ready||this.busy()||page&&this.stale)return;
    const old=this.result();
    const position=this.reading;
    const req:SearchRequest=page?{...this.applied!,cursor:old?.nextCursor}:{criteria:explorationCriteria.parse(this.d),revision:this.revision};
    clearTimeout(this.scrollTask);
-   this.stop();this.pending=undefined;this.retryPage=page;
+   this.stop();this.retryPage=page;
    const job=this.job=new AbortController();this.busy.set('Finding activities…');
    try{
      const r=await search(req,job.signal);
@@ -150,15 +209,15 @@ export class App{
        const top=feed.scrollTop;
        const reading=this.reading;
        requestAnimationFrame(()=>{if(!job.signal.aborted&&this.reading===reading)feed.scrollTop=top});
-       for(const key of ['recommendations','needsConfirmation'] as const){
-         const seen=new Set(old[key].map(c=>c.offeringId));
-         r[key]=[...old[key],...r[key].filter(c=>!seen.has(c.offeringId))];
+       for(const key of ['recommendations','needsConfirmation','alternatives'] as const){
+         const seen=new Set((old[key]??[]).map(c=>c.offeringId));
+         r[key]=[...old[key]??[],...(r[key]??[]).filter(c=>!seen.has(c.offeringId))];
        }
      }else{
-       this.applied=req;this.dismissed=false;
+       this.showOther=r.eligibleVenueCount<3;this.applied=req;this.dismissed=false;
        const summary=this.chips.map(b=>b.label+(b.strength?' ('+(b.key==='location'?b.strength:strengths[b.strength])+')':'')).join(' · ');
        const scope=r.area.mode==='metroWide'?'the Bonn area':this.area.split(' and ')[0];
-       const message=r.eligibleVenueCount+' '+(r.eligibleVenueCount===1?'venue':'venues')+' in '+scope;
+       const message=!r.eligibleVenueCount&&r.needsConfirmation.length?r.needsConfirmationOfferingCount+' activities worth checking':!r.eligibleVenueCount&&r.alternatives?.length?'Other options in '+scope:r.eligibleVenueCount+' '+(r.eligibleVenueCount===1?'venue':'venues')+' in '+scope;
        this.turns.update(list=>[...list.map(t=>t.current?{...t,current:false}:t),
          {current:true,message,summary:summary+' · '+r.eligibleOfferingCount+' activities · '+(r.needsConfirmationOfferingCount??'Unknown')+' needing confirmation'}]);
        if(this.reading===position)this.scroll('#current');

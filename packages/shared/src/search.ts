@@ -10,6 +10,7 @@ export const searchRequest=z.strictObject({criteria:explorationCriteria,revision
   cursor:z.string().min(1).max(8192).optional()});
 export type SearchRequest=z.infer<typeof searchRequest>;
 export interface SearchCard extends OfferingEvaluation {
+  unmetCriteria?:OfferingEvaluation['matches'];
   name:string; title:string; address:string; district:string; format:string;
   description?:string; featured:boolean; explanation:string;
   food:Offering['food_policy']; guidance:OfferingFacts['guidance']; amenities?:string[];
@@ -35,14 +36,14 @@ const cardFields=z.object({
    components:z.array(z.object({amountMinor:count.nullable(),quantity:count.nullable(),subtotalMinor:count.nullable(),kind:text,basis:text}))})
 });
 export const resultFields=z.object({
- revision:count,area:effectiveSearchArea,eligibleVenueCount:count,eligibleOfferingCount:count,
+ alternativeOfferingCount:count.optional(),alternatives:z.array(cardFields).optional(),revision:count,area:effectiveSearchArea,eligibleVenueCount:count,eligibleOfferingCount:count,
  needsConfirmationOfferingCount:count.optional(),nextCursor:text.optional(),wideningTarget:searchLocation.optional(),
  widening:z.object({additionalVenueCount:count,prominence:text,unmet:z.array(text)}).optional(),
  limitingReasons:z.array(z.object({reasonCode:text,count})),recommendations:z.array(cardFields),needsConfirmation:z.array(cardFields)
 });
 
 export interface SearchResult {
-  revision:number; area:EffectiveSearchArea; recommendations:SearchCard[]; needsConfirmation:SearchCard[];
+  alternativeOfferingCount?:number; alternatives?:SearchCard[]; revision:number; area:EffectiveSearchArea; recommendations:SearchCard[]; needsConfirmation:SearchCard[];
   needsConfirmationOfferingCount:number; eligibleVenueCount:number; eligibleOfferingCount:number;
   wideningTarget?:SearchLocation;
   widening?:{target:SearchLocation;additionalVenueCount:number;additionalOfferingCount:number;

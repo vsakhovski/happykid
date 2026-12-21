@@ -181,3 +181,23 @@ Bring the [recorded birthday journey](plans/06-mobile-first-conversational-plann
 ## ADR-029 · Apply completed edits immediately
 
 **Phase 06 revision, 2026-12-20** — Supersedes the manual submission rule in [ADR-028](#adr-028--conversational-search-and-manual-edits). Saving a complete draft triggers one search. Keep temporary values isolated until commit. Outside dismissal and Escape cancel. Use preferred local scope for picker entries and expose area actions in the editor. On phones, move full facts and source access into the detail sheet so the three featured choices can be scanned together.
+
+## ADR-030 · Clarify must-haves before searching
+
+**Approved for Phase 07, 2026-12-21** — Refines [ADR-029](#adr-029--apply-completed-edits-immediately) and [ADR-027](#adr-027--participation-charges-and-food-permissions). A parent who insists on bringing food could mean a cake, snacks or a full meal. Searching before identifying the mandatory items could present unsuitable venues as matches. Keep clear edits and pause new results until the parent clarifies or withdraws each unclear requirement. Resume once when ready. An ordinary wish still allows immediate discovery. When the rule is clear but evidence is missing, use **Needs confirmation** under [ADR-022](#adr-022--venue-rules-and-family-wishes).
+
+The initial proposal retained an optional live trial and a blocking food question. [ADR-031](#adr-031--family-discovery-and-visible-alternatives) and [ADR-032](#adr-032--live-development-and-offline-replay) supersede those parts. Continue to pause for ambiguous binding non-food requirements.
+
+## ADR-031 · Family discovery and visible alternatives
+
+**Approved for Phase 07, 2026-12-21** — Revises [ADR-022](#adr-022--venue-rules-and-family-wishes), [ADR-024](#adr-024--price-estimates-and-conditional-charges), [ADR-027](#adr-027--participation-charges-and-food-permissions), [ADR-029](#adr-029--apply-completed-edits-immediately) and [ADR-030](#adr-030--clarify-must-haves-before-searching). A birthday may be one child with a parent. Add family offers and explicit age guidance. Separate birthday age from group ages. Volunteered group composition can inform a neutral follow-up. It cannot determine interests, ranking or eligibility.
+
+A venue outside the selected area or incompatible with the occasion, date, admission, capacity or supervision is unusable for the current plan. A €252 activity for a €250 maximum may still be worth seeing. Keep known parental conflicts in **Other options**, with precise reasons. Reserve **Worth checking** for unresolved decision-critical checks without a known conflict. Only recommendations contribute to matching venue and widening counts.
+
+Food and cake affect fit gently. Never require item clarification, hide venues or put them in a separate group on food grounds. Show known policies and charges. Leave relevant open questions for the enquiry. Preserve previous cards during other clarifications and use up to two badge rows. See the [revised Phase 07 plan](plans/07-conversational-planning-assistant.md).
+
+## ADR-032 · Live development and offline replay
+
+**Approved for Phase 07, 2026-12-21** — Refines [ADR-015](#adr-015--fixture-first-external-providers) and [ADR-030](#adr-030--clarify-must-haves-before-searching). Recorded conversations prove workflow behavior but cannot demonstrate understanding of unfamiliar language. Require real interpretation for configured development and validate it separately with unseen synthetic conversations. Keep the offline demo, CI and ordinary tests deterministic and credential-free. Preserve the manual path when interpretation fails.
+
+Reuse one observation contract and local validation. Only the interpreter goes live. Keep catalog integrations, curator and embeddings on fixtures. Persist aggregate usage to enforce limits through restarts. The [live integration specification](plans/07-live-interpretation-trial.md) defines safeguards and acceptance. Implementation and paid runs remain unapproved.

@@ -31,6 +31,7 @@
           "builder": "@angular/build:dev-server",
           "options": {
             "buildTarget": "web:build:development",
+              "prebundle": {"exclude":["@happykid/shared","@happykid/shared/planning","@happykid/shared/search","@happykid/shared/criteria"]},
               "proxyConfig": "proxy.conf.mjs"
           }
         }

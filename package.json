@@ -4,8 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "build:server": "tsc -b packages/shared apps/api",
     "build": "npm run build:server && npm run build -w @happykid/web",
+    "demo": "npm run dev -- --offline",
+    "test:evaluations": "npm run build:server && node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run tests/evaluations",
+    "evaluate:live": "npm run build:server && node --env-file-if-exists=.env scripts/evaluate-live.mjs",
     "dev": "npm run build:server && node --env-file-if-exists=.env scripts/dev.mjs",
     "test": "npm run build:server && vitest run tests/unit",
     "benchmark:search": "npm run build:server && node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run tests/benchmark --disableConsoleIntercept",
@@ -14,11 +21,17 @@
     "db:migrate": "npm run build:server && node --env-file-if-exists=.env apps/api/dist/db/cli.js",
     "fixtures:load": "npm run build:server && node --env-file-if-exists=.env apps/api/dist/catalog/cli.js"
   },
-  "dependencies": {},
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.60.0",
     "@types/node": "^24.0.0",
+    "angular-eslint": "^22.8.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
     "typescript": "~6.0.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^4.1.0"
   },
   "workspaces": [

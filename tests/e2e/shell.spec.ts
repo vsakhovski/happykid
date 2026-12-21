@@ -16,7 +16,7 @@ test('shell reaches real test database through proxy', async ({page}) => {
   page.on('request', r => { if (r.url().endsWith('/health/ready')) calls.push(r.method()); });
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'HappyKid'})).toBeVisible();
-  await expect(page.getByText('Internal fixture demo')).toBeVisible();
+  await expect(page.getByText('Recorded chat · Demo')).toBeVisible();
   await expect(page.getByRole('status')).toContainText('System ready');
   expect(calls).toEqual(['GET']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -60,7 +60,7 @@ test('family chat, details, refinement and budget',async({page})=>{
  const send=async(s:string)=>{await input.fill(s);await click('Send')};
  await page.screenshot({path:test.info().outputPath('welcome.png')});
  await click('Try an example');await click('Send');
- await expect(page.locator('main').getByText(/counted six/)).toBeVisible();
+ await expect(page.locator('main').getByText(/counted 6/)).toBeVisible();
  expect(searches).toBe(0);
  await send('Bonn, 18 April 2027');
  const current=page.locator('#current');
@@ -96,14 +96,14 @@ test('family chat, details, refinement and budget',async({page})=>{
  await expect(paper).toContainText('Bring meals · No');
  await expect(paper).toContainText('Group size 6–10');
  await expect(current).toContainText('Adult price unknown');
- await send('We must bring our own meals');await expect(current).toContainText('5 venues');
+ await send('We must bring our own meals');await expect(current).toContainText('17 venues');
  await send('Cake is enough');await expect(current).toContainText('17 venues');
  await send('She loves painting');await expect(current).toContainText('painting');
  await send('Painting is especially important');
  await expect(current).toContainText('painting (Important)');
  await send('There will be four adults');await expect(clay).toContainText('€252 estimated total');
  await click('Group budget');await send('Around €250');await expect(clay).toContainText('€2 above target');
- await send('Maximum €250');await expect(clay).toHaveCount(0);
+ await send('Maximum €250');await page.getByRole('button',{name:/Other options/}).click();await expect(clay).toContainText('€2 above your maximum');
  await send('Remove the budget');await expect(clay).toContainText('€252 estimated total');
  await expect(page.locator('details').first()).toBeVisible();
  await click('Reset');await expect(current).toHaveCount(0);
@@ -141,23 +141,23 @@ test('manual path, ambiguity, undo and widening',async({page})=>{
  }
 });
 
-test('uncertain-only results, manual priorities and stale responses',async({page})=>{
+test('advisory food, manual priorities and stale responses',async({page})=>{
  const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click();
  await page.goto('/');await click('Try an example');await click('Send');
- await expect(page.locator('main')).toContainText('counted six');
+ await expect(page.locator('main')).toContainText('counted 6');
  await page.getByLabel('Your message').fill('Bonn, 18 April 2027');await click('Send');
  const current=page.locator('#current');
  await expect(current).toContainText('17 venues');
  await click('Add or edit preferences');await click('Add preference');await click('Food and drinks');await click('Bring snacks');
- await page.getByLabel('Bring snacks priority').selectOption('required');await click('Done');
- await expect(current).toContainText('Needs confirmation · 18');
- await expect(current.locator('article')).toHaveCount(3);
- await click('Show more');await expect(current.locator('article')).toHaveCount(6);
+ await page.getByLabel('Bring snacks priority').selectOption('important');await click('Done');
+ await expect(current).toContainText('17 venues');
+ await expect(current.locator('article')).toHaveCount(6);
+ await click('Show more');await expect(current.locator('article')).toHaveCount(11);
  await click('Add or edit preferences');await click('Review priorities');
- await page.getByLabel('Bring snacks priority').selectOption('important');await page.route('**/api/search',route=>route.fulfill({body:'{}'}),{times:1});
+ await page.getByLabel('Bring snacks priority').selectOption('preferred');await page.route('**/api/search',route=>route.fulfill({body:'{}'}),{times:1});
  await click('Save priorities');
  await expect(page.locator('footer')).toContainText('Search unavailable');
- await expect(current.locator('article')).toHaveCount(6);await click('Retry');
+ await expect(current.locator('article')).toHaveCount(11);await click('Retry');
  await expect(current).toContainText('17 venues');
  await page.route('**/api/search',route=>route.fulfill({status:409}),{times:1});
  await click('Show more');await expect(page.locator('footer')).toContainText('Restart');
@@ -200,7 +200,7 @@ test('measure local edits and real search rendering',async({page})=>{
 test('contextual pickers, correction, time, location scope and keyboard',async({page})=>{
  const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click();
  await page.goto('/');await click('Try an example');await page.keyboard.press('Enter');
- await expect(page.locator('main')).toContainText('counted six');
+ await expect(page.locator('main')).toContainText('counted 6');
  await click('Choose date');await page.getByLabel('Celebration date').fill('2027-04-18');await click('Done');
  await click('Choose area');const area=page.getByPlaceholder('Try Bonn or Beuel');
  await area.fill('00000');await expect(page.getByRole('dialog')).toContainText('Outside demo coverage');
@@ -213,8 +213,8 @@ test('contextual pickers, correction, time, location scope and keyboard',async({
  await expect(current).toContainText('Search the Bonn area');
  await click('Add or edit preferences');await click('Add preference');await click('Children and ages');
  await page.getByLabel(/Children attending/).fill('5');await click('Done');
- await expect(current).toContainText('No matching activities');
- await click('Review group size');await page.getByLabel(/Children attending/).fill('6');await click('Done');
+ await expect(current).toContainText('5 children');
+ await click('Add or edit preferences');await click('Add preference');await click('Children and ages');await page.getByLabel(/Children attending/).fill('6');await click('Done');
  await click('Add or edit preferences');await click('Add preference');await click('Time and duration');
  await page.getByLabel('Earliest start').fill('11:00');await page.getByLabel('Latest start').fill('11:00');await click('Done');
  await expect(current.locator('article').first()).toBeVisible();
@@ -222,7 +222,7 @@ test('contextual pickers, correction, time, location scope and keyboard',async({
  await click('View details');await page.keyboard.press('Escape');
  await expect(page.getByRole('button',{name:'View details'}).first()).toBeFocused();
  await page.getByLabel('Your message').fill('A request outside the demo');await page.keyboard.press('Enter');
- await expect(page.locator('main')).toContainText('recorded examples only');
+ await expect(page.locator('main')).toContainText('recorded example');
  await expect(current.locator('article').first()).toBeVisible();
 });
 
@@ -235,14 +235,14 @@ test('keyboard search, card artwork, larger text and a delayed replacement',asyn
    await button.focus();await page.keyboard.press('Enter');
  };
  await activate('Try an example');await page.keyboard.press('Enter');
- await expect(page.locator('main')).toContainText('counted six');
+ await expect(page.locator('main')).toContainText('counted 6');
  await page.keyboard.type('Bonn, 18 April 2027');await page.keyboard.press('Enter');
  const current=page.locator('#current');
  await expect(current.locator('article').first()).toBeInViewport();
  expect(await page.locator('footer').evaluate(f=>f.clientHeight)).toBeLessThanOrEqual(162);
  for(let i=1;i<=3;i++){
    await activate('Show more');
-   await expect(current.locator('article')).toHaveCount(Math.min(17,(i+1)*5)+1);
+   await expect(current.locator('article')).toHaveCount(Math.min(20,(i+1)*5)+1);
  }
  const art=await page.locator('article svg').evaluateAll(nodes=>Array.from(new Set(nodes.map(n=>n.outerHTML))));
  expect(art.length).toBeGreaterThanOrEqual(7);
@@ -288,4 +288,34 @@ test('calendar and outside cancellation leave applied criteria unchanged',async(
  await expect(page.getByRole('dialog')).toHaveCount(0);
  expect(calls).toBe(1);
  await expect(page.getByRole('button',{name:'18 Apr 2027',exact:true})).toBeVisible();
+});
+
+test('family discovery, card facts, held edits and a single resume',async({page})=>{
+ let searches=0;
+ page.on('request',req=>{if(req.url().endsWith('/api/search'))searches++});
+ await page.goto('/');
+ const input=page.getByLabel('Your message');
+ const send=async(message:string)=>{
+   await input.fill(message);await input.press('Enter');
+   await expect(page.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
+ };
+ await send('Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.');
+ const current=page.locator('#current');
+ await expect(current).toContainText('Family pottery session');
+ await expect(current).toContainText('€35');
+ await send('Does the second one allow cake?');
+ await expect(page.locator('.bubble').last()).toContainText(/cake/i);
+ await send('maximum €250');
+ await expect(page.getByText('Search paused',{exact:false})).toBeVisible();
+ await expect(current).toContainText('previous search');
+ await send('4 adults');
+ await expect(current).toContainText('€35');
+ expect(searches).toBe(1);
+ await page.getByRole('button',{name:'For everyone'}).click();
+ await expect(current).toContainText('€45');
+ expect(searches).toBe(2);
+ await send('we must bring our own food');
+ await expect(current).toContainText('Bring food (Important)');
+ await page.getByRole('button',{name:'Undo'}).click();
+ await expect(current).not.toContainText('Bring food (Important)');
 });

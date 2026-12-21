@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. Phase 06 adds the Angular planner, recorded interpretation and local evidence previews. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. Phase 06 adds the Angular planner, recorded interpretation and local evidence previews. Phase 07 adds family offers, advisory food preferences, separate alternatives, recorded and configured live interpretation, and aggregate usage limits. Live verification is pending. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -27,7 +27,8 @@ flowchart TB
     Plan --> Providers[External provider interfaces]
     Discovery --> Providers
     Providers --> Fixtures[Local fixture responses]
-    Providers -.-> Live[Later live model, search, sites and geocoding]
+    Plan -.->|Configured development| Live[OpenAI structured interpretation]
+    Providers -.-> Later[Future live catalog integrations]
     API --> Telemetry[Structured logs, metrics and traces]
     CLI --> Telemetry
 ```
@@ -48,7 +49,9 @@ One API process serves the built Angular files and HTTP endpoints. During develo
 
 Use the Angular form as the one editable draft. A signal holds the result revision and response state. Contextual chat controls bind to the same fields. A message proposes changes to the draft, and only explicit user edits, clears or supported extractions update it.
 
-The [Phase 06 planner](plans/06-mobile-first-conversational-planner.md) introduces a recorded birthday conversation and a fully independent manual path. Keep badges, editors and the composer on the same draft. Retain the applied criteria with the visible cards. A successful replacement leaves earlier messages and compact search summaries in page memory. Phase 07 expands interpretation coverage.
+The [Phase 06 planner](plans/06-mobile-first-conversational-planner.md) introduces a recorded birthday conversation and a fully independent manual path. The [Phase 07 design](plans/07-conversational-planning-assistant.md) extends both paths. Keep one editable draft, pending clarification, applied search and chronological turns in page memory. Show up to two rows of editable badges. Preserve the previous cards during clarification and refresh. Summarize earlier searches after a successful replacement.
+
+The types below describe the Phase 07 contract. Keep volunteered `groupComposition` in removable conversational context only. Omit it from search, ranking, embedding and curator inputs, enquiries and telemetry. A context-only change does not invalidate the current search.
 
 ```typescript
 type SearchLocation = {
@@ -58,7 +61,7 @@ type SearchLocation = {
 
 type Strength = 'preferred' | 'important' | 'required'
 type Wish<T> = { value: T, strength: Strength }
-type FoodPreference = Partial<Record<'catering' | 'outsideMeals' | 'outsideCake' | 'outsideDrinks' | 'outsideSnacks', Strength>> & { bringOwnFood?: Exclude<Strength, 'required'> }
+type FoodPreference = Partial<Record<'bringOwnFood' | 'catering' | 'outsideMeals' | 'outsideCake' | 'outsideDrinks' | 'outsideSnacks', Exclude<Strength, 'required'>>>
 type AdultPreference = Wish<'together' | 'someSeparate' | 'allSeparate'>
 
 type Budget =
@@ -69,6 +72,7 @@ interface EventCriteria {
   occasion: string | null
   date: string | null
   childCount: number | null
+  birthdayChildAge?: number | null
   childAges: number[] | { min: number, max: number } | null
   location: SearchLocation | null
   locationPreference: 'preferred' | 'required' | null
@@ -86,8 +90,8 @@ interface EventCriteria {
 The illustrative types describe the in-memory draft. Equal window endpoints express an exact time or duration. At least one endpoint is required for a supplied window. Keep location intent separate from the three wish strengths. Shared runtime schemas define allowed taxonomy IDs, preference strength and validation. Separate occasion, interests and offering format. A null value means unanswered or cleared. Zero is a valid explicit adult count. A missing patch key leaves that field unchanged.
 
 1. For a form edit, validate locally and advance the draft revision. Do not query on each keystroke. Debounce and cache completed place queries.
-2. For chat, pass the current draft, pending question, current revision and relevant message. A structured model result proposes a patch, ambiguity or comparison. Validate field types and explicit textual support. Resolve the full location phrase against supported places, including aliases such as “Bonn center”. A city qualifying a district or ZIP does not replace the more specific place. Prefer the party destination over a home or school address. Extract location preference only from explicit language. Leave plain place names unspecified. A new area clears the old preference unless restated. Ask about ambiguous locations or unsupported strict distance requirements. Never accept model-provided prices, SQL or URLs as catalog facts.
-3. Require only an occasion, market-local calendar date and resolved place for exploration. Ask for missing essentials together. Resolve relative dates using the Bonn clock. Make derived totals visible, including the birthday child once. Omit ambiguous optional facts until corrected. Never turn a tentative budget or wish into a hard constraint. Resume a clear search request once after the final answer. Clear conversational refinements can refresh current results. Saving the last essential or changing a preference triggers one automatic search. Unsaved editor changes stay local. Manual ZIP and district selections use preferred scope.
+2. For chat, pass the current draft, pending question, current revision and relevant message. A live or recorded observation identifies discovery, refinement, clarification, a factual question or an area action. Resolve current card references locally and answer from evidence without a second provider call. Validate field types and explicit textual support. Resolve the full location phrase against supported places, including aliases such as “Bonn center”. A city qualifying a district or ZIP does not replace the more specific place. Prefer the party destination over a home or school address. Extract location preference only from explicit language. Leave plain place names unspecified. A new area clears the old preference unless restated. Ask about ambiguous locations or unsupported strict distance requirements. Never accept model-provided prices, SQL or URLs as catalog facts.
+3. Require only an occasion, market-local calendar date and resolved place for exploration. Ask for missing essentials together. Resolve relative dates using the Bonn clock. Make derived totals visible, including the birthday child once. Omit ambiguous optional facts until corrected. Keep unresolved binding non-food conditions outside the draft. Pause new results across chat and form edits until each is clarified or withdrawn. Food stays advisory under [ADR-031](DECISIONS.md#adr-031--family-discovery-and-visible-alternatives). Trigger one automatic search when the changed plan is ready. Unsaved editor changes stay local. Manual ZIP and district selections use preferred scope.
 4. Validate again on submission. Separate readiness to explore from the inputs each calculation needs. Do not invent counts or ages. Clarify unclear units before enforcing a cap. Keep old results visibly outdated after edits. Cancel obsolete work and discard delayed events for old revisions.
 5. The same search function handles chat and direct form submissions. Show results before optional source refresh. Offer refinements based on returned alternatives. Structured edits, price recalculation, scoring, card explanations and drafting work without generative AI.
 
@@ -95,12 +99,12 @@ The illustrative types describe the in-memory draft. Equal window endpoints expr
 
 | Interface | Input | Output and failure behavior |
 |---|---|---|
-| `POST /api/plan` | Message, draft criteria, revision, optional pending question and whether results are current | JSON reply, proposed patch, outcome, revision, optional clarification and search intent. The browser validates and applies changes before using the shared search route. Manual editing remains available on failure. |
-| `POST /api/search` | Criteria, revision and optional cursor | Matches and offers needing confirmation, structured reasons, conditions, estimates, evidence, source action, area, optional widening and next cursor. Phase 06 adds the full local `needsConfirmationOfferingCount` before pagination. Phase 11 adds verified updates. |
+| `POST /api/plan` | Message, draft, revision, focused question and bounded action or display context | JSON reply, proposed patch, outcome, revision, optional clarification and search intent. The browser validates and commits changes. The richer contract preserves the unversioned Phase 06 request and response path. |
+| `POST /api/search` | Criteria, revision and optional cursor | Recommendations and `needsConfirmation` with reasons, estimates, evidence, area and widening. Phase 07 adds `alternatives`, `alternativeOfferingCount` and typed `unmetCriteria` on cards. Phase 11 adds verified updates. |
 | `GET /api/places?q=…` | One ZIP, name, alias or prefix, 1–200 trimmed characters | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Phase 06 adds the configured `X-Default-Postal-Radius-Km` response header. Invalid queries return 400 and database outages return 503. |
 | `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions. |
 | `GET /health/live` | None | Process liveness |
-| `GET /health/ready` | None | Required configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. |
+| `GET /health/ready` | None | Required local configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. Phase 07 exposes planning mode independently of catalog readiness. |
 
 Use the card payload for details and local source previews without a second request. Use ordinary JSON for simple replies. For progressive results use a single fetch response with newline-delimited JSON events carrying `revision` and `kind`. Emit `results`, optional `refresh` and terminal `done` or `error`. A refresh replaces the displayed page atomically after reranking. A disconnected refresh preserves the last usable facts with pending items marked uncertain.
 
@@ -123,7 +127,7 @@ The `geography.lookup` and `geography.candidates` spans share the `geography.dur
 
 ### Widening a local search
 
-Count distinct venue IDs with at least one recommended offer before pagination. Count distinct eligible offering IDs separately. Omit uncertain offers, duplicates and inactive records. Do not calculate alternatives for required or metro-wide searches. For unspecified local intent suggest widening below five venues or for an Important structured wish without confirmed local support. For preferred intent allow a compact suggestion even at five or more.
+Count distinct venue IDs with at least one recommended offer before pagination. Count distinct eligible offering IDs separately. Omit uncertain offers, Other options, duplicates and inactive records. Do not calculate wider-area counts for required or metro-wide searches. For unspecified local intent suggest widening below five venues or for an Important structured non-food wish without confirmed local support. For preferred intent allow a compact suggestion even at five or more.
 
 Include `widening: { target: { kind: 'city', placeId }, additionalVenueCount, additionalOfferingCount }` only for a positive additional venue count. Use the canonical city ID in the same market. The count requires no ranking, embedding, web verification or model call. If unavailable, preserve local results and the manual action for flexible searches. Refresh or remove the suggestion on eligibility changes. Ignore stale revisions.
 
@@ -138,9 +142,9 @@ The API prepares current evidence by subject and fact once per batch. [Phase 04]
 The Bonn fixture maps each current `<subject>:identity` excerpt to the documented venue or package fields. Dedicated observations supply prices and outside cake. Typed evidence also supports `ageGuidance`, `schedule`, `supervision`, `food.catering` and `food.outsideMeals`. Missing or conflicting current values for a dedicated observation stay unresolved. The existing JSONB storage supports conditional and optional price services. No migration is required.
 
 - Check the requested day in Europe/Berlin, applying date exceptions before weekly hours. Distinguish fixed sessions, flexible starts and arrangements requiring contact. A possible slot never proves booking availability.
-- Separate mandatory admission and capacity limits from recommended ages. Evaluate supplied ages and counts only. Surface supervision and participation rules. Do not assume the supervising minimum is the actual adult count.
-- A proven violation of a venue rule or explicit requirement excludes the offer. An unresolved mandatory check produces **Needs confirmation**. Missing optional family information leaves the relevant comparison open. A known mismatch with a wish stays visible. Uncertainty about booking alone does not demote every offer.
-- Treat catering, outside meals and cake independently. A café or lounge alone cannot establish that supervising adults may leave. Identify who can resolve each open question.
+- Separate mandatory admission and capacity limits from recommended ages. Check every known age, including the birthday child, without extrapolating to unknown guests. Surface supervision and participation rules. Do not assume the supervising minimum is the actual adult count.
+- Exclude proven violations of area, date, occasion or venue feasibility. Under the Phase 07 policy a proven conflict with a binding parental condition goes into **Other options**, with any additional uncertainties visible. Otherwise map unresolved decision-critical checks to **Worth checking** (`needsConfirmation`). Ordinary mismatches stay in the ranking. Booking uncertainty alone never demotes an activity.
+- Treat catering, outside meals, snacks, drinks and cake independently. Map legacy required food inputs to Important. Show known policies without pausing, excluding or separating offers. A food wish alone never selects a paid service. Show its conditional charge separately. Identify the questions to carry into an enquiry. A café or lounge alone cannot establish that supervising adults may leave.
 
 Calculate in integer EUR cents. Select rules valid on the event date. Apply included headcounts, paid extras, spend floors and mandatory fees. Include conditional charges only when triggered. Itemize optional extras separately. Return price status, rate basis, components, lower and upper bounds where supported, unresolved charges and evidence. Show published terms even when attendance is unknown.
 
@@ -148,7 +152,7 @@ Calculate in integer EUR cents. Select rules valid on the event date. Apply incl
 |---|---|
 | No budget or explicitly flexible | Omit budget from ranking and filtering. |
 | Preferred or important target | Score affordability and show any known excess. Retain alternatives. |
-| Binding cap | Pass when the upper bound fits inclusively. Exclude only if the proven minimum exceeds the cap. Otherwise require confirmation. |
+| Binding cap | Pass when the upper bound fits inclusively. Show the excess in Other options if the proven minimum exceeds the cap. Mark remaining uncertainty for confirmation. |
 | Explicitly free | Show conditions and separate optional paid services. |
 | Missing price | Show “Price available on request.” Require confirmation for a binding cap. |
 
@@ -171,23 +175,23 @@ The proposed live model is [OpenAI text-embedding-3-small](https://developers.op
 
 ### Ranking and explanations
 
-[ADR-023](DECISIONS.md#adr-023--weighted-suitability-ranking) replaces fixed priority ordering. Evaluate hard constraints first. Rank eligible local offers and those needing confirmation independently. Use the same versioned TypeScript weights for chat and form searches. Never score a required condition or an unanswered wish. Geographic intent controls retrieval and widening separately.
+[ADR-023](DECISIONS.md#adr-023--weighted-suitability-ranking) replaces fixed priority ordering. Rank recommendations, uncertain choices and alternatives separately. Sort alternatives by fewest firm conflicts, then smallest misses using existing budget and time curves, then normal fit and diversity. Score each remaining wish with the same versioned weights for chat and form searches. Never score a required condition twice or include an unanswered wish. Geographic intent controls retrieval and widening separately.
 
 | Dimension | Activity and interests | Advisory age fit | Food and cake | Budget target | Adult experience | Timing and duration |
 |---|---:|---:|---:|---:|---:|---:|
 | Initial weight | 30 | 20 | 10 | 20 | 10 | 10 |
 
-Split each dimension's base weight equally among its active wishes before applying importance. Preferred uses ×1 and Important ×2. Use 1, 0.60 and 0 for strong, partial and mismatched facts. Grade advisory ages, time and soft budgets continuously. Normalize over known comparisons and track evidence coverage separately. These initial values are hypotheses to test. [Phase 05](plans/05-venue-search-and-ranking.md#weighted-suitability) specifies semantic combination, fallback and tie handling. Keep scores internal. Prefer distinct venues and initially return up to five recommendations and three options needing confirmation.
+Split each dimension's base weight equally among its active wishes before applying importance. Preferred uses ×1 and Important ×2. Use 1, 0.60 and 0 for strong, partial and mismatched facts. Grade advisory ages, time and soft budgets continuously. Split the age dimension equally between birthday and group fit when both are available. With just one signal use the full dimension. Normalize over known comparisons and track evidence coverage separately. These initial values are hypotheses to test. [Phase 05](plans/05-venue-search-and-ranking.md#weighted-suitability) specifies semantic combination, fallback and tie handling. Keep scores internal. Prefer distinct venues and initially return up to five recommendations and three choices each from Worth checking and Other options.
 
 Render the experience first, using English templates with typed facts, personal relevance and a sourced distinguishing feature. Identify compromises, requirements, estimates and open questions. Make calculation details, original excerpts and freshness expandable. Suppress unsupported popularity claims. See [decision support](PRODUCT.md#price-and-decision-support).
 
-The search service evaluates local and wider candidates in batches and fetches source excerpts only for visible cards. Within a 0.05 score band, consider confidence and activity diversity. Up to three featured slots can use one recorded selection from twelve eligible venues. Validate IDs, angles and evidence before rendering. Keep the remaining order deterministic. Signed cursors bind revision, criteria, ordering, ranking version, featured offers and fixture vector reference. HTTP 409 signals a restart.
+The search service evaluates local and wider candidates in batches and fetches source excerpts only for visible cards. Within a 0.05 score band, consider confidence and activity diversity. Up to three featured slots can use one recorded selection from twelve eligible venues. Validate IDs, angles and evidence before rendering. Keep the remaining order deterministic. Signed cursors bind revision, criteria, the ordering of all three collections, ranking version, featured offers and fixture vector reference. HTTP 409 signals a restart.
 
 ### Source actions and copy-only enquiries
 
 Resolve source actions once from authoritative evidence and `sources.canonical_url`. Prefer the specific offering, then the official birthday page, then the venue homepage. Label the destination accurately. For equal candidates prefer current evidence, then newest observation, then stable source ID. If no verified URL exists, say so. Fixture responses use source IDs for local previews and never navigate to synthetic hosts.
 
-After selection, offer an explicit **Draft enquiry** action. Phase 08 builds an English `VenueEnquiryDraft` in Angular from the selected offering, current applied criteria and its evaluation. Keep venue and offering IDs, subject, body and source action in page memory. Include only known group details, relevant wishes and questions to confirm the time, price and conditions. Omit children's names and private budget. No model call, draft endpoint, persistence or delivery integration is needed.
+After selection, offer an explicit **Draft enquiry** action. Phase 08 builds an English `VenueEnquiryDraft` in Angular from the selected offering, current applied criteria and its evaluation. Keep venue and offering IDs, subject, body and source action in page memory. Include only known group details, relevant wishes and questions to confirm the time, price and conditions, including any relevant unknown food policies. Omit children's names and private budget. No model call, draft endpoint, persistence or delivery integration is needed.
 
 Let the parent edit and copy the subject and body. If clipboard access fails, leave selectable text. Keep the source link independent of drafting. Flag outdated drafts after a change of criteria, selection or offer facts. Regenerate only on request, preserving manual edits until replacement is confirmed. Clear on reset or reload. Exclude text from logs and diagnostics.
 
@@ -205,6 +209,7 @@ The CLI reports a correlated JSON summary, bounded counters and coverage, and op
 | `venues` | Verified description, language, content hash, stable venue ID, addresses, place membership, geography, timezone, amenities, hours, date exceptions, lifecycle and verification metadata |
 | `venue_embeddings` | Venue FK and versioned model ID as composite key, description hash, `embedding vector(1536)` and generated timestamp. Join only active venues with the current hash and model. |
 | `offerings` | Stable offering ID, venue FK, identity, format, occasions, interests, age and capacity bounds, supervision, prices, food rules and active dates |
+| `provider_usage` (Phase 07) | Aggregate counters for UTC day and evaluation run, requests, reserved and estimated spend, input and output token totals. No family data or message payloads. |
 | `sources` | Canonical URL and source identity, affected records, source language, check timestamps, failure state, HTTP validators and content fingerprint |
 | `evidence` | Source FK, subject ID, fact type and normalized value, supporting excerpt, observation time, verification method, expiry and supersession |
 | `discovery_candidates` | Unpublished proposals, unresolved identities or locations, conflicting evidence and review reason |
@@ -214,7 +219,7 @@ Use relational columns for keys, searchable bounds and lifecycle. Use validated 
 
 Use immutable, ordered migrations with transactional execution and a recorded checksum. Validate new constraints on the fixture set before rollout. Archive instead of deleting historical evidence. Reprocessing an unchanged source must leave entity counts stable.
 
-**Beyond the MVP.** Add `occurrences` for public performances with stable occurrence identity, local start/end, ticket prices and cancellation or rescheduling status. Add persisted `provider_usage` for live budget enforcement across process restarts. These are future extensions, not Phase 01 migrations.
+**Beyond the MVP.** Add `occurrences` for public performances with stable occurrence identity, local start/end, ticket prices and cancellation or rescheduling status.
 
 ## Discovery and verification
 
@@ -233,10 +238,10 @@ An interactive search checks only missing or stale facts that could change the s
 
 ## External integrations and safeguards
 
-- Use fixture and live implementations only at model, embedding, web search, page fetch and geocoding boundaries. Select the mode at startup. Fixture mode uses local data and an injected clock. Reject unmapped inputs explicitly. Never silently contact real providers.
-- The intended live path uses OpenAI Responses with [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), web search and OpenCage for missing venue coordinates. Use one configurable starting model. Check incomplete responses, refusals and schema failures. Keep provider credentials server-side. Disable model response storage and review provider retention before live use.
+- Under [ADR-032](DECISIONS.md#adr-032--live-development-and-offline-replay) select the planning interpreter at startup independently of the catalog providers. Configured development uses live chat. Unconfigured development and the dedicated demo use recordings. Force offline mode in ordinary tests and CI. Reject unmapped fixture messages explicitly. Never silently contact real providers or switch to replay on live failure.
+- Follow the [Phase 07 live specification](plans/07-live-interpretation-trial.md) for OpenAI Responses, validated observations, disclosure, server-only keys, an eight-second deadline and durable cost reservations before requests. Retain the form and previous results on refusal, timeout, malformed output or exhausted limits. Web search, geocoding, embeddings and curation stay on fixtures in this phase.
 - Parameterize SQL. Validate source ownership and public HTTPS destinations. Reject private network addresses, recheck destinations after redirects and bound page size and time. Never execute remote scripts or delegate privileged actions to page content. Separate untrusted extraction from planning.
-- Default to one interpretation request per free-text turn and zero live generation calls for form searches. Allow one recorded curator invocation on a competitive initial page. Allow at most one query embedding request per search with interests or an activity description. Batch catalog embeddings separately. Count verification separately. Enforce daily provider caps before live trials. If enrichment is paused, retain the form, search and supported highlights.
+- Allow at most one interpretation request per typed turn and zero live calls for form searches, card details, controls and paging. Allow one recorded curator invocation on a competitive initial page. Allow at most one fixture query embedding per search with interests or an activity description. Batch catalog embeddings separately. Count verification separately.
 
 ## Language, privacy and operations
 

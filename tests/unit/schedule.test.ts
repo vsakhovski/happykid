@@ -21,7 +21,7 @@ function result(terms:Partial<OfferingFacts>, wishes:object={}) {
 
 test('date overrides, exact closes, split hours and fixed timetable', () => {
   for (const time of ['10:00','14:00']) expect(result({},start(time)).status).toBe('eligible');
-  expect(result({},start('11:00')).status).toBe('excluded');
+  expect(result({},start('11:00')).status).toBe('alternative');
   expect(result({},start('11:00','14:00')).status).toBe('eligible');
   const preferred = result({},start('11:00','11:00','preferred'));
   expect(preferred.status).toBe('eligible');
@@ -37,14 +37,14 @@ test('date overrides, exact closes, split hours and fixed timetable', () => {
 
 test('flexible starts must fit both confirmed windows, arrangements cannot guarantee a requested start', () => {
   const flexible: Partial<OfferingFacts> = {sessions:{mode:'flexible',windows:{sun:[['11:00','15:30']]}}};
-  expect(result(flexible,start('11:00')).status).toBe('excluded');
+  expect(result(flexible,start('11:00')).status).toBe('alternative');
   expect(result(flexible,start('13:30')).status).toBe('eligible');
-  expect(result(flexible,start('13:31')).status).toBe('excluded');
+  expect(result(flexible,start('13:31')).status).toBe('alternative');
   const arranged: Partial<OfferingFacts> = {sessions:{mode:'byArrangement',days:['sun']}};
   expect(result(arranged).status).toBe('eligible');
   expect(result(arranged,start('14:00')).status).toBe('needsConfirmation');
   expect(result(arranged,start('14:00','14:00','preferred')).status).toBe('eligible');
-  for (const [strength,expected] of [['required','excluded'],['preferred','eligible']]) {
+  for (const [strength,expected] of [['required','alternative'],['preferred','eligible']]) {
     expect(result(flexible,{durationMinutes:{value:{min:121},strength}}).status).toBe(expected);
   }
   expect(result(flexible,{durationMinutes:{value:{min:120,max:120},strength:'required'}}).status).toBe('eligible');
@@ -58,6 +58,6 @@ test('Europe/Berlin skips nonexistent starts, flags repeated starts and counts e
   expect(result(night,{date:'2027-10-31'}).status).toBe('eligible');
   expect(result(night,{date:'2027-10-31',...start('02:00')}).status).toBe('needsConfirmation');
   const early = {...night,offer:{...night.offer,duration_minutes:30}};
-  expect(result(early,{date:'2027-03-28',...start('02:00')}).status).toBe('excluded');
+  expect(result(early,{date:'2027-03-28',...start('02:00')}).status).toBe('alternative');
   expect(result(early,{date:'2027-03-28',...start('01:00')}).status).toBe('eligible');
 });

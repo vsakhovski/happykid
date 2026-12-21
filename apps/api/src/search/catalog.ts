@@ -68,7 +68,7 @@ export async function load(db:Database,ids:string[],criteria:EventCriteria){
       duration:'duration',budget:'within budget',bringOwnFood:'bring food'};
     const strengths=i.result.matches.filter(m=>m.match==='strong')
       .map(m=>labels[m.criterion]??m.value??m.criterion);
-    return {...i.result,name:v.name,title:i.title,address:v.street_address,district:v.district,
+    return {...i.result,unmetCriteria:i.result.matches.filter(m=>m.strength==='required'&&m.match==='mismatch'),name:v.name,title:i.title,address:v.street_address,district:v.district,
       format:i.format,featured,description:i.description,food:i.facts.offer.food_policy,
       amenities:i.facts.venue.amenities,guidance:i.facts.guidance,references:i.facts.ids,
       explanation:(angle?angle+' — ':'')+i.title+(strengths.length?' · Matches '+strengths.join(', '):''),

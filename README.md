@@ -2,7 +2,7 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Phases 01–06 are implemented.** The mobile-first Angular planner supports manual search and a recorded birthday conversation. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The search API returns ranked cards and widening suggestions. General conversation and discovery remain [MVP goals](docs/MVP.md).
+**Phases 01–07 are implemented locally. Live verification is pending.** The mobile-first Angular planner supports manual search and recorded conversations and configurable live chat. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The search API returns ranked cards and widening suggestions. Automated venue discovery and enquiries remain [MVP goals](docs/MVP.md).
 
 > “We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.”
 
@@ -220,7 +220,7 @@ After upgrading from Phase 03, reload the fixtures to correct both climbing supe
 
 `npm run fixtures:load` requires `PROVIDER_MODE=fixture` and uses `DATABASE_URL`. It restores the reserved `fixture:bonn:` records from [bonn.json](database/fixtures/bonn.json). Local edits to those records will be replaced. Other records are preserved. The dates use 1 April 2027 at 10:00 Europe/Berlin as the demo clock.
 
-The JSON summary should show `outcome: "success"`, 9 places, 22 venues, 33 offerings, 28 sources and 140 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. Reload the planner to start a new session.
+The JSON summary should show `outcome: "success"`, 9 places, 22 venues, 45 offerings, 28 sources and 199 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. Reload the planner to start a new session.
 
 | Result | Recovery |
 |---|---|
@@ -247,12 +247,16 @@ Integration and browser tests migrate the separate test database. Playwright sta
 | Command | Purpose |
 |---|---|
 | `npm run build` | Build the frontend and API |
+| `npm run lint` | Check TypeScript, JavaScript and Angular templates with ESLint |
+| `npm run lint:fix` | Apply automatic ESLint fixes across the workspace |
+| `npm run format:check` | Check formatting with Prettier without writing files |
+| `npm run format` | Rewrite all supported workspace files with Prettier. Use `npx prettier --write path/to/file.ts` for one file |
 | `npm run db:migrate` | Apply ordered migrations and verify spatial and vector operations |
 | `npm run fixtures:load` | Restore the synthetic catalog and backfill missing description vectors |
 | `npm run dev` | Start the Angular planner and Fastify API |
 | `npm test` | Run unit and shared contract tests |
 | `npm run test:integration` | Exercise PostgreSQL, PostGIS, pgvector, catalog loading and telemetry |
-| `npm run test:evaluations` | Planned · Replay conversational and extraction cases |
+| `npm run test:evaluations` | Replay 38 offline conversational cases |
 | `npm run test:e2e` | Seed the isolated test catalog and check desktop and mobile planner journeys, timing and recovery |
 | `npm run benchmark:search` | Measure search over 10,000 synthetic offers in an isolated test schema |
 | `npm run catalog -- discover --dry-run` | Planned · Preview fixture discovery changes without catalog writes |
@@ -265,7 +269,15 @@ On Windows, use `npm.cmd` where PowerShell restricts the npm script shim. The [p
 
 The MVP exercises real planning, pricing, database, discovery and validation code against deterministic external responses. Fixture mode must never fall through to a network provider. Original source links in sample cards open local evidence previews.
 
-A later live trial will require configured OpenAI access, approved public sources, a venue geocoding fallback and explicit spending limits. Real coverage, model quality and costs remain unmeasured.
+### Phase 07 chat and verification
+
+After upgrading, run `npm.cmd run db:migrate` and `npm.cmd run fixtures:load` against the dedicated local catalog before starting the planner. The migration adds aggregate provider counters. Reloading fixtures installs the family offers. Restart servers and refresh any open planner page.
+
+- `npm.cmd run demo` forces recorded chat. Try the birthday example above or use the form. The demo clock starts on 1 April 2027 in Bonn. Recorded chat recognizes scripted examples. The form works independently.
+- `npm.cmd run dev` uses recorded chat by default. To enable OpenAI Responses locally set `PLANNING_MODE=live` in the ignored root `.env`. Keep `PROVIDER_MODE=fixture`. Set `OPENAI_API_KEY`, a structured-output capable `PLANNING_MODEL`, both token limits, the two current USD prices per million tokens and explicit daily request and USD caps shown in `.env.example`. Incomplete live settings disable chat. Restart with `PLANNING_MODE=fixture` to switch back.
+- Live messages and limited planning context go to OpenAI and can incur charges. Use fictional examples only. Manual edits and catalog search stay local. Keep secrets out of the browser and repository.
+- `npm.cmd run test:evaluations` replays 38 offline conversations against the test database. Ordinary tests require no key.
+- Only with separate spending authorization, use the [live verification protocol](docs/plans/07-live-interpretation-trial.md#5-verification). Set `PLANNING_RUN_USD` and a unique `PLANNING_RUN_ID` beginning with `eval-` for `npm.cmd run evaluate:live`. Allow for up to 120 requests across both passes plus a separate smoke check. The runner stops on exhaustion. Live quality and latency remain unverified.
 
 ## Planned repository layout
 
