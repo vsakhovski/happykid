@@ -4,8 +4,14 @@ import { testDatabase } from '../../apps/api/src/config.js';
 import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 
 // Isolate each test, including its second connection for contention tests.
-export async function withCatalog(run: (client: pg.PoolClient, other: pg.PoolClient) => Promise<void>) {
-  const pool = new pg.Pool({connectionString: testDatabase(), connectionTimeoutMillis: 3000, max: 2});
+export async function withCatalog(
+  run: (client: pg.PoolClient, other: pg.PoolClient) => Promise<void>,
+) {
+  const pool = new pg.Pool({
+    connectionString: testDatabase(),
+    connectionTimeoutMillis: 3000,
+    max: 2,
+  });
   const schema = 'test_' + randomUUID().replaceAll('-', '');
   try {
     const client = await pool.connect();
@@ -22,11 +28,17 @@ export async function withCatalog(run: (client: pg.PoolClient, other: pg.PoolCli
         try {
           await other.query('SET search_path TO ' + schema + ', public');
           await run(client, other);
-        } finally { other.release(true); }
+        } finally {
+          other.release(true);
+        }
       } finally {
         await client.query('ROLLBACK');
         await client.query('DROP SCHEMA ' + schema + ' CASCADE');
       }
-    } finally { client.release(true); }
-  } finally { await pool.end(); }
+    } finally {
+      client.release(true);
+    }
+  } finally {
+    await pool.end();
+  }
 }

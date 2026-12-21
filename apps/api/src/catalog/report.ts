@@ -5,22 +5,22 @@ import type { loadFixtures } from './load.js';
 
 type Summary = Awaited<ReturnType<typeof loadFixtures>>;
 
-function failure(error:unknown) {
-  if (error instanceof FixtureError) return {reason:error.reason, field:error.field};
-  if (error instanceof SyntaxError) return {reason:'invalid_json'};
+function failure(error: unknown) {
+  if (error instanceof FixtureError) return { reason: error.reason, field: error.field };
+  if (error instanceof SyntaxError) return { reason: 'invalid_json' };
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
-  if (code === 'ENOENT') return {reason:'missing_fixture_file'};
-  if (code === '42P01') return {reason:'schema_not_ready'};
-  if (code === '23503' || code === '23505') return {reason:'ownership_conflict'};
-  return {reason:'database_error'};
+  if (code === 'ENOENT') return { reason: 'missing_fixture_file' };
+  if (code === '42P01') return { reason: 'schema_not_ready' };
+  if (code === '23503' || code === '23505') return { reason: 'ownership_conflict' };
+  return { reason: 'database_error' };
 }
 
 // Return one bounded event. Never serialize exception messages, input records or SQL parameters.
-export async function reportLoad(run:()=>Promise<Summary>) {
+export async function reportLoad(run: () => Promise<Summary>) {
   const started = performance.now();
   const runId = randomUUID();
   const span = trace.getTracer('happykid-catalog').startSpan('catalog.fixtures.load', {
-    attributes:{'job.id':runId, 'provider.mode':'fixture'},
+    attributes: { 'job.id': runId, 'provider.mode': 'fixture' },
   });
   let result: Summary | undefined;
   let error;
@@ -29,30 +29,40 @@ export async function reportLoad(run:()=>Promise<Summary>) {
   } catch (cause) {
     error = failure(cause);
   }
-  const elapsedMs = Math.round(performance.now()-started);
+  const elapsedMs = Math.round(performance.now() - started);
   const outcome = !result ? 'failed' : result.embeddings.pending ? 'partial' : 'success';
   const reason = error?.reason ?? (outcome === 'partial' ? 'embedding_incomplete' : undefined);
   const meter = metrics.getMeter('happykid-catalog');
   try {
-    meter.createHistogram('catalog.load.duration',{unit:'ms'}).record(elapsedMs,{outcome});
-    span.setAttribute('job.outcome',outcome);
+    meter.createHistogram('catalog.load.duration', { unit: 'ms' }).record(elapsedMs, { outcome });
+    span.setAttribute('job.outcome', outcome);
     if (reason) {
-      meter.createCounter('catalog.load.failures').add(1,{reason});
-      span.setAttribute('error.type',reason);
-      span.setStatus({code:SpanStatusCode.ERROR});
+      meter.createCounter('catalog.load.failures').add(1, { reason });
+      span.setAttribute('error.type', reason);
+      span.setStatus({ code: SpanStatusCode.ERROR });
     }
     if (result) {
-      const {embeddings,...totals} = result;
+      const { embeddings, ...totals } = result;
       const records = meter.createGauge('catalog.load.records');
       const coverage = meter.createGauge('catalog.load.embeddings');
-      for (const [table,count] of Object.entries(totals)) records.record(count,{table});
-      for (const [state,count] of Object.entries(embeddings)) coverage.record(count,{state});
-      span.setAttribute('embeddings.pending',embeddings.pending);
+      for (const [table, count] of Object.entries(totals)) records.record(count, { table });
+      for (const [state, count] of Object.entries(embeddings)) coverage.record(count, { state });
+      span.setAttribute('embeddings.pending', embeddings.pending);
     }
     span.end();
-  } catch { /* Export failure cannot change the database result. */ }
+  } catch {
+    /* Export failure cannot change the database result. */
+  }
   return {
-    event:'catalog.fixtures.load',runId,providerMode:'fixture',outcome,elapsedMs,
-    externalProviderCalls:0,costEurCents:0,reason,field:error?.field,...result,
+    event: 'catalog.fixtures.load',
+    runId,
+    providerMode: 'fixture',
+    outcome,
+    elapsedMs,
+    externalProviderCalls: 0,
+    costEurCents: 0,
+    reason,
+    field: error?.field,
+    ...result,
   };
 }

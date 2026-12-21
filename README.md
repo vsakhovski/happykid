@@ -21,14 +21,14 @@ Read each response line as JSON. Expect 20 eligible offers, five initial recomme
 
 ## Documentation
 
-| If you want to… | Read |
-|---|---|
-| Understand the intended experience and scope | [Product requirements](docs/PRODUCT.md) |
-| See what the first release must demonstrate | [Bonn MVP](docs/MVP.md) |
-| Understand the entire application, contracts and data flow | [Technical architecture](docs/ARCHITECTURE.md) |
-| Understand the trade-offs behind the design | [Decision records](docs/DECISIONS.md) |
-| Find dependencies, tasks, tests and progress | [Implementation plan index](docs/plans/README.md) |
-| Inspect the foundation and verification results | [01 · Project foundation](docs/plans/01-project-foundation.md) |
+| If you want to…                                            | Read                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| Understand the intended experience and scope               | [Product requirements](docs/PRODUCT.md)                            |
+| See what the first release must demonstrate                | [Bonn MVP](docs/MVP.md)                                            |
+| Understand the entire application, contracts and data flow | [Technical architecture](docs/ARCHITECTURE.md)                     |
+| Understand the trade-offs behind the design                | [Decision records](docs/DECISIONS.md)                              |
+| Find dependencies, tasks, tests and progress               | [Implementation plan index](docs/plans/README.md)                  |
+| Inspect the foundation and verification results            | [01 · Project foundation](docs/plans/01-project-foundation.md)     |
 | Inspect the six tables, relationships and fixture workflow | [02 · Database and catalog](docs/plans/02-database-and-catalog.md) |
 
 ## Initial local setup on Windows
@@ -144,11 +144,11 @@ SELECT 1 - ('[1,0,0]'::vector <=> '[1,0,0]'::vector) AS cosine_similarity;
 
 Check that each database reports its own name, an extension version and a cosine similarity of `1` for the identical vectors. The [semantic search demo](docs/ARCHITECTURE.md#semantic-search-over-venue-descriptions) uses deterministic fixture embeddings and requires no separate vector server or embedding API key.
 
-| Build problem | What to check |
-|---|---|
-| Missing `postgres.h` | Verify `PGROOT` and the PostgreSQL server headers. |
-| Missing `cl` or `nmake` | Verify the C++ workload and reopen the x64 Native Tools prompt. |
-| Access denied during installation | Run the x64 Native Tools prompt as administrator. |
+| Build problem                                                       | What to check                                                                                                                                              |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing `postgres.h`                                                | Verify `PGROOT` and the PostgreSQL server headers.                                                                                                         |
+| Missing `cl` or `nmake`                                             | Verify the C++ workload and reopen the x64 Native Tools prompt.                                                                                            |
+| Access denied during installation                                   | Run the x64 Native Tools prompt as administrator.                                                                                                          |
 | Unresolved `float_to_shortest_decimal_bufn` on PostgreSQL 17.0–17.2 | Update to PostgreSQL 17.3 or later as described in the [Windows troubleshooting notes](https://github.com/pgvector/pgvector#installation-notes---windows). |
 
 <a id="phase-01-local-setup"></a>
@@ -222,12 +222,12 @@ After upgrading from Phase 03, reload the fixtures to correct both climbing supe
 
 The JSON summary should show `outcome: "success"`, 9 places, 22 venues, 45 offerings, 28 sources and 199 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. Reload the planner to start a new session.
 
-| Result | Recovery |
-|---|---|
-| `schema_not_ready` | Run `npm run db:migrate` against the same database. |
-| `busy` | Let the other fixture load finish, then retry. |
-| Validation or ownership failure | Check the reported field or conflicting identity. The previous catalog remains intact. |
-| `partial` with pending vectors | Publication succeeded. Check the description entries in [embeddings.json](database/fixtures/embeddings.json) and rerun. Unlisted text never triggers a live provider request. |
+| Result                          | Recovery                                                                                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_not_ready`              | Run `npm run db:migrate` against the same database.                                                                                                                           |
+| `busy`                          | Let the other fixture load finish, then retry.                                                                                                                                |
+| Validation or ownership failure | Check the reported field or conflicting identity. The previous catalog remains intact.                                                                                        |
+| `partial` with pending vectors  | Publication succeeded. Check the description entries in [embeddings.json](database/fixtures/embeddings.json) and rerun. Unlisted text never triggers a live provider request. |
 
 Failed or incomplete loads exit with a nonzero code. The loader requires no model credentials. All fixture URLs identify synthetic sources whose excerpts are stored locally.
 
@@ -244,24 +244,24 @@ Integration and browser tests migrate the separate test database. Playwright sta
 
 ### Command reference
 
-| Command | Purpose |
-|---|---|
-| `npm run build` | Build the frontend and API |
-| `npm run lint` | Check TypeScript, JavaScript and Angular templates with ESLint |
-| `npm run lint:fix` | Apply automatic ESLint fixes across the workspace |
-| `npm run format:check` | Check formatting with Prettier without writing files |
-| `npm run format` | Rewrite all supported workspace files with Prettier. Use `npx prettier --write path/to/file.ts` for one file |
-| `npm run db:migrate` | Apply ordered migrations and verify spatial and vector operations |
-| `npm run fixtures:load` | Restore the synthetic catalog and backfill missing description vectors |
-| `npm run dev` | Start the Angular planner and Fastify API |
-| `npm test` | Run unit and shared contract tests |
-| `npm run test:integration` | Exercise PostgreSQL, PostGIS, pgvector, catalog loading and telemetry |
-| `npm run test:evaluations` | Replay 38 offline conversational cases |
-| `npm run test:e2e` | Seed the isolated test catalog and check desktop and mobile planner journeys, timing and recovery |
-| `npm run benchmark:search` | Measure search over 10,000 synthetic offers in an isolated test schema |
-| `npm run catalog -- discover --dry-run` | Planned · Preview fixture discovery changes without catalog writes |
-| `npm run catalog -- discover --due` | Planned · Run due discovery and maintenance tasks once, then exit |
-| `npm run catalog -- review` | Planned · Inspect unresolved source candidates |
+| Command                                 | Purpose                                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm run build`                         | Build the frontend and API                                                                                   |
+| `npm run lint`                          | Check TypeScript, JavaScript and Angular templates with ESLint                                               |
+| `npm run lint:fix`                      | Apply automatic ESLint fixes across the workspace                                                            |
+| `npm run format:check`                  | Check formatting with Prettier without writing files                                                         |
+| `npm run format`                        | Rewrite all supported workspace files with Prettier. Use `npx prettier --write path/to/file.ts` for one file |
+| `npm run db:migrate`                    | Apply ordered migrations and verify spatial and vector operations                                            |
+| `npm run fixtures:load`                 | Restore the synthetic catalog and backfill missing description vectors                                       |
+| `npm run dev`                           | Start the Angular planner and Fastify API                                                                    |
+| `npm test`                              | Run unit and shared contract tests                                                                           |
+| `npm run test:integration`              | Exercise PostgreSQL, PostGIS, pgvector, catalog loading and telemetry                                        |
+| `npm run test:evaluations`              | Replay 38 offline conversational cases                                                                       |
+| `npm run test:e2e`                      | Seed the isolated test catalog and check desktop and mobile planner journeys, timing and recovery            |
+| `npm run benchmark:search`              | Measure search over 10,000 synthetic offers in an isolated test schema                                       |
+| `npm run catalog -- discover --dry-run` | Planned · Preview fixture discovery changes without catalog writes                                           |
+| `npm run catalog -- discover --due`     | Planned · Run due discovery and maintenance tasks once, then exit                                            |
+| `npm run catalog -- review`             | Planned · Inspect unresolved source candidates                                                               |
 
 On Windows, use `npm.cmd` where PowerShell restricts the npm script shim. The [phase index](docs/plans/README.md) identifies when each capability becomes available.
 
@@ -281,13 +281,13 @@ After upgrading, run `npm.cmd run db:migrate` and `npm.cmd run fixtures:load` ag
 
 ## Planned repository layout
 
-| Directory | Responsibility |
-|---|---|
-| `apps/web` | Angular planner, chat, cards, English content and diagnostics |
-| `apps/api` | Fastify API, catalog, AI integration and scheduled CLI |
-| `packages/shared` | Data contracts, validation, eligibility and pricing |
-| `database` | Versioned migrations and synthetic catalog |
-| `tests` | Provider fixtures, integration tests, evaluations and browser journeys |
-| `docs` | Product, architecture, decisions, MVP and feature plans |
+| Directory         | Responsibility                                                         |
+| ----------------- | ---------------------------------------------------------------------- |
+| `apps/web`        | Angular planner, chat, cards, English content and diagnostics          |
+| `apps/api`        | Fastify API, catalog, AI integration and scheduled CLI                 |
+| `packages/shared` | Data contracts, validation, eligibility and pricing                    |
+| `database`        | Versioned migrations and synthetic catalog                             |
+| `tests`           | Provider fixtures, integration tests, evaluations and browser journeys |
+| `docs`            | Product, architecture, decisions, MVP and feature plans                |
 
 Follow [AGENTS.md](AGENTS.md) for subsequent phases. The [roadmap](docs/plans/README.md) tracks verified work separately from planned capabilities.

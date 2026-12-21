@@ -10,11 +10,11 @@ Help parents discover interesting birthday experiences, understand trade-offs an
 
 Deliver the backend portions of [FR-SEARCH-01–05, FR-PRICE-01–03 and FR-REC-01–04](../PRODUCT.md). This revision proposes changes to the [architecture](../ARCHITECTURE.md), [decisions](../DECISIONS.md) and [MVP checks](../MVP.md#release-checks) listed in milestone 5.6.
 
-| Component | Responsibility |
-|---|---|
+| Component   | Responsibility                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------- |
 | Eligibility | Determine whether participation is possible based on verified facts and mandatory requirements |
-| Suitability | Calculate how closely each offering satisfies stated wishes |
-| Curation | Select an appealing combination of experiences and explain their distinguishing qualities |
+| Suitability | Calculate how closely each offering satisfies stated wishes                                    |
+| Curation    | Select an appealing combination of experiences and explain their distinguishing qualities      |
 
 ```mermaid
 flowchart TD
@@ -54,12 +54,12 @@ Reuse [Phase 03](03-geographical-search.md) for ZIP, nested districts, metropoli
 
 Preserve these explicit-criteria integration regressions for Bonn on 18 April 2027.
 
-| Criteria | Eligible | Needs confirmation |
-|---|---:|---:|
-| Birthday, date and location only | 20 | 0 |
-| Six children aged 7–10, preferred outside meals and cake | 17 | 1 |
-| Make outside meals required | 5 | 1 |
-| Restore preferred meals, add four adults and €250 target | 18 | 0 |
+| Criteria                                                 | Eligible | Needs confirmation |
+| -------------------------------------------------------- | -------: | -----------------: |
+| Birthday, date and location only                         |       20 |                  0 |
+| Six children aged 7–10, preferred outside meals and cake |       17 |                  1 |
+| Make outside meals required                              |        5 |                  1 |
+| Restore preferred meals, add four adults and €250 target |       18 |                  0 |
 
 The standard fixtures lack advisory age guidance and have limited variation in group sizes and schedules. Add isolated scenarios for recommendation quality.
 
@@ -71,22 +71,22 @@ Introduce `POST /api/search` with shared browser-safe contracts.
 
 ```typescript
 interface SearchRequest {
-  criteria: EventCriteria
-  revision: number
-  cursor?: string
+  criteria: EventCriteria;
+  revision: number;
+  cursor?: string;
 }
 
 interface SearchResult {
-  revision: number
-  area: EffectiveSearchArea
-  recommendations: SearchCard[]
-  needsConfirmation: SearchCard[]
-  eligibleVenueCount: number
-  eligibleOfferingCount: number
-  wideningTarget?: SearchLocation
-  widening?: WideningSuggestion
-  limitingReasons: SearchLimitation[]
-  nextCursor?: string
+  revision: number;
+  area: EffectiveSearchArea;
+  recommendations: SearchCard[];
+  needsConfirmation: SearchCard[];
+  eligibleVenueCount: number;
+  eligibleOfferingCount: number;
+  wideningTarget?: SearchLocation;
+  widening?: WideningSuggestion;
+  limitingReasons: SearchLimitation[];
+  nextCursor?: string;
 }
 ```
 
@@ -104,13 +104,13 @@ Make targeted improvements to Phase 04 while preserving existing behavior elsewh
 
 #### Group size and minimum billing
 
-| Venue policy | Evaluation |
-|---|---|
+| Venue policy                         | Evaluation                       |
+| ------------------------------------ | -------------------------------- |
 | Minimum eight participating children | Exclude a confirmed group of six |
-| Minimum charge for eight children | Calculate the minimum charge |
-| Package includes eight children | Apply the package price |
-| Recommended group size of 8–12 | Advisory information |
-| Ambiguous mandatory minimum | Needs confirmation |
+| Minimum charge for eight children    | Calculate the minimum charge     |
+| Package includes eight children      | Apply the package price          |
+| Recommended group size of 8–12       | Advisory information             |
+| Ambiguous mandatory minimum          | Needs confirmation               |
 
 - [x] Reuse package inclusions and minimum-spend rules. Add an optional minimum billable child count to per-child price rules where needed. Keep actual attendance separate from billed attendance.
 
@@ -127,29 +127,29 @@ Extend the existing JSONB food policy.
 
 ```typescript
 interface FoodPolicy {
-  outsideCake?: boolean
-  outsideSnacks?: boolean
-  outsideDrinks?: boolean
-  outsideMeals?: boolean
-  catering?: boolean
+  outsideCake?: boolean;
+  outsideSnacks?: boolean;
+  outsideDrinks?: boolean;
+  outsideMeals?: boolean;
+  catering?: boolean;
   venueProvides?: {
-    cake?: boolean
-    snacks?: boolean
-    drinks?: boolean
-    meals?: boolean
-  }
+    cake?: boolean;
+    snacks?: boolean;
+    drinks?: boolean;
+    meals?: boolean;
+  };
 }
 ```
 
 - [x] Extend matching criteria, evidence validation and applicable conditional price rules. Distinguish permissions from services available for purchase or included in the package. Preserve qualified restrictions and prices with evidence references.
 - [x] Add a general `bringOwnFood` preference for ambiguous requests.
 
-| Parent statement | Interpretation |
-|---|---|
-| “We'd like to bring food” | General soft food preference |
-| “We'd like to bring snacks and cake” | Two independent soft wishes |
-| “We must bring our own cake” | Required cake permission |
-| “We must bring our own food” | Clarify which items are mandatory |
+| Parent statement                     | Interpretation                    |
+| ------------------------------------ | --------------------------------- |
+| “We'd like to bring food”            | General soft food preference      |
+| “We'd like to bring snacks and cake” | Two independent soft wishes       |
+| “We must bring our own cake”         | Required cake permission          |
+| “We must bring our own food”         | Clarify which items are mandatory |
 
 Verified outside-meal permission supplies strong evidence for the general wish. Limited snack permission supplies partial evidence. A confirmed blanket prohibition supplies a mismatch. Preserve uncertainty when facts are insufficient. Remove the general preference when specific items replace it. Avoid double counting.
 
@@ -163,15 +163,15 @@ Use one version-controlled TypeScript configuration across search entry points.
 
 ### Weighted suitability
 
-| Dimension | Weight | Contribution |
-|---|---:|---|
-| Activity and interests | 30 | Structured activities and semantic relevance |
-| Advisory age suitability | 20 | Age compatibility and intended audience |
-| Budget target | 20 | Gradual affordability |
-| Food and drinks | 10 | Requested permissions and services |
-| Adult experience | 10 | Explicit adult arrangement wishes |
-| Timing and duration | 10 | Compatibility with preferred times and duration |
-| **Total** | **100** | |
+| Dimension                |  Weight | Contribution                                    |
+| ------------------------ | ------: | ----------------------------------------------- |
+| Activity and interests   |      30 | Structured activities and semantic relevance    |
+| Advisory age suitability |      20 | Age compatibility and intended audience         |
+| Budget target            |      20 | Gradual affordability                           |
+| Food and drinks          |      10 | Requested permissions and services              |
+| Adult experience         |      10 | Explicit adult arrangement wishes               |
+| Timing and duration      |      10 | Compatibility with preferred times and duration |
+| **Total**                | **100** |                                                 |
 
 - [x] Score active soft preferences and applicable advisory age information. Split each dimension equally among distinct wishes before multiplying Preferred by one and Important by two.
 - [x] Evaluate Required conditions through eligibility. Omit location, flexible and unanswered wishes. Apply no score cutoff.
@@ -183,38 +183,38 @@ Use one version-controlled TypeScript configuration across search entry points.
 
 Separate mandatory admission ages from recommended ages. Collect ordinary ages or ranges. Use these internal recommendation heuristics.
 
-| Ages | Intended audience |
-|---|---|
-| 0–1 | Babies |
-| 2–3 | Toddlers |
-| 4–5 | Preschool children |
-| 6–8 | Early primary school |
-| 9–12 | Older children |
-| 13–15 | Younger teenagers |
-| 16–17 | Older teenagers |
+| Ages  | Intended audience    |
+| ----- | -------------------- |
+| 0–1   | Babies               |
+| 2–3   | Toddlers             |
+| 4–5   | Preschool children   |
+| 6–8   | Early primary school |
+| 9–12  | Older children       |
+| 13–15 | Younger teenagers    |
+| 16–17 | Older teenagers      |
 
 | Relationship to recommended range | Credit |
-|---|---:|
-| Within range | 1.00 |
-| One year younger | 0.75 |
-| Two years younger | 0.20 |
-| One year older | 0.50 |
-| Two years older | 0.10 |
-| Three or more years outside | 0 |
+| --------------------------------- | -----: |
+| Within range                      |   1.00 |
+| One year younger                  |   0.75 |
+| Two years younger                 |   0.20 |
+| One year older                    |   0.50 |
+| Two years older                   |   0.10 |
+| Three or more years outside       |      0 |
 
 Multiply an outside-range value by 0.8 when it crosses an age-band boundary relative to the nearest recommended age. Combine 80% of average compatibility with 20% of the weakest compatibility. Evaluate each child when individual ages are supplied. For a range, evaluate coverage across its inclusive age interval without claiming a particular distribution of children.
 
 Initial calibration for children aged 7–10:
 
 | Recommended ages | Internal suitability |
-|---|---:|
-| 6–12 | 1.00 |
-| 8–12 | 0.90 |
-| 6–9 | 0.80 |
-| 9–13 | 0.58 |
-| 10–14 | 0.38 |
-| 4–7 | 0.32 |
-| 3–5 | 0.02 |
+| ---------------- | -------------------: |
+| 6–12             |                 1.00 |
+| 8–12             |                 0.90 |
+| 6–9              |                 0.80 |
+| 9–13             |                 0.58 |
+| 10–14            |                 0.38 |
+| 4–7              |                 0.32 |
+| 3–5              |                 0.02 |
 
 Missing guidance remains unknown. Advisory incompatibility alone never excludes an offering.
 
@@ -223,13 +223,13 @@ Missing guidance remains unknown. Advisory incompatibility alone never excludes 
 For an exact total and a positive soft target use `max(0, 1 - max(0, price - target) / (0.20 * target))`. Compare amounts using the same basis as Phase 04.
 
 | Price for €250 target | Credit |
-|---:|---:|
-| €200 | 1.00 |
-| €250 | 1.00 |
-| €252 | 0.96 |
-| €260 | 0.80 |
-| €275 | 0.50 |
-| €300 or more | 0 |
+| --------------------: | -----: |
+|                  €200 |   1.00 |
+|                  €250 |   1.00 |
+|                  €252 |   0.96 |
+|                  €260 |   0.80 |
+|                  €275 |   0.50 |
+|          €300 or more |      0 |
 
 Average endpoint compatibility for bounded ranges. Leave unresolved totals unknown unless the proven minimum establishes an overrun. In that case use the minimum to bound budget credit and flag uncertainty.
 
@@ -240,12 +240,12 @@ A zero target gives full credit to verified free offers and zero to known positi
 Use the nearest feasible published session or flexible start window.
 
 | Difference from preference | Credit |
-|---|---:|
-| Within requested window | 1.00 |
-| 15 minutes | 0.90 |
-| 30 minutes | 0.75 |
-| 60 minutes | 0.50 |
-| 120 minutes or more | 0 |
+| -------------------------- | -----: |
+| Within requested window    |   1.00 |
+| 15 minutes                 |   0.90 |
+| 30 minutes                 |   0.75 |
+| 60 minutes                 |   0.50 |
+| 120 minutes or more        |      0 |
 
 Interpolate between points. Use equivalent distance from the preferred duration interval. Preserve Berlin calendar and daylight-saving checks. Keep by-arrangement sessions uncertain when no compatible start can be established. Required times and durations remain binding.
 
@@ -271,14 +271,14 @@ Within competitive groups consider relevant evidence completeness, supported des
 
 Automatically run the curator when more than three eligible venues compete for featured positions.
 
-| Situation | Behavior |
-|---|---|
-| Few eligible venues | Deterministic selection |
-| Many equally suitable venues or broad exploration | Automatic curation |
-| Clearly superior leading offers | Preserve their positions |
-| Specific requested activity | Prioritize compatible variations |
-| Additional result pages | No further curator call |
-| Curator unavailable | Deterministic fallback |
+| Situation                                         | Behavior                         |
+| ------------------------------------------------- | -------------------------------- |
+| Few eligible venues                               | Deterministic selection          |
+| Many equally suitable venues or broad exploration | Automatic curation               |
+| Clearly superior leading offers                   | Preserve their positions         |
+| Specific requested activity                       | Prioritize compatible variations |
+| Additional result pages                           | No further curator call          |
+| Curator unavailable                               | Deterministic fallback           |
 
 - [x] Shortlist up to twelve distinct venue offerings. Preserve clearly superior offers and use the curator only for competitive positions.
 - [x] Provide approved descriptions, distinguishing features, relevant preference assessments, venue conditions, price facts and evidence references.
@@ -287,11 +287,11 @@ Automatically run the curator when more than three eligible venues compete for f
 ```typescript
 interface CuratorSelection {
   picks: {
-    offeringId: string
-    angle: string
-    reasonCodes: string[]
-    evidenceIds: string[]
-  }[]
+    offeringId: string;
+    angle: string;
+    reasonCodes: string[];
+    evidenceIds: string[];
+  }[];
 }
 ```
 
@@ -303,11 +303,11 @@ interface CuratorSelection {
 
 Return up to three featured recommendations within the initial five eligible cards.
 
-| Illustrative recommendation | Supported experience |
-|---|---|
-| Creative keepsake | Paint a ceramic piece to take home |
-| A birthday concert | Try instruments and perform together |
-| An astronomy adventure | Explore planets beneath a starry dome |
+| Illustrative recommendation | Supported experience                  |
+| --------------------------- | ------------------------------------- |
+| Creative keepsake           | Paint a ceramic piece to take home    |
+| A birthday concert          | Try instruments and perform together  |
+| An astronomy adventure      | Explore planets beneath a starry dome |
 
 Preserve remaining eligible offerings in deterministic order without duplicating featured selections. Return up to three offers needing confirmation separately.
 
@@ -325,11 +325,11 @@ Use opaque integrity-protected cursors containing revision, ranking version, res
 
 Reuse Phase 03 membership and the same structured evaluation pass. Count distinct eligible venues and offerings before pagination. Exclude inactive inventory, mandatory failures and uncertain offers.
 
-| Local eligible venues | Unspecified preference | Preferred location |
-|---|---|---|
-| 0–2 | Prominent invitation | Prominent invitation |
-| 3–4 | Inline invitation | Inline invitation |
-| 5+ | Manual widening only | Compact invitation |
+| Local eligible venues | Unspecified preference | Preferred location   |
+| --------------------- | ---------------------- | -------------------- |
+| 0–2                   | Prominent invitation   | Prominent invitation |
+| 3–4                   | Inline invitation      | Inline invitation    |
+| 5+                    | Manual widening only   | Compact invitation   |
 
 Additionally offer widening when an Important structured wish has no confirmed local match, even with five or more eligible venues.
 
@@ -343,15 +343,15 @@ Suppress widening for required and metropolitan searches. Preserve manual wideni
 
 ### Milestone 5.6 — Verification and performance
 
-| Location | Responsibility |
-|---|---|
-| `packages/shared/src/` | Criteria, food policies, evaluation, pricing, schedule proximity and search contracts |
-| `apps/api/src/search/` | Retrieval, orchestration, scoring, curation, diversity, widening and pagination |
-| API application and server | Endpoint registration and service initialization |
-| Catalog and evidence modules | Additional supported facts and evidence projection |
-| Database fixtures | Semantic queries and recorded curator responses |
-| Unit and integration suites | Evaluation, ranking, API and provider-failure regression tests |
-| Root npm scripts | Search benchmark command |
+| Location                     | Responsibility                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `packages/shared/src/`       | Criteria, food policies, evaluation, pricing, schedule proximity and search contracts |
+| `apps/api/src/search/`       | Retrieval, orchestration, scoring, curation, diversity, widening and pagination       |
+| API application and server   | Endpoint registration and service initialization                                      |
+| Catalog and evidence modules | Additional supported facts and evidence projection                                    |
+| Database fixtures            | Semantic queries and recorded curator responses                                       |
+| Unit and integration suites  | Evaluation, ranking, API and provider-failure regression tests                        |
+| Root npm scripts             | Search benchmark command                                                              |
 
 Reuse existing tables and JSONB columns. No migration, additional runtime dependency or external service is planned.
 
@@ -363,26 +363,26 @@ Create at least 25 realistic parent search scenarios with expected ordering rela
 
 #### Acceptance criteria
 
-| Scenario | Expected result |
-|---|---|
-| Birthday, Bonn and date only | 20 eligible offers and three varied featured recommendations |
-| Original six-child scenario | 17 eligible offers and one needing confirmation |
-| Preferred meals and cake | Both permissions outrank otherwise comparable compromises |
-| Required meals | Confirmed prohibitions disappear |
-| General food preference | No invented item-specific requirements |
-| Unknown adult attendance | Published supervision minimum remains visible |
-| Additional supervision without an adult wish | No independent ranking penalty |
-| Ages 7–10 | Guidance 8–12 clearly outranks 10–14 and 4–7 |
-| Clay Studio, four adults, €250 target | €252 estimate, visible €2 excess and competitive ranking |
-| Same offer with €250 cap | Excluded |
-| One preferred food wish versus preferred budget | Budget takes precedence in an otherwise equal comparison |
-| Make that food wish Important | Equal effective weights |
-| Unknown price | Remains discoverable without a binding cap |
-| Three clearly superior venues | Curator cannot displace them |
-| Invalid curator response | Deterministic results preserved |
-| Loading more results | No repeated curator or embedding generation |
-| Important activity absent locally | Widening opportunity when permitted |
-| Venue ten metres outside ZIP cutoff | Counted for widening and absent from local results |
+| Scenario                                        | Expected result                                              |
+| ----------------------------------------------- | ------------------------------------------------------------ |
+| Birthday, Bonn and date only                    | 20 eligible offers and three varied featured recommendations |
+| Original six-child scenario                     | 17 eligible offers and one needing confirmation              |
+| Preferred meals and cake                        | Both permissions outrank otherwise comparable compromises    |
+| Required meals                                  | Confirmed prohibitions disappear                             |
+| General food preference                         | No invented item-specific requirements                       |
+| Unknown adult attendance                        | Published supervision minimum remains visible                |
+| Additional supervision without an adult wish    | No independent ranking penalty                               |
+| Ages 7–10                                       | Guidance 8–12 clearly outranks 10–14 and 4–7                 |
+| Clay Studio, four adults, €250 target           | €252 estimate, visible €2 excess and competitive ranking     |
+| Same offer with €250 cap                        | Excluded                                                     |
+| One preferred food wish versus preferred budget | Budget takes precedence in an otherwise equal comparison     |
+| Make that food wish Important                   | Equal effective weights                                      |
+| Unknown price                                   | Remains discoverable without a binding cap                   |
+| Three clearly superior venues                   | Curator cannot displace them                                 |
+| Invalid curator response                        | Deterministic results preserved                              |
+| Loading more results                            | No repeated curator or embedding generation                  |
+| Important activity absent locally               | Widening opportunity when permitted                          |
+| Venue ten metres outside ZIP cutoff             | Counted for widening and absent from local results           |
 
 Also verify exact cosine calculations, unchanged vector reuse, stale description rejection, archived venues, duplicate evidence, stable pagination and deterministic provider fallback. Exercise 0–5 distinct local venues, five packages at one venue and two eligible activities at one outside venue.
 
@@ -434,13 +434,13 @@ Implemented against baseline `b990eb2` and the staged Phase 05 plan. No schema m
 
 ### Verification
 
-| Command | Result |
-|---|---|
-| `npm.cmd run build` | Server and Angular production build passed |
-| `npm.cmd test` | 85 passed, including 28 parameterized parent cases, age, timing, budget and policy checks |
+| Command                        | Result                                                                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `npm.cmd run build`            | Server and Angular production build passed                                                                                   |
+| `npm.cmd test`                 | 85 passed, including 28 parameterized parent cases, age, timing, budget and policy checks                                    |
 | `npm.cmd run test:integration` | 25 passed against PostgreSQL, including real pgvector, stale vectors, pagination, fallback, thresholds and multiple packages |
-| `npm.cmd run test:e2e` | 4 passed in Chromium desktop and 375 px mobile, covering the existing shell |
-| `npm.cmd run benchmark:search` | 1 benchmark passed, seven workloads |
+| `npm.cmd run test:e2e`         | 4 passed in Chromium desktop and 375 px mobile, covering the existing shell                                                  |
+| `npm.cmd run benchmark:search` | 1 benchmark passed, seven workloads                                                                                          |
 
 The Angular build and Playwright development server encountered sandbox directory access errors. Both passed on rerun outside the sandbox. The existing browser tests cover health and retry. The search interface and visible-results timing remain Phase 06 work.
 
@@ -448,15 +448,15 @@ The Angular build and Playwright development server encountered sandbox director
 
 Windows, Node 24.19.0, Core i7-8700, 16 GiB RAM. Isolated test schema, 1,000 active synthetic venues with ten birthday packages each. Two warm-ups and 20 measured searches per workload. The 19th sorted sample gives p95. Database timing sums client query durations. Total measures the search function, excluding HTTP and browser rendering.
 
-| Workload | DB p95 ms | Total p95 ms |
-|---|---:|---:|
-| City structured | 229 | 452 |
-| City semantic | 202 | 402 |
-| Sparse single pass | 193 | 372 |
-| Sparse on demand | 198 | 377 |
-| Dense single pass | 234 | 452 |
-| Dense on demand | 226 | 446 |
-| Required sparse | 7 | 8 |
+| Workload           | DB p95 ms | Total p95 ms |
+| ------------------ | --------: | -----------: |
+| City structured    |       229 |          452 |
+| City semantic      |       202 |          402 |
+| Sparse single pass |       193 |          372 |
+| Sparse on demand   |       198 |          377 |
+| Dense single pass  |       234 |          452 |
+| Dense on demand    |       226 |          446 |
+| Required sparse    |         7 |            8 |
 
 Early runs exceeded 500 ms. Restricting full evidence excerpts and source joins to the visible page and collecting statistics after vector backfill kept the final run below target. EXPLAIN showed sequential candidate evidence scans, indexed bitmap lookup for page details and a hash join for exact vector similarity. Retained single-pass retrieval given similar timings and matching counts. No approximate index.
 

@@ -1,4 +1,4 @@
-export const market = {city: 'Bonn', currency: 'EUR', timeZone: 'Europe/Berlin'} as const;
+export const market = { city: 'Bonn', currency: 'EUR', timeZone: 'Europe/Berlin' } as const;
 
 export const messages = {
   title: 'HappyKid',

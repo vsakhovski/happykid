@@ -12,15 +12,15 @@ Resolve one location from chat or the editable form. Distinguish a preferred are
 
 ### Phase 02 baseline
 
-| Component | Current state | Phase 03 action |
-|---|---|---|
-| `places` | Seven locations, one level of districts, three postal centers | Support nested areas, aliases and complete fixture ZIP coverage |
-| `venues` | Administrative membership and indexed geography | Implement geographical filtering |
-| PostGIS | Installed and verified | Apply the configured ZIP cutoff with an inclusive spatial predicate |
-| Shared contracts | Zod catalog schemas | Extend with location search contracts |
-| Fastify API | Health endpoints and telemetry | Add place lookup endpoint |
-| Configuration | Validated environment variables | Add the server-side ZIP default |
-| Test infrastructure | Isolated PostgreSQL schemas and fixtures | Extend geographical integration tests |
+| Component           | Current state                                                 | Phase 03 action                                                     |
+| ------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `places`            | Seven locations, one level of districts, three postal centers | Support nested areas, aliases and complete fixture ZIP coverage     |
+| `venues`            | Administrative membership and indexed geography               | Implement geographical filtering                                    |
+| PostGIS             | Installed and verified                                        | Apply the configured ZIP cutoff with an inclusive spatial predicate |
+| Shared contracts    | Zod catalog schemas                                           | Extend with location search contracts                               |
+| Fastify API         | Health endpoints and telemetry                                | Add place lookup endpoint                                           |
+| Configuration       | Validated environment variables                               | Add the server-side ZIP default                                     |
+| Test infrastructure | Isolated PostgreSQL schemas and fixtures                      | Extend geographical integration tests                               |
 
 Phase 03 reused `places.parent_id`, postal reference points and venue assignments. The existing migration allows a district parent. The importer now validates the full chain up to a city. **No new dependencies, tables or migrations were needed.**
 
@@ -28,12 +28,12 @@ Phase 03 reused `places.parent_id`, postal reference points and venue assignment
 
 ### Agreed geographical rules
 
-| Parent's input | Effective search area | Editable label |
-|---|---|---|
-| `53225` or `53225 Bonn` | Configured 10 km default around the postal center | Around 53225 · 10 km |
-| `Beuel`, `Bonn-Beuel` | Beuel and all its neighborhoods | Beuel district |
-| `Bad Godesberg`, `Godesberg` | Bad Godesberg and its neighborhoods | Bad Godesberg district |
-| `Bonn center`, `Bonn centre`, `Zentrum`, `Mitte` | Bonn-Zentrum | Bonn-Zentrum |
+| Parent's input                                         | Effective search area                                | Editable label            |
+| ------------------------------------------------------ | ---------------------------------------------------- | ------------------------- |
+| `53225` or `53225 Bonn`                                | Configured 10 km default around the postal center    | Around 53225 · 10 km      |
+| `Beuel`, `Bonn-Beuel`                                  | Beuel and all its neighborhoods                      | Beuel district            |
+| `Bad Godesberg`, `Godesberg`                           | Bad Godesberg and its neighborhoods                  | Bad Godesberg district    |
+| `Bonn center`, `Bonn centre`, `Zentrum`, `Mitte`       | Bonn-Zentrum                                         | Bonn-Zentrum              |
 | `Bonn`, `Bundesstadt Bonn` or an accepted wider search | All supported venues in the same metropolitan market | Bonn and surrounding area |
 
 The market is the catalog's coverage area and may include neighboring municipalities. A ZIP center is an approximate origin. In the baseline fixtures, 53225 reaches 20 active venues while Beuel contains four. Show the area label before search so parents can correct the interpretation. Treat 10 km as an initial configurable default to validate with parents.
@@ -44,11 +44,11 @@ The market is the catalog's coverage area and may include neighboring municipali
 
 ### Location preference
 
-| Input | `locationPreference` | Search behavior |
-|---|---|---|
-| “Preferably Beuel” | `preferred` | Show local matches first. Proactively surface suitable alternatives even with five or more local venues. |
-| “Only Beuel” | `required` | Enforce the selected area. Skip outside retrieval and suggestions even at zero matches. The parent can explicitly edit the location or relax the restriction. |
-| “In Beuel” | `null` | Start locally. Suggest widening when fewer than five suitable local venues qualify. |
+| Input              | `locationPreference` | Search behavior                                                                                                                                               |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| “Preferably Beuel” | `preferred`          | Show local matches first. Proactively surface suitable alternatives even with five or more local venues.                                                      |
+| “Only Beuel”       | `required`           | Enforce the selected area. Skip outside retrieval and suggestions even at zero matches. The parent can explicitly edit the location or relax the restriction. |
+| “In Beuel”         | `null`               | Start locally. Suggest widening when fewer than five suitable local venues qualify.                                                                           |
 
 Extract a preference only when expressed. The optional form control can correct or clear it. Never require a separate preference answer. Changing the location clears its prior preference unless the parent restates it. A metro-wide selection has no wider target.
 
@@ -60,11 +60,11 @@ Extract a preference only when expressed. The optional form control can correct 
 
 These counts are illustrative. Count **distinct venues with at least one recommended offering** before pagination. Five packages at one studio count as one venue. Count distinct matching activities separately. Keep uncertain offers, duplicates, inactive inventory and mandatory failures out of both counts. A suitable venue 10 metres outside the ZIP cutoff can contribute to the wider count without entering local cards.
 
-| Local venues | Invitation when eligible alternatives exist |
-|---|---|
-| 0–2 | Prominent invitation with the number of additional venues |
-| 3–4 | Smaller inline invitation |
-| 5+ | Manual widening for unspecified intent. For an explicit preference show a compact count alongside the action. |
+| Local venues | Invitation when eligible alternatives exist                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------- |
+| 0–2          | Prominent invitation with the number of additional venues                                                     |
+| 3–4          | Smaller inline invitation                                                                                     |
+| 5+           | Manual widening for unspecified intent. For an explicit preference show a compact count alongside the action. |
 
 The table applies only to local searches open to widening. Keep the manual action available if the count is unavailable. Omit the numeric invitation for zero additional venues or failed counts. Never interpret a failed count as zero. Reserve the count for the current search revision. An invitation makes no claim of booking availability.
 
@@ -97,16 +97,16 @@ Phase 03 supplies the location contracts and membership flags. Phases 04–05 ow
 
 ### Architectural choices
 
-| Approach | Decision | Rationale |
-|---|---|---|
-| Local place lookup | **Selected** | Already available, deterministic and offline |
-| External geocoding API | Deferred | Unnecessary for supported parent locations |
-| PostGIS postal cutoff | **Selected** | Use the existing spatial index for ZIP searches only |
-| Per-venue distance calculation | Excluded | Membership in the requested area is sufficient |
-| District membership and market scope | **Selected** | Named areas include descendants. City names select the whole market |
-| Geographic boundary polygons | Deferred | Additional datasets and maintenance without an MVP requirement |
-| Application-level caching | Deferred | The small, local place catalog is sufficient |
-| Fuzzy matching library | Deferred | Explicit aliases and normalized prefix matching cover the current catalog |
+| Approach                             | Decision     | Rationale                                                                 |
+| ------------------------------------ | ------------ | ------------------------------------------------------------------------- |
+| Local place lookup                   | **Selected** | Already available, deterministic and offline                              |
+| External geocoding API               | Deferred     | Unnecessary for supported parent locations                                |
+| PostGIS postal cutoff                | **Selected** | Use the existing spatial index for ZIP searches only                      |
+| Per-venue distance calculation       | Excluded     | Membership in the requested area is sufficient                            |
+| District membership and market scope | **Selected** | Named areas include descendants. City names select the whole market       |
+| Geographic boundary polygons         | Deferred     | Additional datasets and maintenance without an MVP requirement            |
+| Application-level caching            | Deferred     | The small, local place catalog is sufficient                              |
+| Fuzzy matching library               | Deferred     | Explicit aliases and normalized prefix matching cover the current catalog |
 
 ## 3. Contracts, API and database queries
 
@@ -115,26 +115,26 @@ Phase 03 supplies the location contracts and membership flags. Phases 04–05 ow
 Add browser-safe Zod schemas and inferred types through `@happykid/shared/geography`. Reuse the [shared location design](../ARCHITECTURE.md#planner-and-interaction-model).
 
 ```typescript
-type PlaceKind = 'city' | 'district' | 'postalCode'
+type PlaceKind = 'city' | 'district' | 'postalCode';
 
 interface PlaceOption {
-  placeId: string
-  kind: PlaceKind
-  label: string
-  parentLabel?: string
+  placeId: string;
+  kind: PlaceKind;
+  label: string;
+  parentLabel?: string;
 }
 
-type SearchLocation = Pick<PlaceOption, 'kind' | 'placeId'>
+type SearchLocation = Pick<PlaceOption, 'kind' | 'placeId'>;
 
 interface GeographicCriteria {
-  location: SearchLocation | null
-  locationPreference: 'preferred' | 'required' | null
+  location: SearchLocation | null;
+  locationPreference: 'preferred' | 'required' | null;
 }
 
 type EffectiveSearchArea =
   | { mode: 'postalCode'; place: PlaceOption; defaultRadiusKm: number }
   | { mode: 'district'; place: PlaceOption }
-  | { mode: 'metroWide'; place: PlaceOption }
+  | { mode: 'metroWide'; place: PlaceOption };
 ```
 
 The client supplies a validated place ID and kind plus the optional preference. A missing preference means unspecified. An unresolved location cannot be searched. The server resolves the market and provides the effective area. The ZIP default is read-only response metadata. Selecting Bonn and accepting a wider search use the same city ID. Reject client-supplied radii, coordinates and market overrides.
@@ -169,21 +169,21 @@ Example response
 }
 ```
 
-| Resolution status | Meaning |
-|---|---|
-| `resolved` | Exactly one complete canonical name, postal code or alias matches |
-| `suggestions` | Prefix matches exist, requiring selection or further input |
-| `ambiguous` | Multiple distinct places match the complete input |
-| `unknown` | No supported location matches. For a well-formed unsupported ZIP, explain that the postal center is unavailable and offer a named area or Bonn-wide search. |
+| Resolution status | Meaning                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolved`        | Exactly one complete canonical name, postal code or alias matches                                                                                           |
+| `suggestions`     | Prefix matches exist, requiring selection or further input                                                                                                  |
+| `ambiguous`       | Multiple distinct places match the complete input                                                                                                           |
+| `unknown`         | No supported location matches. For a well-formed unsupported ZIP, explain that the postal center is unavailable and offer a named area or Bonn-wide search. |
 
 Return at most ten distinct suggestions. Determine ambiguity before limiting the response. Prefer complete matches over prefixes. Sort remaining suggestions by normalized label and stable ID. An unknown response has an empty `places` array and a `reason` of `unsupported_postal_code` or `unknown_place`. Accept one `q` value of 1–200 trimmed characters.
 
-| HTTP status | Behavior |
-|---|---|
-| `200` | Valid lookup, including unknown and ambiguous results |
-| `400` | Missing, empty or malformed query |
-| `503` | Database connection failure or timeout |
-| `500` | Unexpected internal error with a sanitized response |
+| HTTP status | Behavior                                              |
+| ----------- | ----------------------------------------------------- |
+| `200`       | Valid lookup, including unknown and ambiguous results |
+| `400`       | Missing, empty or malformed query                     |
+| `503`       | Database connection failure or timeout                |
+| `500`       | Unexpected internal error with a sanitized response   |
 
 The complete venue search endpoint remains scheduled for [Phase 05](05-venue-search-and-ranking.md).
 
@@ -215,14 +215,14 @@ Return each candidate once. Keep missing price, availability and embedding infor
 
 ```typescript
 interface GeographicCandidate {
-  venueId: string
-  withinSelectedArea: boolean
+  venueId: string;
+  withinSelectedArea: boolean;
 }
 
 interface GeographicResult {
-  area: EffectiveSearchArea
-  candidates: GeographicCandidate[]
-  wideningTarget?: SearchLocation
+  area: EffectiveSearchArea;
+  candidates: GeographicCandidate[];
+  wideningTarget?: SearchLocation;
 }
 ```
 
@@ -232,11 +232,11 @@ The optional target is the verified Bonn city selection for preferred or unspeci
 
 First restrict every query to active venues in the configured catalog and market. Resolve the requested place in that same market.
 
-| Area | Definition of `withinSelectedArea` |
-|---|---|
-| ZIP | `ST_DWithin(v.location, origin.reference_point, $1)` with the server default converted to metres, inclusive of the boundary |
-| Named area | Venue administrative ID belongs to the selected place or its descendant set |
-| Metro-wide | True for every supported venue in the market, including covered neighboring municipalities |
+| Area       | Definition of `withinSelectedArea`                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| ZIP        | `ST_DWithin(v.location, origin.reference_point, $1)` with the server default converted to metres, inclusive of the boundary |
+| Named area | Venue administrative ID belongs to the selected place or its descendant set                                                 |
+| Metro-wide | True for every supported venue in the market, including covered neighboring municipalities                                  |
 
 For required local searches apply the predicate in SQL and return only matches. For preferred or unspecified local searches retrieve the active market candidates in one batch and mark membership. For a city search return the full supported market. Outside candidates are internal and never enter local cards or local pagination.
 
@@ -324,59 +324,59 @@ Keep the supported market fixed to `de-bonn` for the MVP. Reuse the fixture cata
 
 ### Affected components
 
-| Location | Changes |
-|---|---|
-| `packages/shared/src/geography.ts` | Shared schemas and location types |
-| `packages/shared/package.json` | Geography subpath export |
-| `apps/api/src/geography/` | Normalization, lookup, area resolution and geographic SQL |
-| `apps/api/src/app.ts` | Place lookup route registration |
-| `apps/api/src/server.ts` | Database and configuration wiring |
-| `apps/api/src/catalog/fixtures.ts` | Validate nested administrative areas |
-| `database/fixtures/bonn.json` | English center aliases, Beuel-Mitte, Demo Paper House assignment and 53117 center |
-| `apps/api/src/config.ts` | Default postal distance |
-| `.env.example` | Document new configuration |
-| `tests/unit/` | Normalization and area-selection tests |
-| `tests/integration/` | PostGIS and API integration tests |
-| `README.md` and `docs/` | Configuration, decisions and verification evidence |
+| Location                           | Changes                                                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------- |
+| `packages/shared/src/geography.ts` | Shared schemas and location types                                                 |
+| `packages/shared/package.json`     | Geography subpath export                                                          |
+| `apps/api/src/geography/`          | Normalization, lookup, area resolution and geographic SQL                         |
+| `apps/api/src/app.ts`              | Place lookup route registration                                                   |
+| `apps/api/src/server.ts`           | Database and configuration wiring                                                 |
+| `apps/api/src/catalog/fixtures.ts` | Validate nested administrative areas                                              |
+| `database/fixtures/bonn.json`      | English center aliases, Beuel-Mitte, Demo Paper House assignment and 53117 center |
+| `apps/api/src/config.ts`           | Default postal distance                                                           |
+| `.env.example`                     | Document new configuration                                                        |
+| `tests/unit/`                      | Normalization and area-selection tests                                            |
+| `tests/integration/`               | PostGIS and API integration tests                                                 |
+| `README.md` and `docs/`            | Configuration, decisions and verification evidence                                |
 
 ## 5. Testing strategy and acceptance criteria
 
 ### Place resolution
 
-| Input | Expected result |
-|---|---|
-| `Bonn` | Resolved city selecting the whole Bonn market |
-| ` BONN ` | Same city |
-| `Bundesstadt Bonn` | Resolved city through alias |
-| `Bonn-Beuel` | Resolved district |
-| `Bad Godesberg` and `Godesberg` | Same district |
-| `Bonn center`, `Bonn centre`, `Zentrum` and `Mitte` | Bonn-Zentrum district, distinct from all Bonn |
-| `Beuel-Mitte` | Resolve the specific child, distinct from Beuel and Bonn-Zentrum |
-| `53111 Bonn` | Postal center for 53111 |
-| `53117` | Resolve the new synthetic center and include all four matching addresses at the baseline default |
-| `Demo quarter` | Two ambiguous districts |
-| `53111` | Resolved postal center |
-| `531` | Postal suggestions |
-| `01234` | Preserve leading zero and return unknown |
-| `Beu` | Suggest Beuel and Beuel-Mitte without automatic selection |
-| Unsupported city | Unknown with no automatic fallback |
-| Empty input | HTTP 400 |
+| Input                                               | Expected result                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Bonn`                                              | Resolved city selecting the whole Bonn market                                                    |
+| `BONN`                                              | Same city                                                                                        |
+| `Bundesstadt Bonn`                                  | Resolved city through alias                                                                      |
+| `Bonn-Beuel`                                        | Resolved district                                                                                |
+| `Bad Godesberg` and `Godesberg`                     | Same district                                                                                    |
+| `Bonn center`, `Bonn centre`, `Zentrum` and `Mitte` | Bonn-Zentrum district, distinct from all Bonn                                                    |
+| `Beuel-Mitte`                                       | Resolve the specific child, distinct from Beuel and Bonn-Zentrum                                 |
+| `53111 Bonn`                                        | Postal center for 53111                                                                          |
+| `53117`                                             | Resolve the new synthetic center and include all four matching addresses at the baseline default |
+| `Demo quarter`                                      | Two ambiguous districts                                                                          |
+| `53111`                                             | Resolved postal center                                                                           |
+| `531`                                               | Postal suggestions                                                                               |
+| `01234`                                             | Preserve leading zero and return unknown                                                         |
+| `Beu`                                               | Suggest Beuel and Beuel-Mitte without automatic selection                                        |
+| Unsupported city                                    | Unknown with no automatic fallback                                                               |
+| Empty input                                         | HTTP 400                                                                                         |
 
 ### Geographic integration tests
 
 The Phase 02 baseline gives these totals. The new Beuel-Mitte case is a Phase 03 expectation. The remaining column applies only when wider alternatives are permitted.
 
-| Search | Active venues in area | Remaining active venues in market |
-|---|---:|---:|
-| Bonn metropolitan catalog | 21 | 0 |
-| Beuel including Beuel-Mitte | 4 | 17 |
-| Beuel-Mitte | 1 | 20 |
-| Bonn-Zentrum | 11 | 10 |
-| Bad Godesberg | 2 | 19 |
-| 53111 with default 10 km | 19 | 2 |
-| 53225 with default 10 km | 20 | 1 |
-| 53173 with default 10 km | 16 | 5 |
-| Expanded Bonn-wide search | 21 | 0 |
+| Search                      | Active venues in area | Remaining active venues in market |
+| --------------------------- | --------------------: | --------------------------------: |
+| Bonn metropolitan catalog   |                    21 |                                 0 |
+| Beuel including Beuel-Mitte |                     4 |                                17 |
+| Beuel-Mitte                 |                     1 |                                20 |
+| Bonn-Zentrum                |                    11 |                                10 |
+| Bad Godesberg               |                     2 |                                19 |
+| 53111 with default 10 km    |                    19 |                                 2 |
+| 53225 with default 10 km    |                    20 |                                 1 |
+| 53173 with default 10 km    |                    16 |                                 5 |
+| Expanded Bonn-wide search   |                    21 |                                 0 |
 
 These totals precede eligibility and pricing. Test that a neighborhood venue appears once in its own area, its parent and the metro search. A sibling and a venue assigned only to the parent must stay outside the child selection. Add isolated examples of a neighboring municipality in the market and an out-of-market venue.
 
@@ -384,12 +384,12 @@ These totals precede eligibility and pricing. Test that a neighborhood venue app
 
 Reuse the Phase 02 fixture locations relative to postal code `53111`.
 
-| Venue | Distance | Expected at 10 km |
-|---|---:|---|
-| Demo Puzzle Lodge | 9,999 m | Included |
-| Demo Grenzatelier | 10,000 m | Included |
-| Demo Memory Workshop | 10,001 m | Excluded |
-| Demo Kite Field | 12,500 m | Excluded |
+| Venue                | Distance | Expected at 10 km |
+| -------------------- | -------: | ----------------- |
+| Demo Puzzle Lodge    |  9,999 m | Included          |
+| Demo Grenzatelier    | 10,000 m | Included          |
+| Demo Memory Workshop | 10,001 m | Excluded          |
+| Demo Kite Field      | 12,500 m | Excluded          |
 
 All four are included in a Bonn-wide geographic search. Also test an isolated venue 10 metres beyond the cutoff. Verify that it is absent locally and available in the remaining market candidate set.
 
@@ -442,16 +442,16 @@ The scope and dependencies stayed as approved. The internal result includes `wid
 
 ## 6. Risks and explicit exclusions
 
-| Risk | Mitigation |
-|---|---|
-| Postal center misrepresents the parent's location | Label the ZIP default and offer an explicit Bonn-wide search |
-| Ambiguous aliases resolve incorrectly | Require explicit selection |
-| A match falls just outside the default area | Offer eligible venue counts and manual widening when allowed |
-| A small local search scans the whole market | Compare single-pass and on-demand queries on the Phase 05 benchmark |
-| Geographical filtering hides eligible venues prematurely | No candidate truncation before eligibility |
-| Unknown location silently expands the search | Require an explicit Bonn-wide choice |
-| Location information leaks into telemetry | Use bounded outcome codes and omit raw query data |
-| Place lookup becomes expensive as coverage grows | Measure performance before adding normalized search indexes or caching |
+| Risk                                                     | Mitigation                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Postal center misrepresents the parent's location        | Label the ZIP default and offer an explicit Bonn-wide search           |
+| Ambiguous aliases resolve incorrectly                    | Require explicit selection                                             |
+| A match falls just outside the default area              | Offer eligible venue counts and manual widening when allowed           |
+| A small local search scans the whole market              | Compare single-pass and on-demand queries on the Phase 05 benchmark    |
+| Geographical filtering hides eligible venues prematurely | No candidate truncation before eligibility                             |
+| Unknown location silently expands the search             | Require an explicit Bonn-wide choice                                   |
+| Location information leaks into telemetry                | Use bounded outcome codes and omit raw query data                      |
+| Place lookup becomes expensive as coverage grows         | Measure performance before adding normalized search indexes or caching |
 
 **Explicitly excluded from Phase 03**
 

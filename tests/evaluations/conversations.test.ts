@@ -1,88 +1,293 @@
-import {test,expect} from 'vitest';
-import {eventDraft,type EventDraft} from '@happykid/shared/criteria';
-import {sample,planResponse,type PlanRequest} from '@happykid/shared/planning';
-import {withCatalog} from '../integration/catalog-db.js';
-import {readFixtures} from '../../apps/api/src/catalog/fixtures.js';
-import {restoreCatalog} from '../../apps/api/src/catalog/persist.js';
-import {createSearch} from '../../apps/api/src/search/index.js';
-import {createGeography} from '../../apps/api/src/geography/index.js';
-import {buildApp} from '../../apps/api/src/app.js';
+import { test, expect } from 'vitest';
+import { eventDraft, type EventDraft } from '@happykid/shared/criteria';
+import { sample, planResponse, type PlanRequest } from '@happykid/shared/planning';
+import { withCatalog } from '../integration/catalog-db.js';
+import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
+import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
+import { createSearch } from '../../apps/api/src/search/index.js';
+import { createGeography } from '../../apps/api/src/geography/index.js';
+import { buildApp } from '../../apps/api/src/app.js';
 
-type Step=[string,object,boolean?,object?];
-const beuel={location:{placeId:'fixture:bonn:beuel'}},cake={food:{outsideCake:'preferred'}};
-const cases:Step[][]=[
- [[sample,{childCount:6,childAges:{min:7,max:10},...cake},false,{pendingQuestion:{missing:['location','date']}}],['Bonn, 18 April 2027',{date:'2027-04-18'},true]],
- [['five children in total',{childCount:5},true],['actually eight children',{childCount:8},true]],
- [['group activity',{occasion:'groupActivity'},true],['5 children',{childCount:5,occasion:'groupActivity'},true]],
- [['six or seven',{childCount:null}],['6 children',{childCount:6},true]],
- [['3 children',{childCount:3},true],['ages 7,8,9',{childAges:[7,8,9]},true],['4 children',{childCount:3},false,{outcome:'unsupported'}],['ages 7-9',{childAges:{min:7,max:9}},true],['4 children',{childCount:4},true]],
- [['we live in beuel but celebrate in bonn center',{location:{placeId:'fixture:bonn:mitte'}},true],['Godesberg',{location:{placeId:'fixture:bonn:bad'}},true]],
- [['only demo quarter',{},false,{outcome:'clarification'}],['Beuel',{...beuel,locationPreference:'required'},true]],
- [['01234',{},false,{outcome:'clarification'}],['53225',{location:{kind:'postalCode'}},true]],
- [['only within 5 km of Beuel',{},false,{outcome:'clarification'}],['Beuel',beuel,true]],
- [['in Beuel',{...beuel,locationPreference:null},true],['preferably Beuel',{locationPreference:'preferred'},true],['only Beuel',{locationPreference:'required'},true]],
- [['tomorrow',{date:'2027-04-02'},true],['this Sunday',{date:'2027-04-04'},true]],
- [['next weekend',{},false,{outcome:'clarification'}],['17 April 2027',{date:'2027-04-17'},true]],
- [['31 April 2027',{},false,{outcome:'clarification'}],['cancel this change',{date:'2027-04-18'}]],
- [['04/05',{},false,{outcome:'clarification'}],['4 May 2027',{date:'2027-05-04'},true]],
- [['prefer 11 am for two hours',{durationMinutes:{value:{min:120}}},true],['at exactly 11 am',{preferredTime:{strength:'required'},durationMinutes:{strength:'preferred'}},true]],
- [[sample,{food:{bringOwnFood:'preferred'}},true],['cake is enough',cake,true]],
- [['we must bring our own food',{food:{bringOwnFood:'important'}},true],['4 adults',{adultCount:4},true],['snacks and cake',{adultCount:4,food:{outsideSnacks:'preferred'}},true]],
- [['we must bring snacks',{food:{outsideSnacks:'important'}},true],['bring snacks',{food:{outsideSnacks:'important'}}]],
- [['maximum €35.50',{},false,{outcome:'clarification'}],['per child',{budget:{amountMinor:3550,basis:'perChild',strength:'required'}},true],['remove the budget',{budget:null},true]],
- [['around €250',{budget:{basis:'total'}},true],['4 adults',{adultCount:4},true],['maximum €250',{budget:{strength:'required'}},true]],
- [['she loves painting',{interests:[{value:'painting'}]},true],['painting is especially important',{interests:[{strength:'important'}]},true],['add climbing',{interests:[{strength:'important'},{value:'climbing'}]},true]],
- [['make a keepsake',{activityDescription:{value:'make a keepsake'}},true],['a quiet craft',{activityDescription:{value:'a quiet craft'}},true]],
- [['no adults',{adultCount:0},true],['2 adults',{adultCount:2},true],['all adults separate',{adultPlan:{value:'allSeparate'}},true]],
- [['preferably Beuel',beuel,true],['widen',{},false,{action:'widen'}],['maximum €250 for everyone',{budget:{basis:'total'}},true],['back',{},false,{action:'back'}]],
- [['preferably Beuel',beuel,true],['keep Beuel',{},false,{action:'decline'}],['3 adults',{},true],['yes',beuel,false,{outcome:'unsupported'}]],
- [['she loves painting',{},true],['she loves painting',{interests:[{value:'painting'}]}]],
- [['5 children',{childCount:5},true],['4 adults',{childCount:5,adultCount:4},true]],
- [['meals, drinks and catering',{food:{outsideDrinks:'preferred'}},true],['remove drinks',{food:{outsideMeals:'preferred',catering:'preferred'}},true]],
- [['unmapped text',{},false,{outcome:'unsupported'}],['3 adults',{adultCount:3},true]],
- [['maximum €250 and conflicting start times',{},false,{pendingQuestion:{missing:['time','budget']}}],['per child',{},false,{pendingQuestion:{missing:['time']}}]],
- [['Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.',{childCount:1,birthdayChildAge:8,adultCount:2},true],['what is the pottery price',{},false,{question:{field:'price'}}]],
- [['turning 8',{birthdayChildAge:8},true],['ages 7-10',{childAges:{min:7,max:10}},true],['turning 9',{birthdayChildAge:9,childAges:{min:7,max:10}},true]],
- [['all girls',{},false,{groupComposition:'girls'}],['all boys',{},false,{groupComposition:'boys'}]],
- [['six or seven',{childCount:null}],['5 children',{childCount:5},true],['3 children',{childCount:3},true]],
- [['she loves painting',{},true],['we did pottery last year',{},false,{outcome:'unsupported'}],['remove painting',{interests:[]},true]],
- [['does the second one allow cake',{},false,{question:{reference:'2'}}],['what is the pottery price',{},false,{question:{reference:'pottery'}}]],
- [['at exactly 3 pm',{preferredTime:{strength:'required'}},true],['prefer 11 am for two hours',{preferredTime:{strength:'preferred'}},true]],
- [['eight children, four adults and painting',{childCount:8,adultCount:4,interests:[{value:'painting'}]},true],['remove painting',{adultCount:4,interests:[]},true]]
+type Step = [string, object, boolean?, object?];
+const beuel = { location: { placeId: 'fixture:bonn:beuel' } },
+  cake = { food: { outsideCake: 'preferred' } };
+const cases: Step[][] = [
+  [
+    [
+      sample,
+      { childCount: 6, childAges: { min: 7, max: 10 }, ...cake },
+      false,
+      { pendingQuestion: { missing: ['location', 'date'] } },
+    ],
+    ['Bonn, 18 April 2027', { date: '2027-04-18' }, true],
+  ],
+  [
+    ['five children in total', { childCount: 5 }, true],
+    ['actually eight children', { childCount: 8 }, true],
+  ],
+  [
+    ['group activity', { occasion: 'groupActivity' }, true],
+    ['5 children', { childCount: 5, occasion: 'groupActivity' }, true],
+  ],
+  [
+    ['six or seven', { childCount: null }],
+    ['6 children', { childCount: 6 }, true],
+  ],
+  [
+    ['3 children', { childCount: 3 }, true],
+    ['ages 7,8,9', { childAges: [7, 8, 9] }, true],
+    ['4 children', { childCount: 3 }, false, { outcome: 'unsupported' }],
+    ['ages 7-9', { childAges: { min: 7, max: 9 } }, true],
+    ['4 children', { childCount: 4 }, true],
+  ],
+  [
+    [
+      'we live in beuel but celebrate in bonn center',
+      { location: { placeId: 'fixture:bonn:mitte' } },
+      true,
+    ],
+    ['Godesberg', { location: { placeId: 'fixture:bonn:bad' } }, true],
+  ],
+  [
+    ['only demo quarter', {}, false, { outcome: 'clarification' }],
+    ['Beuel', { ...beuel, locationPreference: 'required' }, true],
+  ],
+  [
+    ['01234', {}, false, { outcome: 'clarification' }],
+    ['53225', { location: { kind: 'postalCode' } }, true],
+  ],
+  [
+    ['only within 5 km of Beuel', {}, false, { outcome: 'clarification' }],
+    ['Beuel', beuel, true],
+  ],
+  [
+    ['in Beuel', { ...beuel, locationPreference: null }, true],
+    ['preferably Beuel', { locationPreference: 'preferred' }, true],
+    ['only Beuel', { locationPreference: 'required' }, true],
+  ],
+  [
+    ['tomorrow', { date: '2027-04-02' }, true],
+    ['this Sunday', { date: '2027-04-04' }, true],
+  ],
+  [
+    ['next weekend', {}, false, { outcome: 'clarification' }],
+    ['17 April 2027', { date: '2027-04-17' }, true],
+  ],
+  [
+    ['31 April 2027', {}, false, { outcome: 'clarification' }],
+    ['cancel this change', { date: '2027-04-18' }],
+  ],
+  [
+    ['04/05', {}, false, { outcome: 'clarification' }],
+    ['4 May 2027', { date: '2027-05-04' }, true],
+  ],
+  [
+    ['prefer 11 am for two hours', { durationMinutes: { value: { min: 120 } } }, true],
+    [
+      'at exactly 11 am',
+      { preferredTime: { strength: 'required' }, durationMinutes: { strength: 'preferred' } },
+      true,
+    ],
+  ],
+  [
+    [sample, { food: { bringOwnFood: 'preferred' } }, true],
+    ['cake is enough', cake, true],
+  ],
+  [
+    ['we must bring our own food', { food: { bringOwnFood: 'important' } }, true],
+    ['4 adults', { adultCount: 4 }, true],
+    ['snacks and cake', { adultCount: 4, food: { outsideSnacks: 'preferred' } }, true],
+  ],
+  [
+    ['we must bring snacks', { food: { outsideSnacks: 'important' } }, true],
+    ['bring snacks', { food: { outsideSnacks: 'important' } }],
+  ],
+  [
+    ['maximum €35.50', {}, false, { outcome: 'clarification' }],
+    ['per child', { budget: { amountMinor: 3550, basis: 'perChild', strength: 'required' } }, true],
+    ['remove the budget', { budget: null }, true],
+  ],
+  [
+    ['around €250', { budget: { basis: 'total' } }, true],
+    ['4 adults', { adultCount: 4 }, true],
+    ['maximum €250', { budget: { strength: 'required' } }, true],
+  ],
+  [
+    ['she loves painting', { interests: [{ value: 'painting' }] }, true],
+    ['painting is especially important', { interests: [{ strength: 'important' }] }, true],
+    ['add climbing', { interests: [{ strength: 'important' }, { value: 'climbing' }] }, true],
+  ],
+  [
+    ['make a keepsake', { activityDescription: { value: 'make a keepsake' } }, true],
+    ['a quiet craft', { activityDescription: { value: 'a quiet craft' } }, true],
+  ],
+  [
+    ['no adults', { adultCount: 0 }, true],
+    ['2 adults', { adultCount: 2 }, true],
+    ['all adults separate', { adultPlan: { value: 'allSeparate' } }, true],
+  ],
+  [
+    ['preferably Beuel', beuel, true],
+    ['widen', {}, false, { action: 'widen' }],
+    ['maximum €250 for everyone', { budget: { basis: 'total' } }, true],
+    ['back', {}, false, { action: 'back' }],
+  ],
+  [
+    ['preferably Beuel', beuel, true],
+    ['keep Beuel', {}, false, { action: 'decline' }],
+    ['3 adults', {}, true],
+    ['yes', beuel, false, { outcome: 'unsupported' }],
+  ],
+  [
+    ['she loves painting', {}, true],
+    ['she loves painting', { interests: [{ value: 'painting' }] }],
+  ],
+  [
+    ['5 children', { childCount: 5 }, true],
+    ['4 adults', { childCount: 5, adultCount: 4 }, true],
+  ],
+  [
+    ['meals, drinks and catering', { food: { outsideDrinks: 'preferred' } }, true],
+    ['remove drinks', { food: { outsideMeals: 'preferred', catering: 'preferred' } }, true],
+  ],
+  [
+    ['unmapped text', {}, false, { outcome: 'unsupported' }],
+    ['3 adults', { adultCount: 3 }, true],
+  ],
+  [
+    [
+      'maximum €250 and conflicting start times',
+      {},
+      false,
+      { pendingQuestion: { missing: ['time', 'budget'] } },
+    ],
+    ['per child', {}, false, { pendingQuestion: { missing: ['time'] } }],
+  ],
+  [
+    [
+      'Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.',
+      { childCount: 1, birthdayChildAge: 8, adultCount: 2 },
+      true,
+    ],
+    ['what is the pottery price', {}, false, { question: { field: 'price' } }],
+  ],
+  [
+    ['turning 8', { birthdayChildAge: 8 }, true],
+    ['ages 7-10', { childAges: { min: 7, max: 10 } }, true],
+    ['turning 9', { birthdayChildAge: 9, childAges: { min: 7, max: 10 } }, true],
+  ],
+  [
+    ['all girls', {}, false, { groupComposition: 'girls' }],
+    ['all boys', {}, false, { groupComposition: 'boys' }],
+  ],
+  [
+    ['six or seven', { childCount: null }],
+    ['5 children', { childCount: 5 }, true],
+    ['3 children', { childCount: 3 }, true],
+  ],
+  [
+    ['she loves painting', {}, true],
+    ['we did pottery last year', {}, false, { outcome: 'unsupported' }],
+    ['remove painting', { interests: [] }, true],
+  ],
+  [
+    ['does the second one allow cake', {}, false, { question: { reference: '2' } }],
+    ['what is the pottery price', {}, false, { question: { reference: 'pottery' } }],
+  ],
+  [
+    ['at exactly 3 pm', { preferredTime: { strength: 'required' } }, true],
+    ['prefer 11 am for two hours', { preferredTime: { strength: 'preferred' } }, true],
+  ],
+  [
+    [
+      'eight children, four adults and painting',
+      { childCount: 8, adultCount: 4, interests: [{ value: 'painting' }] },
+      true,
+    ],
+    ['remove painting', { adultCount: 4, interests: [] }, true],
+  ],
 ];
 
-test('38 independent conversations through the planning and catalog routes',()=>withCatalog(async db=>{
- expect(cases).toHaveLength(38);
- await restoreCatalog(db,await readFixtures());
- const app=buildApp({level:'silent',check:async()=>true,lookup:createGeography(db,{DEFAULT_POSTAL_RADIUS_KM:10}).lookup,search:createSearch(db,10),radius:10});
- try{
- for(const [index,steps] of cases.entries()){
-   let criteria:EventDraft=eventDraft.parse(index===0||index===30?{}:{occasion:'birthday',date:'2027-04-18',location:{kind:'city',placeId:'fixture:bonn:city'}});
-   let pendingQuestion:PlanRequest['pendingQuestion']=index===19?{kind:'groupBudget'}:undefined;
-   let revision=1;
-   for(const [message,expected,submit=false,extra={}] of steps){
-     const result=await app.inject({method:'POST',url:'/api/plan',payload:{criteria,revision,message,conversationVersion:2,pendingQuestion,hasCurrentResults:!!criteria.date,actions:['widen','decline','back']}});
-     const reply=planResponse.parse(result.json());
-     expect(reply,message).toMatchObject({revision,searchRequested:submit,...extra});
-     pendingQuestion=reply.pendingQuestion;
-     criteria=eventDraft.parse({...criteria,...reply.patch});
-     expect(criteria,message).toMatchObject(expected);
-     if(!submit)continue;
-     const page=await app.inject({method:'POST',url:'/api/search',payload:{criteria,revision:++revision}});
-     expect(page.statusCode,message).toBe(200);
-     const data=JSON.parse(page.body.split('\n')[0]!);
-     if(index===30){
-       expect(data.eligibleVenueCount).toBeGreaterThanOrEqual(3);
-       expect(data.recommendations.find((r:{title:string})=>r.title==='Family pottery session')?.price.maximumMinor).toBe(3500);
-     }
-     if(index===33)expect(data.eligibleVenueCount).toBeGreaterThan(0);
-     if(index===36&&message==='at exactly 3 pm'){
-       expect(data.alternativeOfferingCount).toBeGreaterThan(0);
-       expect(data.alternatives[0].unmetCriteria).toEqual(expect.arrayContaining([
-         expect.objectContaining({criterion:'startTime',requestedWindow:{earliest:'15:00',latest:'15:00'},differenceMinutes:expect.any(Number)})
-       ]));
-     }
-   }
- }
- }finally{await app.close()}
-}),60000);
+test(
+  '38 independent conversations through the planning and catalog routes',
+  () =>
+    withCatalog(async (db) => {
+      expect(cases).toHaveLength(38);
+      await restoreCatalog(db, await readFixtures());
+      const app = buildApp({
+        level: 'silent',
+        check: async () => true,
+        lookup: createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: 10 }).lookup,
+        search: createSearch(db, 10),
+        radius: 10,
+      });
+      try {
+        for (const [index, steps] of cases.entries()) {
+          let criteria: EventDraft = eventDraft.parse(
+            index === 0 || index === 30
+              ? {}
+              : {
+                  occasion: 'birthday',
+                  date: '2027-04-18',
+                  location: { kind: 'city', placeId: 'fixture:bonn:city' },
+                },
+          );
+          let pendingQuestion: PlanRequest['pendingQuestion'] =
+            index === 19 ? { kind: 'groupBudget' } : undefined;
+          let revision = 1;
+          for (const [message, expected, submit = false, extra = {}] of steps) {
+            const result = await app.inject({
+              method: 'POST',
+              url: '/api/plan',
+              payload: {
+                criteria,
+                revision,
+                message,
+                conversationVersion: 2,
+                pendingQuestion,
+                hasCurrentResults: !!criteria.date,
+                actions: ['widen', 'decline', 'back'],
+              },
+            });
+            const reply = planResponse.parse(result.json());
+            expect(reply, message).toMatchObject({ revision, searchRequested: submit, ...extra });
+            pendingQuestion = reply.pendingQuestion;
+            criteria = eventDraft.parse({ ...criteria, ...reply.patch });
+            expect(criteria, message).toMatchObject(expected);
+            if (!submit) continue;
+            const page = await app.inject({
+              method: 'POST',
+              url: '/api/search',
+              payload: { criteria, revision: ++revision },
+            });
+            expect(page.statusCode, message).toBe(200);
+            const data = JSON.parse(page.body.split('\n')[0]!);
+            if (index === 30) {
+              expect(data.eligibleVenueCount).toBeGreaterThanOrEqual(3);
+              expect(
+                data.recommendations.find(
+                  (r: { title: string }) => r.title === 'Family pottery session',
+                )?.price.maximumMinor,
+              ).toBe(3500);
+            }
+            if (index === 33) expect(data.eligibleVenueCount).toBeGreaterThan(0);
+            if (index === 36 && message === 'at exactly 3 pm') {
+              expect(data.alternativeOfferingCount).toBeGreaterThan(0);
+              expect(data.alternatives[0].unmetCriteria).toEqual(
+                expect.arrayContaining([
+                  expect.objectContaining({
+                    criterion: 'startTime',
+                    requestedWindow: { earliest: '15:00', latest: '15:00' },
+                    differenceMinutes: expect.any(Number),
+                  }),
+                ]),
+              );
+            }
+          }
+        }
+      } finally {
+        await app.close();
+      }
+    }),
+  60000,
+);

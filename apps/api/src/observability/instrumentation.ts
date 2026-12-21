@@ -11,12 +11,14 @@ export function startTelemetry(endpoint?: string, serviceName = 'happykid-api') 
     serviceName,
     autoDetectResources: false,
     logRecordProcessors: [],
-    spanProcessors: [new BatchSpanProcessor(
-      new OTLPTraceExporter({url: base + '/v1/traces', timeoutMillis: 1500}),
-      {maxQueueSize: 512, maxExportBatchSize: 64, exportTimeoutMillis: 2000}
-    )],
+    spanProcessors: [
+      new BatchSpanProcessor(
+        new OTLPTraceExporter({ url: base + '/v1/traces', timeoutMillis: 1500 }),
+        { maxQueueSize: 512, maxExportBatchSize: 64, exportTimeoutMillis: 2000 },
+      ),
+    ],
     metricReader: new PeriodicExportingMetricReader({
-      exporter: new OTLPMetricExporter({url: base + '/v1/metrics', timeoutMillis: 1500}),
+      exporter: new OTLPMetricExporter({ url: base + '/v1/metrics', timeoutMillis: 1500 }),
       exportTimeoutMillis: 2000,
     }),
   });

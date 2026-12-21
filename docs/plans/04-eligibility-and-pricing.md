@@ -36,16 +36,16 @@ flowchart TD
 
 ### Affected components
 
-| Location | Responsibility |
-|---|---|
-| `packages/shared/src/criteria.ts` | Draft schemas, exploration validation and preference strengths |
-| `packages/shared/src/eligibility.ts` | Constraint checks, match assessments, conditions and open questions |
-| `packages/shared/src/pricing.ts` | Published terms, estimates and target or cap comparison |
-| `packages/shared/src/schedule.ts` | Berlin-local session and duration checks |
+| Location                                                            | Responsibility                                                                            |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `packages/shared/src/criteria.ts`                                   | Draft schemas, exploration validation and preference strengths                            |
+| `packages/shared/src/eligibility.ts`                                | Constraint checks, match assessments, conditions and open questions                       |
+| `packages/shared/src/pricing.ts`                                    | Published terms, estimates and target or cap comparison                                   |
+| `packages/shared/src/schedule.ts`                                   | Berlin-local session and duration checks                                                  |
 | `packages/shared/src/catalog.ts` and `packages/shared/package.json` | Reuse existing contracts, add only required optional fact shapes and browser-safe exports |
-| `apps/api/src/catalog/fixtures.ts` and `evidence.ts` | Validate additional evidence, index current facts and preserve provenance |
-| `database/fixtures/bonn.json` and test fixtures | Correct climbing supervision and exercise different offer policies |
-| `tests/unit/` and `tests/integration/` | Decision tables, evidence, replay and catalog regression checks |
+| `apps/api/src/catalog/fixtures.ts` and `evidence.ts`                | Validate additional evidence, index current facts and preserve provenance                 |
+| `database/fixtures/bonn.json` and test fixtures                     | Correct climbing supervision and exercise different offer policies                        |
+| `tests/unit/` and `tests/integration/`                              | Decision tables, evidence, replay and catalog regression checks                           |
 
 Use existing JSONB price rules and typed evidence values for any additional policy facts. Keep existing rows readable. Avoid a new table, migration, rule engine or dependency. Keep the approved Phase 03 endpoint and membership rules unchanged.
 
@@ -55,11 +55,11 @@ Use existing JSONB price rules and typed evidence values for any additional poli
 
 Use the [shared draft](../ARCHITECTURE.md#planner-and-interaction-model) and validate once per search.
 
-| Question | Rule |
-|---|---|
-| Can the family explore? | Require occasion, calendar date and one resolved ZIP, district or city. Ask only for missing essentials. |
+| Question                         | Rule                                                                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Can the family explore?          | Require occasion, calendar date and one resolved ZIP, district or city. Ask only for missing essentials.                             |
 | Can a particular fit be checked? | Use supplied ages and attendance. Otherwise show published limits and offer refinement. Never present an unchecked fit as confirmed. |
-| Can a price be calculated? | Calculate supported components independently. Keep the rate, inclusions and open charges when the final total is unknown. |
+| Can a price be calculated?       | Calculate supported components independently. Keep the rate, inclusions and open charges when the final total is unknown.            |
 
 - Keep child count, ages, adult count, food, interests, adult plans, budget, time and duration optional. Preserve zero adults, unanswered values, explicit clears and flexibility. Reject malformed supplied data with field-specific issues. Never reject a search simply because an optional value is absent.
 - Count participating children including the birthday child once. “Our daughter and five friends” gives six. Show the interpretation and allow correction. Never add one to a stated total. Leave an ambiguous count blank. If both an exact count and complete age list are supplied, validate their consistency. An inclusive range supplies bounds, not individual ages.
@@ -69,36 +69,36 @@ Use the [shared draft](../ARCHITECTURE.md#planner-and-interaction-model) and val
 ### Evaluation contract
 
 ```typescript
-type Eligibility = 'eligible' | 'needsConfirmation' | 'excluded'
+type Eligibility = 'eligible' | 'needsConfirmation' | 'excluded';
 
 interface CriterionMatch {
-  criterion: Criterion
-  strength: 'preferred' | 'important' | 'required'
-  match: 'strong' | 'partial' | 'unknown' | 'mismatch'
-  reasonCode: ReasonCode
-  evidenceIds: string[]
+  criterion: Criterion;
+  strength: 'preferred' | 'important' | 'required';
+  match: 'strong' | 'partial' | 'unknown' | 'mismatch';
+  reasonCode: ReasonCode;
+  evidenceIds: string[];
 }
 
 interface OfferingEvaluation {
-  venueId: string
-  offeringId: string
-  eligibility: Eligibility
-  matches: CriterionMatch[]
-  requirements: VenueRequirement[]
-  price: PriceEstimate
-  uncertainties: UnresolvedFact[]
-  bookingAvailability: 'unconfirmed'
+  venueId: string;
+  offeringId: string;
+  eligibility: Eligibility;
+  matches: CriterionMatch[];
+  requirements: VenueRequirement[];
+  price: PriceEstimate;
+  uncertainties: UnresolvedFact[];
+  bookingAvailability: 'unconfirmed';
 }
 ```
 
 Use closed criterion and reason codes with typed parameters. Each venue requirement carries its published terms, evidence IDs and check result (satisfied, contradicted, unresolved or unchecked). Each unresolved fact identifies what to ask, who can answer (parent or venue), its evidence and whether it blocks a mandatory check. Reasons must explain numbers such as requested attendance, maximum capacity or excess cost. English wording belongs in the presentation layer.
 
-| Situation | Result |
-|---|---|
-| Confirmed admission violation, closure, archived record or proven failure of an explicit requirement | Excluded, even when other facts are unknown |
-| No hard failure but a necessary check is unresolved | Needs confirmation with the specific question |
-| Missing optional family input | Leave that check open. Show published conditions and any provable constraints. |
-| Advisory mismatch, uncertain wish, price unavailable without a cap or booking slot unconfirmed | Remain eligible unless another mandatory condition fails |
+| Situation                                                                                            | Result                                                                         |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Confirmed admission violation, closure, archived record or proven failure of an explicit requirement | Excluded, even when other facts are unknown                                    |
+| No hard failure but a necessary check is unresolved                                                  | Needs confirmation with the specific question                                  |
+| Missing optional family input                                                                        | Leave that check open. Show published conditions and any provable constraints. |
+| Advisory mismatch, uncertain wish, price unavailable without a cap or booking slot unconfirmed       | Remain eligible unless another mandatory condition fails                       |
 
 A partial match cannot satisfy a required condition by score. Separate a proven shortfall from an unresolved fact. No score threshold removes an eligible option.
 
@@ -125,13 +125,13 @@ Use whichever documented rules apply. If the count is missing, display the ratio
 
 **An unknown adult count does not independently prevent a recommendation.** Display the minimum supervision requirement and request confirmation only when another mandatory condition depends on attendance.
 
-| Requirement | Adult count | Result |
-|---|---:|---|
-| Minimum one adult | Unknown | Recommended with condition |
-| Minimum one adult | 0 | Excluded |
-| One adult per five children, ten children | 1 | Excluded |
-| One adult per five children, ten children | 2 | Satisfied |
-| Missing supervision policy | Unknown | Needs confirmation when safe participation or a required adult arrangement depends on it |
+| Requirement                               | Adult count | Result                                                                                   |
+| ----------------------------------------- | ----------: | ---------------------------------------------------------------------------------------- |
+| Minimum one adult                         |     Unknown | Recommended with condition                                                               |
+| Minimum one adult                         |           0 | Excluded                                                                                 |
+| One adult per five children, ten children |           1 | Excluded                                                                                 |
+| One adult per five children, ten children |           2 | Satisfied                                                                                |
+| Missing supervision policy                |     Unknown | Needs confirmation when safe participation or a required adult arrangement depends on it |
 
 Evaluate capacity feasibility even when attendance remains unknown. Exclude an offering if the children and mandatory supervising adults already exceed its total capacity.
 
@@ -145,12 +145,12 @@ Update both climbing offerings and their corresponding evidence excerpts.
 - Preserve the advertised child-count bounds and derive effective capacity during evaluation.
 
 | Children | Required adults | Minimum participants | Capacity outcome |
-|---:|---:|---:|---|
-| 6 | 2 | 8 | Feasible |
-| 10 | 2 | 12 | Feasible |
-| 11 | 3 | 14 | Feasible |
-| 12 | 3 | 15 | Excluded |
-| 16 | 4 | 20 | Excluded |
+| -------: | --------------: | -------------------: | ---------------- |
+|        6 |               2 |                    8 | Feasible         |
+|       10 |               2 |                   12 | Feasible         |
+|       11 |               3 |                   14 | Feasible         |
+|       12 |               3 |                   15 | Excluded         |
+|       16 |               4 |                   20 | Excluded         |
 
 These counts apply to the group package. The birthday package retains its separate ten-child maximum.
 
@@ -160,12 +160,12 @@ Use Europe/Berlin local calendar dates and native `Intl` functionality.
 
 Check inclusive validity dates and dated replacement hours or closures before weekly hours. Distinguish the following evidence.
 
-| Schedule | Evaluation |
-|---|---|
-| Fixed sessions | Test only published starts. A complete timetable ruling out the requested day excludes the offer. |
-| Flexible | Consider compatible starts within confirmed activity windows and venue hours. |
-| By arrangement | If the requested day is supported, show the arrangement condition. An unverified required start needs confirmation. |
-| Unknown | Venue opening alone cannot establish that the party is offered. Distinguish an explicit closure from incomplete coverage. |
+| Schedule       | Evaluation                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Fixed sessions | Test only published starts. A complete timetable ruling out the requested day excludes the offer.                         |
+| Flexible       | Consider compatible starts within confirmed activity windows and venue hours.                                             |
+| By arrangement | If the requested day is supported, show the arrangement condition. An unverified required start needs confirmation.       |
+| Unknown        | Venue opening alone cannot establish that the party is offered. Distinguish an explicit closure from incomplete coverage. |
 
 **Time and duration are wishes unless explicitly required.** Support start windows and duration bounds. A required start of 14:00 or duration of 120 minutes must match exactly. For a required window, evaluate all constraints on the same session. Retain alternatives to a preferred start or duration and explain the actual schedule.
 
@@ -198,13 +198,7 @@ Use integer EUR cents throughout.
 
 ```typescript
 interface PriceEstimate {
-  status:
-    | 'free'
-    | 'exact'
-    | 'minimum'
-    | 'range'
-    | 'partial'
-    | 'unknown';
+  status: 'free' | 'exact' | 'minimum' | 'range' | 'partial' | 'unknown';
 
   currency: 'EUR';
   minimumMinor: number | null;
@@ -217,14 +211,14 @@ interface PriceEstimate {
 
 ### Supported calculations
 
-| Basis | Calculation |
-|---|---|
-| Free | Explicit zero |
-| Package | Base amount plus applicable participant extras |
-| Per child | Child count multiplied by child rate |
+| Basis           | Calculation                                                              |
+| --------------- | ------------------------------------------------------------------------ |
+| Free            | Explicit zero                                                            |
+| Package         | Base amount plus applicable participant extras                           |
+| Per child       | Child count multiplied by child rate                                     |
 | Per participant | Count covered by the published tariff multiplied by the participant rate |
-| Minimum | Confirmed lower bound |
-| Range | Confirmed lower and upper amounts |
+| Minimum         | Confirmed lower bound                                                    |
+| Range           | Confirmed lower and upper amounts                                        |
 
 Filter rules by event date. Apply included headcounts before extras and minimum spending requirements before mandatory fixed fees. Guard arithmetic against overflow. Each price component identifies its rate, units, included quantity, applicable count, subtotal, evidence and whether mandatory, conditional or optional.
 
@@ -236,12 +230,12 @@ Return partial or unknown pricing when multiple applicable rules conflict.
 
 For Demo Clay Studio, the expected outcomes are as follows.
 
-| Adults | Expected outcome |
-|---|---|
+| Adults  | Expected outcome                                                    |
+| ------- | ------------------------------------------------------------------- |
 | Unknown | €220 for ten children + €8 per adult, minimum one supervising adult |
-| 1 | €228 |
-| 4 | €252 |
-| 0 | Excluded by supervision |
+| 1       | €228                                                                |
+| 4       | €252                                                                |
+| 0       | Excluded by supervision                                             |
 
 Use the mandatory supervision count to establish a provable minimum cost without assuming actual attendance.
 
@@ -260,14 +254,14 @@ Support total, per-child, per-participant and flexible budgets. Apply Preferred 
 
 Convert each target or binding budget into a comparable group amount using the relevant known count. Multiply a per-child amount by all participating children and a per-participant amount by children plus attending adults. Keep the parent’s budget basis distinct from the venue’s charging basis.
 
-| Price information | Outcome |
-|---|---|
-| No budget or flexible budget | No price restriction and no ranking advantage for cheaper offers |
-| Target met or exceeded | Keep both. Report whether it fits or by how much it exceeds the target. |
-| Unknown comparison with a target | Preserve the offer and report uncertainty |
-| Proven upper bound at or below a binding cap | Satisfied, including equality |
-| Known minimum exceeds a binding cap | Excluded |
-| Range overlaps a cap, upper cost unknown or necessary denominator missing | Needs confirmation for a binding cap |
+| Price information                                                         | Outcome                                                                 |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| No budget or flexible budget                                              | No price restriction and no ranking advantage for cheaper offers        |
+| Target met or exceeded                                                    | Keep both. Report whether it fits or by how much it exceeds the target. |
+| Unknown comparison with a target                                          | Preserve the offer and report uncertainty                               |
+| Proven upper bound at or below a binding cap                              | Satisfied, including equality                                           |
+| Known minimum exceeds a binding cap                                       | Excluded                                                                |
+| Range overlaps a cap, upper cost unknown or necessary denominator missing | Needs confirmation for a binding cap                                    |
 
 Every offering retains price information or explicit price uncertainty, including searches without a budget.
 
@@ -326,20 +320,20 @@ Every offering retains price information or explicit price uncertainty, includin
 
 Use 18 April 2027, ten children aged seven to nine and a birthday occasion.
 
-| Fixture | Expected behavior |
-|---|---|
-| Demo Clay Studio | Recommended with mandatory adult condition and partial price |
-| Demo Paper House | €160 including four adults |
-| Demo Seed Garden | Free, compatible with shortened opening hours |
-| Demo Water Lab | Excluded by dated closure |
-| Demo Puzzle Lodge | Excluded by child capacity |
-| Demo Team Arena | Excluded by minimum age |
-| Demo Story Room | Excluded by maximum age |
+| Fixture           | Expected behavior                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Demo Clay Studio  | Recommended with mandatory adult condition and partial price                                                       |
+| Demo Paper House  | €160 including four adults                                                                                         |
+| Demo Seed Garden  | Free, compatible with shortened opening hours                                                                      |
+| Demo Water Lab    | Excluded by dated closure                                                                                          |
+| Demo Puzzle Lodge | Excluded by child capacity                                                                                         |
+| Demo Team Arena   | Excluded by minimum age                                                                                            |
+| Demo Story Room   | Excluded by maximum age                                                                                            |
 | Demo Boulder Loft | Two supervising adults required. Needs confirmation until total attendance can be checked against the limit of 14. |
-| Demo Play Den | Unknown price permitted without binding budget |
-| Demo Spring Hall | Needs confirmation for mandatory cake due to conflicting evidence |
-| Demo Rhythm Shed | Needs confirmation for mandatory cake due to expired evidence |
-| Demo Old Art Shed | Excluded as archived |
+| Demo Play Den     | Unknown price permitted without binding budget                                                                     |
+| Demo Spring Hall  | Needs confirmation for mandatory cake due to conflicting evidence                                                  |
+| Demo Rhythm Shed  | Needs confirmation for mandatory cake due to expired evidence                                                      |
+| Demo Old Art Shed | Excluded as archived                                                                                               |
 
 Also test one-cent budget boundaries, split opening intervals, expired tariffs, unknown additional charges, conflicting requirements and repeated deterministic evaluation.
 

@@ -66,13 +66,13 @@
 
 Run applicable checks from the repository root. Use `npm.cmd` in Windows PowerShell. Use a dedicated `TEST_DATABASE_URL` for database-backed checks.
 
-| Change | Checks |
-|---|---|
-| Shared types, API or domain logic | `npm run build:server` and `npm test` |
-| Routes, migrations, queries or fixtures | `npm run test:integration` |
-| Prompts, interpretation or conversation state | `npm run test:evaluations` and provider integration tests |
-| Angular UI or end-to-end behavior | `npm run build` and `npm run test:e2e` |
-| Search performance or ranking | `npm run benchmark:search` plus relevant unit and integration tests |
+| Change                                        | Checks                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| Shared types, API or domain logic             | `npm run build:server` and `npm test`                               |
+| Routes, migrations, queries or fixtures       | `npm run test:integration`                                          |
+| Prompts, interpretation or conversation state | `npm run test:evaluations` and provider integration tests           |
+| Angular UI or end-to-end behavior             | `npm run build` and `npm run test:e2e`                              |
+| Search performance or ranking                 | `npm run benchmark:search` plus relevant unit and integration tests |
 
 - Add a regression test for each bug fix where practical. Assert observable behavior, including preserved values and failure recovery. Keep expected outcomes independent of recordings.
 - Review the diff and run `git diff --check`. Report checks run, failures, skipped checks and deviations. Distinguish offline results from live verification.

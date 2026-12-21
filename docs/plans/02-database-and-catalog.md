@@ -14,16 +14,16 @@ This phase contributes to [MVP milestone 1](../MVP.md#delivery-milestones). See 
 
 ### Existing implementation
 
-| Component | Current state at planning time | Phase 02 action |
-|---|---|---|
-| PostgreSQL 17.12 | Development and test databases configured | Reuse both databases |
-| PostGIS 3.7.0 | Enabled in both databases | Add spatial columns and indexes |
-| pgvector 1.0.0 | Enabled in both databases | Add a reproducible migration and vector storage |
-| Migration runner | Transactions, checksums and advisory locking | Extend the migration sequence |
-| API and shared packages | TypeScript, `pg`, Zod | Add catalog contracts and persistence |
-| Observability | Structured logging and OpenTelemetry | Extend to fixture loading |
-| Testing | Vitest and Playwright | Extend existing suites |
-| Catalog and fixtures | Absent | Implement |
+| Component               | Current state at planning time               | Phase 02 action                                 |
+| ----------------------- | -------------------------------------------- | ----------------------------------------------- |
+| PostgreSQL 17.12        | Development and test databases configured    | Reuse both databases                            |
+| PostGIS 3.7.0           | Enabled in both databases                    | Add spatial columns and indexes                 |
+| pgvector 1.0.0          | Enabled in both databases                    | Add a reproducible migration and vector storage |
+| Migration runner        | Transactions, checksums and advisory locking | Extend the migration sequence                   |
+| API and shared packages | TypeScript, `pg`, Zod                        | Add catalog contracts and persistence           |
+| Observability           | Structured logging and OpenTelemetry         | Extend to fixture loading                       |
+| Testing                 | Vitest and Playwright                        | Extend existing suites                          |
+| Catalog and fixtures    | Absent                                       | Implement                                       |
 
 Only `0001_postgis.sql` is recorded in both migration histories.
 
@@ -48,10 +48,10 @@ flowchart LR
 
 Add two immutable migrations and leave `0001_postgis.sql` unchanged.
 
-| Migration | Responsibility |
-|---|---|
-| `0002_pgvector.sql` | Enable `vector` if necessary and verify availability |
-| `0003_catalog.sql` | Create the six catalog tables, constraints and indexes |
+| Migration           | Responsibility                                         |
+| ------------------- | ------------------------------------------------------ |
+| `0002_pgvector.sql` | Enable `vector` if necessary and verify availability   |
+| `0003_catalog.sql`  | Create the six catalog tables, constraints and indexes |
 
 ### Table relationships
 
@@ -120,61 +120,61 @@ PostgreSQL enforces keys, nullability, scalar bounds and checks within a row. Th
 
 #### `places`
 
-| Column | PostgreSQL type | Required | Key or meaning |
-|---|---|---|---|
-| `id` | `text` | Yes | PK, stable location lookup ID |
-| `market` | `text` | Yes | Catalog scope, initially `de-bonn` |
-| `kind` | `text` | Yes | `city`, `district` or `postalCode` |
-| `canonical_name` | `text` | Yes | Display name of the reference location |
-| `aliases` | `text[]` | Yes | Alternate names, default empty array |
-| `parent_id` | `text` | No | FK → `places.id`, required only for a district |
-| `postal_code` | `text` | No | Five digits for a postal center, otherwise null |
-| `reference_point` | `geography(Point,4326)` | Yes | Origin for an approximate straight-line distance |
+| Column            | PostgreSQL type         | Required | Key or meaning                                   |
+| ----------------- | ----------------------- | -------- | ------------------------------------------------ |
+| `id`              | `text`                  | Yes      | PK, stable location lookup ID                    |
+| `market`          | `text`                  | Yes      | Catalog scope, initially `de-bonn`               |
+| `kind`            | `text`                  | Yes      | `city`, `district` or `postalCode`               |
+| `canonical_name`  | `text`                  | Yes      | Display name of the reference location           |
+| `aliases`         | `text[]`                | Yes      | Alternate names, default empty array             |
+| `parent_id`       | `text`                  | No       | FK → `places.id`, required only for a district   |
+| `postal_code`     | `text`                  | No       | Five digits for a postal center, otherwise null  |
+| `reference_point` | `geography(Point,4326)` | Yes      | Origin for an approximate straight-line distance |
 
 Reject self-parenting. Verify that every district's parent is a city in the same market. Allow ambiguous names and aliases. Use one reference point per market and postal code. Keep postal codes as text to preserve leading zeros.
 
 #### `venues`
 
-| Column | PostgreSQL type | Required | Key or meaning |
-|---|---|---|---|
-| `id` | `text` | Yes | PK, stable across name and address corrections |
-| `name` | `text` | Yes | Official venue name |
-| `admin_place_id` | `text` | Yes | FK → `places.id`, most specific verified district or city |
-| `street_address` | `text` | Yes | Public venue address including house number |
-| `postal_code` | `text` | No | Address field, independent of which postal centers the demo covers |
-| `location` | `geography(Point,4326)` | Yes | Venue point for distance filtering |
-| `timezone` | `text` | Yes | IANA zone, `Europe/Berlin` for Bonn |
-| `description` | `text` | No | Source-backed summary of activities, atmosphere and facilities |
-| `description_language` | `text` | No | `de` or `en` for the MVP |
-| `description_hash` | `text` | No | SHA-256 of normalized description text, 64 lowercase hex characters |
-| `amenities` | `jsonb` | No | Verified facilities and on-site adult options |
-| `weekly_hours` | `jsonb` | No | Local opening intervals by weekday |
-| `date_exceptions` | `jsonb` | No | Local dates with closures or replacement hours |
-| `last_verified_at` | `timestamptz` | Yes | Last successful identity and location verification |
-| `archived_at` | `timestamptz` | No | Null while active |
+| Column                 | PostgreSQL type         | Required | Key or meaning                                                      |
+| ---------------------- | ----------------------- | -------- | ------------------------------------------------------------------- |
+| `id`                   | `text`                  | Yes      | PK, stable across name and address corrections                      |
+| `name`                 | `text`                  | Yes      | Official venue name                                                 |
+| `admin_place_id`       | `text`                  | Yes      | FK → `places.id`, most specific verified district or city           |
+| `street_address`       | `text`                  | Yes      | Public venue address including house number                         |
+| `postal_code`          | `text`                  | No       | Address field, independent of which postal centers the demo covers  |
+| `location`             | `geography(Point,4326)` | Yes      | Venue point for distance filtering                                  |
+| `timezone`             | `text`                  | Yes      | IANA zone, `Europe/Berlin` for Bonn                                 |
+| `description`          | `text`                  | No       | Source-backed summary of activities, atmosphere and facilities      |
+| `description_language` | `text`                  | No       | `de` or `en` for the MVP                                            |
+| `description_hash`     | `text`                  | No       | SHA-256 of normalized description text, 64 lowercase hex characters |
+| `amenities`            | `jsonb`                 | No       | Verified facilities and on-site adult options                       |
+| `weekly_hours`         | `jsonb`                 | No       | Local opening intervals by weekday                                  |
+| `date_exceptions`      | `jsonb`                 | No       | Local dates with closures or replacement hours                      |
+| `last_verified_at`     | `timestamptz`           | Yes      | Last successful identity and location verification                  |
+| `archived_at`          | `timestamptz`           | No       | Null while active                                                   |
 
 Require description, language and hash together or all three null. A description requires matching venue evidence. Validate point coordinates before constructing either geography column in longitude/latitude order. A city lookup includes venues assigned directly to the city and those assigned to its districts. A postal lookup uses the distance from the reference point, even when the venue has a different postal code.
 
 #### `offerings`
 
-| Column | PostgreSQL type | Required | Key or meaning |
-|---|---|---|---|
-| `id` | `text` | Yes | PK, stable package identity |
-| `venue_id` | `text` | Yes | FK → `venues.id` |
-| `title` | `text` | Yes | Package name as published |
-| `format_id` | `text` | Yes | Canonical format, for example a private workshop |
-| `occasion_ids` | `text[]` | Yes | Supported event types, for example birthdays |
-| `interest_ids` | `text[]` | No | Verified interests, for example painting |
-| `min_age`, `max_age` | `smallint` | No | Inclusive ages in years |
-| `min_children`, `max_children` | `integer` | No | Child headcount bounds |
-| `min_participants`, `max_participants` | `integer` | No | Total headcount bounds including adults |
-| `duration_minutes` | `integer` | No | Positive workshop duration when fixed |
-| `valid_from`, `valid_until` | `date` | No | Inclusive local dates for this package |
-| `schedule` | `jsonb` | No | Package-specific days and start times subject to venue closures |
-| `supervision` | `jsonb` | No | Adult minimum, ratios and whether adults may leave the activity |
-| `food_policy` | `jsonb` | No | Independent catering, outside meal and birthday cake rules |
-| `price_rules` | `jsonb` | No | Dated price terms, basis, included counts, extras, minimums and mandatory fees |
-| `archived_at` | `timestamptz` | No | Null while active. The parent venue must also be active |
+| Column                                 | PostgreSQL type | Required | Key or meaning                                                                 |
+| -------------------------------------- | --------------- | -------- | ------------------------------------------------------------------------------ |
+| `id`                                   | `text`          | Yes      | PK, stable package identity                                                    |
+| `venue_id`                             | `text`          | Yes      | FK → `venues.id`                                                               |
+| `title`                                | `text`          | Yes      | Package name as published                                                      |
+| `format_id`                            | `text`          | Yes      | Canonical format, for example a private workshop                               |
+| `occasion_ids`                         | `text[]`        | Yes      | Supported event types, for example birthdays                                   |
+| `interest_ids`                         | `text[]`        | No       | Verified interests, for example painting                                       |
+| `min_age`, `max_age`                   | `smallint`      | No       | Inclusive ages in years                                                        |
+| `min_children`, `max_children`         | `integer`       | No       | Child headcount bounds                                                         |
+| `min_participants`, `max_participants` | `integer`       | No       | Total headcount bounds including adults                                        |
+| `duration_minutes`                     | `integer`       | No       | Positive workshop duration when fixed                                          |
+| `valid_from`, `valid_until`            | `date`          | No       | Inclusive local dates for this package                                         |
+| `schedule`                             | `jsonb`         | No       | Package-specific days and start times subject to venue closures                |
+| `supervision`                          | `jsonb`         | No       | Adult minimum, ratios and whether adults may leave the activity                |
+| `food_policy`                          | `jsonb`         | No       | Independent catering, outside meal and birthday cake rules                     |
+| `price_rules`                          | `jsonb`         | No       | Dated price terms, basis, included counts, extras, minimums and mandatory fees |
+| `archived_at`                          | `timestamptz`   | No       | Null while active. The parent venue must also be active                        |
 
 Check nonnegative counts and ages, positive duration and ordered bounds when both endpoints are known. An unknown upper limit cannot establish capacity. Keep price amounts in integer EUR cents and validate each amount as nonnegative. Store the rules for the package, leaving a family's budget and participant inputs out of the catalog.
 
@@ -182,59 +182,59 @@ For Demo Clay Studio, `duration_minutes = 120`, `min_age = 6` and `max_age = 12`
 
 #### `sources`
 
-| Column | PostgreSQL type | Required | Key or meaning |
-|---|---|---|---|
-| `id` | `text` | Yes | PK, also identifies the local fixture preview |
-| `canonical_url` | `text` | Yes | UK, one normalized page URL per source |
-| `language` | `text` | Yes | Original page language, `de` or `en` |
-| `last_checked_at` | `timestamptz` | No | Most recent attempted check |
-| `last_success_at` | `timestamptz` | No | Most recent successful check |
-| `last_failure_code` | `text` | No | Bounded failure category, cleared on success |
-| `etag`, `last_modified` | `text` | No | HTTP validators from the last successful response |
-| `content_hash` | `text` | No | SHA-256 fingerprint of the last successfully read content |
+| Column                  | PostgreSQL type | Required | Key or meaning                                            |
+| ----------------------- | --------------- | -------- | --------------------------------------------------------- |
+| `id`                    | `text`          | Yes      | PK, also identifies the local fixture preview             |
+| `canonical_url`         | `text`          | Yes      | UK, one normalized page URL per source                    |
+| `language`              | `text`          | Yes      | Original page language, `de` or `en`                      |
+| `last_checked_at`       | `timestamptz`   | No       | Most recent attempted check                               |
+| `last_success_at`       | `timestamptz`   | No       | Most recent successful check                              |
+| `last_failure_code`     | `text`          | No       | Bounded failure category, cleared on success              |
+| `etag`, `last_modified` | `text`          | No       | HTTP validators from the last successful response         |
+| `content_hash`          | `text`          | No       | SHA-256 fingerprint of the last successfully read content |
 
 Retain the last successful fingerprint and validators across failures. Resolve synthetic URLs to local previews using the source ID. Fixture loading never fetches a URL. Follow the evidence links to find every affected venue and offering.
 
 #### `evidence`
 
-| Column | PostgreSQL type | Required | Key or meaning |
-|---|---|---|---|
-| `id` | `text` | Yes | PK, stable reference for a single observation |
-| `source_id` | `text` | Yes | FK → `sources.id` |
-| `venue_id` | `text` | No | FK → `venues.id` for a venue fact |
-| `offering_id` | `text` | No | FK → `offerings.id` for a package fact |
-| `fact_key` | `text` | Yes | Canonical fact such as `description` or `food.outsideCake` |
-| `normalized_value` | `jsonb` | Yes | Typed value of the observed fact |
-| `excerpt` | `text` | Yes | Supporting quotation in the original language |
-| `observed_at` | `timestamptz` | Yes | Observation time |
-| `verification_method` | `text` | Yes | How the fact was confirmed, initially `fixture` |
-| `expires_at` | `timestamptz` | Yes | Time at which this fact requires rechecking |
-| `superseded_by_id` | `text` | No | FK → `evidence.id` of a newer observation |
+| Column                | PostgreSQL type | Required | Key or meaning                                             |
+| --------------------- | --------------- | -------- | ---------------------------------------------------------- |
+| `id`                  | `text`          | Yes      | PK, stable reference for a single observation              |
+| `source_id`           | `text`          | Yes      | FK → `sources.id`                                          |
+| `venue_id`            | `text`          | No       | FK → `venues.id` for a venue fact                          |
+| `offering_id`         | `text`          | No       | FK → `offerings.id` for a package fact                     |
+| `fact_key`            | `text`          | Yes      | Canonical fact such as `description` or `food.outsideCake` |
+| `normalized_value`    | `jsonb`         | Yes      | Typed value of the observed fact                           |
+| `excerpt`             | `text`          | Yes      | Supporting quotation in the original language              |
+| `observed_at`         | `timestamptz`   | Yes      | Observation time                                           |
+| `verification_method` | `text`          | Yes      | How the fact was confirmed, initially `fixture`            |
+| `expires_at`          | `timestamptz`   | Yes      | Time at which this fact requires rechecking                |
+| `superseded_by_id`    | `text`          | No       | FK → `evidence.id` of a newer observation                  |
 
 Enforce `CHECK (num_nonnulls(venue_id, offering_id) = 1)` and reject self-replacement. Validate that a replacement is newer and concerns the same source, subject and fact key. Keep conflicting observations from different sources separate. For a cake policy, link to the offering only. Its venue follows through `offerings.venue_id`.
 
 #### `venue_embeddings`
 
-| Column | PostgreSQL type | Required | Key or meaning |
-|---|---|---|---|
-| `venue_id` | `text` | Yes | PK part 1, FK → `venues.id` |
-| `model_id` | `text` | Yes | PK part 2, versioned identifier such as `fixture-v1` |
-| `description_hash` | `text` | Yes | Hash of the exact normalized input used for this vector |
-| `embedding` | `vector(1536)` | Yes | Finite, nonzero vector |
-| `generated_at` | `timestamptz` | Yes | Generation time |
+| Column             | PostgreSQL type | Required | Key or meaning                                          |
+| ------------------ | --------------- | -------- | ------------------------------------------------------- |
+| `venue_id`         | `text`          | Yes      | PK part 1, FK → `venues.id`                             |
+| `model_id`         | `text`          | Yes      | PK part 2, versioned identifier such as `fixture-v1`    |
+| `description_hash` | `text`          | Yes      | Hash of the exact normalized input used for this vector |
+| `embedding`        | `vector(1536)`  | Yes      | Finite, nonzero vector                                  |
+| `generated_at`     | `timestamptz`   | Yes      | Generation time                                         |
 
 Use `PRIMARY KEY (venue_id, model_id)`. Generate vectors outside the write transaction. Lock the venue row and compare the current hash and active state before saving a result. Invalidate outdated vectors in the same transaction that changes or clears the description. Never persist parent query text or query vectors.
 
 ### Indexes and deletion rules
 
-| Access path | Planned index |
-|---|---|
-| Postal center lookup | Unique B-tree on `places (market, postal_code)` for postal centers |
-| City and district membership | B-trees on `places (parent_id)` and `venues (admin_place_id)` |
-| Distance filter | GiST on `venues (location)` |
-| Active packages by venue | B-tree on `offerings (venue_id)` where `archived_at IS NULL` |
-| Facts by subject | B-trees on `evidence (venue_id, fact_key)` and `evidence (offering_id, fact_key)`, each limited to its non-null subject |
-| Source refresh | B-tree on `evidence (source_id)`. The unique URL constraint indexes `sources.canonical_url` |
+| Access path                  | Planned index                                                                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Postal center lookup         | Unique B-tree on `places (market, postal_code)` for postal centers                                                      |
+| City and district membership | B-trees on `places (parent_id)` and `venues (admin_place_id)`                                                           |
+| Distance filter              | GiST on `venues (location)`                                                                                             |
+| Active packages by venue     | B-tree on `offerings (venue_id)` where `archived_at IS NULL`                                                            |
+| Facts by subject             | B-trees on `evidence (venue_id, fact_key)` and `evidence (offering_id, fact_key)`, each limited to its non-null subject |
+| Source refresh               | B-tree on `evidence (source_id)`. The unique URL constraint indexes `sources.canonical_url`                             |
 
 Primary keys already index identity lookups. Defer approximate vector indexes until the Phase 05 benchmark demonstrates a need. Preserve catalog and evidence history by restricting deletion of referenced rows. Only derived embeddings may cascade on physical venue deletion. Normal catalog retirement sets `archived_at`.
 
@@ -268,14 +268,14 @@ Run the relevant checks after each milestone. Record results and deviations in t
 - [x] Cover the inventory and scenarios below with synthetic data and local evidence.
 - [x] Use the [demo clock](../MVP.md#demo-runbook) of 1 April 2027 at 10:00 Europe/Berlin and demonstration date of 18 April 2027.
 
-| Inventory | Minimum coverage |
-|---|---|
-| Venues | 20 synthetic venues |
-| Offerings | 30 distinct offerings |
+| Inventory  | Minimum coverage                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| Venues     | 20 synthetic venues                                                                                    |
+| Offerings  | 30 distinct offerings                                                                                  |
 | Categories | Five, including creative workshops, sports, outdoor activities, indoor play and educational activities |
-| Geography | Bonn, districts, aliases and postal reference points |
-| Evidence | Attributable local source material for factual claims |
-| Languages | English and German descriptions and excerpts |
+| Geography  | Bonn, districts, aliases and postal reference points                                                   |
+| Evidence   | Attributable local source material for factual claims                                                  |
+| Languages  | English and German descriptions and excerpts                                                           |
 
 Include the following deliberate test scenarios.
 
@@ -335,17 +335,17 @@ Use parameterized vector values through the existing PostgreSQL driver. No embed
 
 ## 4. Affected components and interfaces
 
-| Location | Changes |
-|---|---|
-| `database/migrations/` | pgvector and catalog migrations |
-| `database/fixtures/` | Synthetic Bonn catalog, evidence and deterministic embedding fixtures |
-| `packages/shared/src/` | Catalog schemas, domain identifiers and types |
-| `apps/api/src/db/` | Migration diagnostics and readiness |
-| `apps/api/src/catalog/` | Validation, import, persistence, embedding backfill and fixture CLI |
-| `tests/unit/` | Validation, hashing and embedding tests |
-| `tests/integration/` | Migration, persistence, spatial and vector tests |
-| `package.json` | `fixtures:load` command |
-| `README.md` and `docs/` | Setup, architecture, decisions, roadmap and implementation evidence |
+| Location                | Changes                                                               |
+| ----------------------- | --------------------------------------------------------------------- |
+| `database/migrations/`  | pgvector and catalog migrations                                       |
+| `database/fixtures/`    | Synthetic Bonn catalog, evidence and deterministic embedding fixtures |
+| `packages/shared/src/`  | Catalog schemas, domain identifiers and types                         |
+| `apps/api/src/db/`      | Migration diagnostics and readiness                                   |
+| `apps/api/src/catalog/` | Validation, import, persistence, embedding backfill and fixture CLI   |
+| `tests/unit/`           | Validation, hashing and embedding tests                               |
+| `tests/integration/`    | Migration, persistence, spatial and vector tests                      |
+| `package.json`          | `fixtures:load` command                                               |
+| `README.md` and `docs/` | Setup, architecture, decisions, roadmap and implementation evidence   |
 
 ### Public interface changes
 
@@ -355,24 +355,24 @@ The only new user-facing interface is `npm run fixtures:load`. Existing health e
 
 Run relevant tests after each milestone, followed by the complete verification suite. Use the existing separate `TEST_DATABASE_URL` safeguards for database tests.
 
-| Test area | Required result |
-|---|---|
-| Migration | Fresh installation, upgrade, repeat execution, checksum rejection and rollback pass |
-| Schema | Invalid references, bounds and duplicate identities are rejected |
-| Place hierarchy | A district links to a city in the same market. Reject a district cycle or a venue assigned to a postal center |
-| Shared venue | Two offerings can share a venue and model vector while retaining different prices and age limits |
-| Evidence integrity | Reject rows with zero or two subjects. Preserve the old row on replacement and reject replacements targeting another subject |
-| Description integrity | Reject incomplete description, language and hash combinations or a description without venue evidence |
-| Fixture loading | At least 20 venues, 30 offerings and five categories with stable repeat loads |
-| Data isolation | Non-fixture records survive reloads and failed imports |
-| Geography | Coordinates round-trip correctly and PostGIS boundary calculations are verified |
-| Evidence | Facts retain valid provenance and superseded evidence remains available |
-| Embeddings | Correct dimensions, model isolation, invalidation, retry and stale-write protection |
-| Vector mathematics | Identical, orthogonal and opposite vectors score approximately 1, 0 and −1 |
-| Import concurrency | Overlapping fixture loads cannot corrupt the catalog |
-| Privacy | No sensitive fixture content appears in telemetry |
-| Regression | Existing API health, browser readiness and retry tests remain green |
-| Offline operation | Zero external provider requests and zero provider expenditure |
+| Test area             | Required result                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Migration             | Fresh installation, upgrade, repeat execution, checksum rejection and rollback pass                                          |
+| Schema                | Invalid references, bounds and duplicate identities are rejected                                                             |
+| Place hierarchy       | A district links to a city in the same market. Reject a district cycle or a venue assigned to a postal center                |
+| Shared venue          | Two offerings can share a venue and model vector while retaining different prices and age limits                             |
+| Evidence integrity    | Reject rows with zero or two subjects. Preserve the old row on replacement and reject replacements targeting another subject |
+| Description integrity | Reject incomplete description, language and hash combinations or a description without venue evidence                        |
+| Fixture loading       | At least 20 venues, 30 offerings and five categories with stable repeat loads                                                |
+| Data isolation        | Non-fixture records survive reloads and failed imports                                                                       |
+| Geography             | Coordinates round-trip correctly and PostGIS boundary calculations are verified                                              |
+| Evidence              | Facts retain valid provenance and superseded evidence remains available                                                      |
+| Embeddings            | Correct dimensions, model isolation, invalidation, retry and stale-write protection                                          |
+| Vector mathematics    | Identical, orthogonal and opposite vectors score approximately 1, 0 and −1                                                   |
+| Import concurrency    | Overlapping fixture loads cannot corrupt the catalog                                                                         |
+| Privacy               | No sensitive fixture content appears in telemetry                                                                            |
+| Regression            | Existing API health, browser readiness and retry tests remain green                                                          |
+| Offline operation     | Zero external provider requests and zero provider expenditure                                                                |
 
 ```powershell
 npm.cmd run build
@@ -411,14 +411,14 @@ The fixture file stores leading vector components and the provider fills the rem
 
 ## 6. Risks and explicit exclusions
 
-| Risk | Mitigation |
-|---|---|
-| Fixture reload accidentally modifies unrelated records | Reserved fixture identities, ownership checks and transactional writes |
-| JSONB becomes difficult to query | Keep frequent search predicates in relational columns |
-| Stale vectors produce incorrect similarity | Transactional invalidation and hash verification before persistence |
-| Synthetic embeddings create misleading confidence | Verify mechanics and ordering only. Evaluate real semantic quality separately |
-| Premature optimization complicates the schema | Use exact vector comparisons and measure performance in Phase 05 |
-| Missing pgvector on another installation | Reproducible migration and precise setup diagnostics |
+| Risk                                                   | Mitigation                                                                    |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Fixture reload accidentally modifies unrelated records | Reserved fixture identities, ownership checks and transactional writes        |
+| JSONB becomes difficult to query                       | Keep frequent search predicates in relational columns                         |
+| Stale vectors produce incorrect similarity             | Transactional invalidation and hash verification before persistence           |
+| Synthetic embeddings create misleading confidence      | Verify mechanics and ordering only. Evaluate real semantic quality separately |
+| Premature optimization complicates the schema          | Use exact vector comparisons and measure performance in Phase 05              |
+| Missing pgvector on another installation               | Reproducible migration and precise setup diagnostics                          |
 
 **Explicitly excluded from Phase 02**
 

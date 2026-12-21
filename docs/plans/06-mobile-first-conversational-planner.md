@@ -65,29 +65,29 @@ Each supplied criterion has one accessible entry in the summary. Select its body
 
 Use one field editor per related group. **Done** validates and commits together. **Cancel** discards temporary values. Allow editing strength in place and provide **Review priorities** in the full sheet for bulk changes with Save and Cancel. Show non-default importance with words or a labeled icon. Keep ranking weights private.
 
-| Editor | Rules and examples |
-|---|---|
-| Occasion and date | Birthday or hosted group activity. Show an unambiguous English date. Retain the calendar day through date entry, display and submission. |
-| Area | Show the interpreted scope before searching. Manual ZIP and district selections are preferred. Show widening or return actions for the current area. Keep this choice independent of wish strengths. |
-| Children | “Children attending, including the birthday child” for birthdays. Explain the five friends plus one calculation while it applies. Accept a range or one age per child. A changed count that conflicts with a list needs a correction or explicit clear. Do not invent ages. |
-| Adults | Blank means unknown. Zero is explicit. Record staying together, some adults spending time separately, or all adults separate on site only when requested. |
-| Activities | Select multiple known interest IDs with individual strengths. Offer a separate editable activity description for semantic matching. Free text supports Nice to have and Important. |
-| Food | Keep “Bring food” general and “Bring cake” independent. Allow snacks, drinks, meals, cake and catering separately. Replace the general wish when the parent specifies snacks or meals. Clarify which item must be allowed before enforcing a general food requirement. |
-| Budget | Support flexible, total, per child and per participant. Convert EUR to integer cents without rounding extra digits. Clarify ambiguous units. Distinguish an empty budget, flexibility and zero. |
-| Start and duration | Allow exact values and bounded or one-sided windows. Use equal endpoints for an exact value. Enforce an exact match only when required. |
+| Editor             | Rules and examples                                                                                                                                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Occasion and date  | Birthday or hosted group activity. Show an unambiguous English date. Retain the calendar day through date entry, display and submission.                                                                                                                                    |
+| Area               | Show the interpreted scope before searching. Manual ZIP and district selections are preferred. Show widening or return actions for the current area. Keep this choice independent of wish strengths.                                                                        |
+| Children           | “Children attending, including the birthday child” for birthdays. Explain the five friends plus one calculation while it applies. Accept a range or one age per child. A changed count that conflicts with a list needs a correction or explicit clear. Do not invent ages. |
+| Adults             | Blank means unknown. Zero is explicit. Record staying together, some adults spending time separately, or all adults separate on site only when requested.                                                                                                                   |
+| Activities         | Select multiple known interest IDs with individual strengths. Offer a separate editable activity description for semantic matching. Free text supports Nice to have and Important.                                                                                          |
+| Food               | Keep “Bring food” general and “Bring cake” independent. Allow snacks, drinks, meals, cake and catering separately. Replace the general wish when the parent specifies snacks or meals. Clarify which item must be allowed before enforcing a general food requirement.      |
+| Budget             | Support flexible, total, per child and per participant. Convert EUR to integer cents without rounding extra digits. Clarify ambiguous units. Distinguish an empty budget, flexibility and zero.                                                                             |
+| Start and duration | Allow exact values and bounded or one-sided windows. Use equal endpoints for an exact value. Enforce an exact match only when required.                                                                                                                                     |
 
 Map **Nice to have**, **Important** and **Must have** to `preferred`, `important` and `required`. A new wish defaults to Nice to have. Explain that Important changes order, while a Must have removes confirmed conflicts and puts unresolved cases under **Needs confirmation**. Use **Around €250**, **Try hard to stay within €250** and **Maximum €250** for the three budget strengths. Counts, ages, occasion and date are facts, with no importance control.
 
 ### When to search
 
-| Parent action | Effect |
-|---|---|
-| Send a clear planning request or ask to search | Apply the validated changes. Search once if ready. Otherwise remember the request and ask for the missing essentials together. |
-| Answer the final clarification in chat or its contextual picker | Show the resolved values and resume that request once. A calendar day commits immediately. |
-| Send a clear refinement of current results | Update the badges and search once using the updated draft. Discard obsolete responses. |
-| Fill the standalone form, edit, remove, undo or change priorities | Commit once and refresh automatically if the three essentials are present. |
-| Type, cancel an editor, send an unsupported message or repeat an unchanged preference | Do not search. Preserve the last usable plan. Allow an explicit retry. |
-| Accept widening, return to the original area, or load more | Perform only the indicated search operation. No interpretation request. |
+| Parent action                                                                         | Effect                                                                                                                         |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Send a clear planning request or ask to search                                        | Apply the validated changes. Search once if ready. Otherwise remember the request and ask for the missing essentials together. |
+| Answer the final clarification in chat or its contextual picker                       | Show the resolved values and resume that request once. A calendar day commits immediately.                                     |
+| Send a clear refinement of current results                                            | Update the badges and search once using the updated draft. Discard obsolete responses.                                         |
+| Fill the standalone form, edit, remove, undo or change priorities                     | Commit once and refresh automatically if the three essentials are present.                                                     |
+| Type, cancel an editor, send an unsupported message or repeat an unchanged preference | Do not search. Preserve the last usable plan. Allow an explicit retry.                                                         |
+| Accept widening, return to the original area, or load more                            | Perform only the indicated search operation. No interpretation request.                                                        |
 
 A contextual picker belongs to the active question only. Older questions cannot resume searches. Clear pending intent on completion, cancellation, reset or supersession. A complete saved form starts a search automatically.
 
@@ -107,13 +107,13 @@ Keep a consistent reading order across all cards.
 
 For the sample birthday, Clay Studio allows meals and cake and requires an adult to stay. Paper House allows cake, prohibits outside meals and has no confirmed snack policy. Show all three facts when the parent asks to bring food and cake. An uncertain snack policy does not prove a prohibition.
 
-| Evidence and calculation | Example card text |
-|---|---|
-| Known package and adult rate, attendance unresolved | **From €228** · €220 for up to 10 children + €8 per adult · One adult must stay |
-| Adult charge unknown for tote bag painting | **€96 for 6 children** · €16 per child · Adult price unknown |
-| Paper House includes four adults | **€160 package** · Groups of 6–10 children · 4 adults included · €4 per additional adult |
-| Four adults at Clay Studio, €250 target | **€252 estimated total** · €2 above your target |
-| Other supported prices | **Free**, **€180–€230 estimated**, or **Ask venue for pricing**, as supported |
+| Evidence and calculation                            | Example card text                                                                        |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Known package and adult rate, attendance unresolved | **From €228** · €220 for up to 10 children + €8 per adult · One adult must stay          |
+| Adult charge unknown for tote bag painting          | **€96 for 6 children** · €16 per child · Adult price unknown                             |
+| Paper House includes four adults                    | **€160 package** · Groups of 6–10 children · 4 adults included · €4 per additional adult |
+| Four adults at Clay Studio, €250 target             | **€252 estimated total** · €2 above your target                                          |
+| Other supported prices                              | **Free**, **€180–€230 estimated**, or **Ask venue for pricing**, as supported            |
 
 The evaluator can return `partial` for both a known rate with unknown attendance and an unknown rate. Inspect `unresolvedCharges` and the relevant components before choosing the label. Use “From” only for a defensible minimum with known applicable rates. Never turn a component subtotal into a group total. A target allows an overrun. A maximum excludes a proven overrun and separates unresolved affordability.
 
@@ -125,13 +125,13 @@ Use reviewed English copy keyed to the exact supported fixture description or hi
 
 Show up to three actions in the latest turn, ordered by usefulness. Prioritize a blocking question the parent can answer, a relevant change to restrictive criteria, then an optional refinement. Examples include **Add adult count**, **Review budget**, **Cake is enough**, **Choose interests** and **Change date**. Use only returned facts and the current draft. Open the relevant editor with a clear proposed change. Never apply weaker conditions without consent or predict unverified gains.
 
-| Current outcome | What to show |
-|---|---|
-| Recommendations plus open checks | Lead with suitable venues. Separate uncertain activities, name the unresolved condition and identify whether the parent or venue can answer. |
-| No recommendations, some uncertain offers | Lead with **Needs confirmation** and its total activity count. Show these cards immediately. For required snacks, explain that permission remains unverified. |
-| No options in either group | Use relevant `limitingReasons` and offer the appropriate editor. For five children suggest reviewing group size. For an incompatible day offer another date. Never assume a different count or promise results on another day. |
-| Missing or ambiguous place | Ask the parent to select or correct the area. An unsupported ZIP is a coverage gap. Offer a named area or the supported Bonn area. |
-| Unsupported chat, offline interpreter or search failure | Explain which action failed. Preserve the message, draft and last successful cards. Offer manual editing or retry. A failed request never counts as an empty search. |
+| Current outcome                                         | What to show                                                                                                                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Recommendations plus open checks                        | Lead with suitable venues. Separate uncertain activities, name the unresolved condition and identify whether the parent or venue can answer.                                                                                   |
+| No recommendations, some uncertain offers               | Lead with **Needs confirmation** and its total activity count. Show these cards immediately. For required snacks, explain that permission remains unverified.                                                                  |
+| No options in either group                              | Use relevant `limitingReasons` and offer the appropriate editor. For five children suggest reviewing group size. For an incompatible day offer another date. Never assume a different count or promise results on another day. |
+| Missing or ambiguous place                              | Ask the parent to select or correct the area. An unsupported ZIP is a coverage gap. Offer a named area or the supported Bonn area.                                                                                             |
+| Unsupported chat, offline interpreter or search failure | Explain which action failed. Preserve the message, draft and last successful cards. Offer manual editing or retry. A failed request never counts as an empty search.                                                           |
 
 Exclusion reasons can overlap and include other occasions. Do not sum the counts, derive a specific minimum from a reason code, or claim a single cause without evidence. Consolidate common questions once per result group while keeping each card’s material uncertainty visible.
 
@@ -170,44 +170,44 @@ flowchart TD
     F --> J
 ```
 
-| Responsibility | Proposed components under `apps/web/src/app` |
-|---|---|
-| Planner state | Page-scoped `planner/planner-state` owns the reactive form, draft revision, applied snapshot, pending question and reversible area change. `preference-badges`, `preference-editor`, `priority-editor` and `location-picker` bind to it. |
-| Conversation | `conversation/conversation` renders turns, earlier summaries and current results. `composer` owns unsent text. Keep temporary editors, focus and disclosure state with the component using them. |
+| Responsibility          | Proposed components under `apps/web/src/app`                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Planner state           | Page-scoped `planner/planner-state` owns the reactive form, draft revision, applied snapshot, pending question and reversible area change. `preference-badges`, `preference-editor`, `priority-editor` and `location-picker` bind to it.         |
+| Conversation            | `conversation/conversation` renders turns, earlier summaries and current results. `composer` owns unsent text. Keep temporary editors, focus and disclosure state with the component using them.                                                 |
 | Search and presentation | `search/search-client` handles cancellation, validation and paging. `results` and `widening-suggestion` use the applied snapshot. `offerings/offering-card`, `price-summary`, `offering-details` and `source-preview` render the returned facts. |
 
 Use standalone components, native inputs and dialogs, reactive forms and signals. A second store or dynamic UI protocol would duplicate known fields and their validation. Keep one page-memory session. Reset cancels outstanding requests, closes editors and clears the draft, transcript, lookup cache, pending actions, results and undo state. Reload also starts fresh. No family data in browser storage, navigation state, shareable URLs or new database tables.
 
 ### Public interfaces
 
-| Interface | Phase 06 change |
-|---|---|
-| `POST /api/plan` | New JSON request and reply for the recorded birthday flow. The browser applies a validated patch and controls search submission. |
-| `GET /api/places?q=…` | Keep the strict JSON response. Add `X-Default-Postal-Radius-Km` on successful responses from the configured server value. This supplies the ZIP scope label before a manual search without a settings request. |
-| `POST /api/search` | Same request, cursor and NDJSON `results` then `done` events. Add `needsConfirmationOfferingCount` from the full local uncertain list before pagination. No extra query. Keep existing eligible venue and offering counts. |
+| Interface             | Phase 06 change                                                                                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/plan`      | New JSON request and reply for the recorded birthday flow. The browser applies a validated patch and controls search submission.                                                                                           |
+| `GET /api/places?q=…` | Keep the strict JSON response. Add `X-Default-Postal-Radius-Km` on successful responses from the configured server value. This supplies the ZIP scope label before a manual search without a settings request.             |
+| `POST /api/search`    | Same request, cursor and NDJSON `results` then `done` events. Add `needsConfirmationOfferingCount` from the full local uncertain list before pagination. No extra query. Keep existing eligible venue and offering counts. |
 
 Implement the planning schema in `packages/shared/src/planning.ts` and export it from the shared package. Keep the recorded replies and interpretation function together under `apps/api/src/planning`. Use existing Fastify validation, correlation and safe error conventions.
 
 ```typescript
 type PendingQuestion =
-  | { kind: 'essentials', missing: ('occasion' | 'date' | 'location')[], resumeSearch: boolean }
-  | { kind: 'groupBudget' }
+  | { kind: 'essentials'; missing: ('occasion' | 'date' | 'location')[]; resumeSearch: boolean }
+  | { kind: 'groupBudget' };
 
 interface PlanRequest {
-  message: string
-  criteria: EventDraft
-  revision: number
-  pendingQuestion?: PendingQuestion
-  hasCurrentResults: boolean
+  message: string;
+  criteria: EventDraft;
+  revision: number;
+  pendingQuestion?: PendingQuestion;
+  hasCurrentResults: boolean;
 }
 
 interface PlanResponse {
-  revision: number
-  outcome: 'updated' | 'clarification' | 'unsupported'
-  patch: EventDraftPatch
-  reply: string
-  pendingQuestion?: PendingQuestion
-  searchRequested: boolean
+  revision: number;
+  outcome: 'updated' | 'clarification' | 'unsupported';
+  patch: EventDraftPatch;
+  reply: string;
+  pendingQuestion?: PendingQuestion;
+  searchRequested: boolean;
 }
 ```
 
@@ -230,15 +230,15 @@ interface PlanResponse {
 
 Each milestone ends with its own checks. Follow [AGENTS.md](../../AGENTS.md), update this record during implementation and record deviations before moving on.
 
-| Milestone | Work and independently verifiable exit |
-|---|---|
-| 6.1 · Mobile shell and draft | Add the proposed forms dependency and lockfile entry. Adapt the shell, scoped styles, header, readiness, conversation, summary and reset. Unit-test revision and clear behavior. Build the web app and adapt the shell Playwright assertions to retain outage, retry and accessibility coverage. |
-| 6.2 · Complete manual planning | Implement all editors, priorities, undo, place resolution and radius header. Verify manual completion with only three essentials. Test money, zero, cross-field validation, aliases, ZIP configuration, ambiguous inputs and request cancellation. |
-| 6.3 · Recorded birthday conversation | Add the planning contract, recorded route and intent handling. Verify fixture replay, unsupported input, pending clarifications, stale responses and manual override. Confirm exactly one search submission for the final recorded answer using a controlled client. |
-| 6.4 · Real results and pricing | Add the uncertain count, browser validation, real search client, ordered cards, local illustrations and reviewed English copy. Verify the count across pages and the price matrix against fixtures. Load the fixture catalog for Playwright and complete the chat and manual journeys against the API. |
-| 6.5 · Details and original sources | Present full terms, cost calculation, evidence and local preview. Test missing and mismatched sources, safely rendered excerpts, focus return and zero additional requests. |
-| 6.6 · Refinement and recovery | Implement contextual suggestions, history summaries, paging, widening and empty, uncertain, stale and error states. Exercise delayed work, interrupted streams, retry, HTTP 409, reversible scope and a long conversation. |
-| 6.7 · Verification and documentation | Run all applicable suites and performance checks. Review the mobile and desktop layouts, record the tested revision, results, limitations and decisions, and update the roadmap, README and implementation status. Leave Phase 07 work separate. |
+| Milestone                            | Work and independently verifiable exit                                                                                                                                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 6.1 · Mobile shell and draft         | Add the proposed forms dependency and lockfile entry. Adapt the shell, scoped styles, header, readiness, conversation, summary and reset. Unit-test revision and clear behavior. Build the web app and adapt the shell Playwright assertions to retain outage, retry and accessibility coverage.       |
+| 6.2 · Complete manual planning       | Implement all editors, priorities, undo, place resolution and radius header. Verify manual completion with only three essentials. Test money, zero, cross-field validation, aliases, ZIP configuration, ambiguous inputs and request cancellation.                                                     |
+| 6.3 · Recorded birthday conversation | Add the planning contract, recorded route and intent handling. Verify fixture replay, unsupported input, pending clarifications, stale responses and manual override. Confirm exactly one search submission for the final recorded answer using a controlled client.                                   |
+| 6.4 · Real results and pricing       | Add the uncertain count, browser validation, real search client, ordered cards, local illustrations and reviewed English copy. Verify the count across pages and the price matrix against fixtures. Load the fixture catalog for Playwright and complete the chat and manual journeys against the API. |
+| 6.5 · Details and original sources   | Present full terms, cost calculation, evidence and local preview. Test missing and mismatched sources, safely rendered excerpts, focus return and zero additional requests.                                                                                                                            |
+| 6.6 · Refinement and recovery        | Implement contextual suggestions, history summaries, paging, widening and empty, uncertain, stale and error states. Exercise delayed work, interrupted streams, retry, HTTP 409, reversible scope and a long conversation.                                                                             |
+| 6.7 · Verification and documentation | Run all applicable suites and performance checks. Review the mobile and desktop layouts, record the tested revision, results, limitations and decisions, and update the roadmap, README and implementation status. Leave Phase 07 work separate.                                                       |
 
 For end-to-end tests, extend the existing `scripts/dev.mjs --test` path to run the catalog loader after successful migrations and before starting the API. Require the existing `testDatabase()` safeguard, use only its isolated test connection and the reserved fixture namespace, and stop on loader failure. Keep the ordinary development startup unchanged. Block external traffic in Playwright. Use Vitest for pure state, presentation and contract tests and the existing integration database for Fastify and search checks.
 
@@ -248,16 +248,16 @@ For end-to-end tests, extend the existing `scripts/dev.mjs --test` path to run t
 
 Replay with the original synthetic Bonn catalog and demo clock. Use Sunday 18 April 2027 unless stated. The family row uses the **general** food wish and a separate cake wish. Apply each variation independently to that row. These counts were checked against the local evaluator during planning. They are test expectations, never UI constants or evidence of a finished browser journey.
 
-| Search | Eligible venues | Activities needing confirmation |
-|---|---:|---:|
-| Manual birthday, Bonn and date only | 20 | 0 |
-| Family of six children aged 7–10, food and cake preferred | 17 | 1 |
-| Five children | 0 | 0 |
-| Monday 19 April | 0 | 0 |
-| Outside meals mandatory, cake preferred | 5 | 1 |
-| Outside snacks mandatory, cake preferred | 0 | 18 |
-| €250 total maximum, adults unknown | 2 | 15 |
-| €250 total maximum, four adults | 5 | 11 |
+| Search                                                    | Eligible venues | Activities needing confirmation |
+| --------------------------------------------------------- | --------------: | ------------------------------: |
+| Manual birthday, Bonn and date only                       |              20 |                               0 |
+| Family of six children aged 7–10, food and cake preferred |              17 |                               1 |
+| Five children                                             |               0 |                               0 |
+| Monday 19 April                                           |               0 |                               0 |
+| Outside meals mandatory, cake preferred                   |               5 |                               1 |
+| Outside snacks mandatory, cake preferred                  |               0 |                              18 |
+| €250 total maximum, adults unknown                        |               2 |                              15 |
+| €250 total maximum, four adults                           |               5 |                              11 |
 
 ### Parent journeys and failure cases
 
@@ -296,12 +296,12 @@ Implemented milestones 6.1–6.7 in the working tree based on `e52d006`. Only `@
 
 Windows, Intel Core i7-8700, 16 GiB RAM, Node 24.19.0, local PostgreSQL and Chromium. Browser requests outside the test origin were blocked.
 
-| Command | Result |
-|---|---|
-| `npm.cmd run build` | Server and Angular production build passed |
-| `npm.cmd test` | 86 passed |
-| `npm.cmd run test:integration` | 25 passed, including the fixture matrix and a 7.5 km header check |
-| `npm.cmd run test:e2e` | 18 passed across desktop and mobile, including a delayed search, keyboard submission, larger text, reduced motion and artwork inspection |
+| Command                        | Result                                                                                                                                                                                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm.cmd run build`            | Server and Angular production build passed                                                                                                                                                                                                            |
+| `npm.cmd test`                 | 86 passed                                                                                                                                                                                                                                             |
+| `npm.cmd run test:integration` | 25 passed, including the fixture matrix and a 7.5 km header check                                                                                                                                                                                     |
+| `npm.cmd run test:e2e`         | 18 passed across desktop and mobile, including a delayed search, keyboard submission, larger text, reduced motion and artwork inspection                                                                                                              |
 | `npm.cmd run benchmark:search` | Passed on 10,000 offerings. Two warm-ups and 20 measurements per case. Database p95 was 253 ms city-wide, 216 ms with semantics, 198 ms for Beuel, 262 ms for Bad Godesberg and 7 ms for mandatory Beuel. Alternative split queries peaked at 341 ms. |
 
 Browser timing for a birthday in Bonn on 18 April 2027 used one warm-up and ten measurements per viewport. With performance.now() and animation frames, the final desktop and mobile p95 measurements were respectively 34.1 and 34.1 ms for an occasion edit and 50.7 and 51.2 ms from the last recorded answer to rendered cards. These measure local fixture performance. Playwright also checked footer height at 375 × 812, tested reflow down to 320 px and captured all eight artwork variants.

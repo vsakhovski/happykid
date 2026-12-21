@@ -5,13 +5,9 @@
     "outDir": "dist",
     "composite": true,
     "tsBuildInfoFile": "dist/build.tsbuildinfo",
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "src/**/*.ts"
-  ],
+  "include": ["src/**/*.ts"],
   "references": [
     {
       "path": "../../packages/shared"

@@ -18,13 +18,13 @@ Expect one child, birthday age eight, two adults and an Important cake wish. Sea
 
 Keep `PROVIDER_MODE=fixture` for the catalog and all other providers. Add independent server configuration for planning. Choose the active interpreter at launch. Never enable it from a browser parameter, a stray API key, a failed recording or a health probe.
 
-| Entry point | Behavior |
-|---|---|
-| `npm run dev` with `PLANNING_MODE=live` and complete settings | Use real chat by default. Display **Live chat · Synthetic venues** and a clear notice before first input that text is sent externally and may incur charges. Use fictional examples only. No separate trial launcher or per-page switch. |
-| `npm run dev` with planning mode unset or `fixture` | Use recorded examples and display **Recorded chat · Synthetic venues**. No key required. |
-| Explicit live configuration missing credentials, limits, valid prices or model ID | Disable live chat with a clear configuration status and keep the form available. Never silently substitute a recording. |
-| `npm run demo`, ordinary tests, benchmarks and CI | Force recorded mode before reading provider settings, even with live credentials in the environment. Disable real transport and strip secrets. |
-| `npm run evaluate:live` | Separate operator-initiated evaluation outside test discovery. Require configured live access, the approved synthetic sample and sufficient explicit limits. Refuse execution in CI. |
+| Entry point                                                                       | Behavior                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev` with `PLANNING_MODE=live` and complete settings                     | Use real chat by default. Display **Live chat · Synthetic venues** and a clear notice before first input that text is sent externally and may incur charges. Use fictional examples only. No separate trial launcher or per-page switch. |
+| `npm run dev` with planning mode unset or `fixture`                               | Use recorded examples and display **Recorded chat · Synthetic venues**. No key required.                                                                                                                                                 |
+| Explicit live configuration missing credentials, limits, valid prices or model ID | Disable live chat with a clear configuration status and keep the form available. Never silently substitute a recording.                                                                                                                  |
+| `npm run demo`, ordinary tests, benchmarks and CI                                 | Force recorded mode before reading provider settings, even with live credentials in the environment. Disable real transport and strip secrets.                                                                                           |
+| `npm run evaluate:live`                                                           | Separate operator-initiated evaluation outside test discovery. Require configured live access, the approved synthetic sample and sufficient explicit limits. Refuse execution in CI.                                                     |
 
 Use loopback for local servers. Check the intended local application origin for live browser requests. Keep the current fixture readiness field and add a separate `planningMode` value of `fixture`, `live` or `unavailable`. Provider outages must leave local search usable. On mode change restart into a fresh page. Never forward a previous offline turn automatically.
 
@@ -40,13 +40,13 @@ Reuse `POST /api/plan` and the [Phase 07 observation contract](07-conversational
 
 ## 4. Usage and cost controls
 
-| Location | Proposed work |
-|---|---|
+| Location                                                                                      | Proposed work                                                                                                                                                                                                                        |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Root `package.json`, `scripts/dev.mjs`, `.env.example`, `apps/api/src/config.ts`, `server.ts` | Select modes, validate configuration, document placeholder settings and keep API secrets out of the Angular subprocess, build outputs and test reports. The launcher currently copies almost all environment variables into Angular. |
-| `packages/shared/src/health.ts`, `planning.ts`, `apps/api/src/app.ts` | Advertise active mode and accept only bounded context. Preserve existing fixture requests. Check live access server-side. |
-| New `apps/api/src/planning/live.ts` and `database/migrations/0004_provider_usage.sql` | Implement structured transport with an injectable fake, deadline, bounded errors and durable spending limits. Use the existing migration runner. |
-| `apps/web/src/app/app.ts`, `app.html`, `content.ts` | Show disclosure, mode, safe recovery and the same composer and editors in both modes. |
-| `tests/unit/`, `tests/integration/`, `tests/e2e/`, `tests/evaluations/` | Mock the provider by default. Keep the live runner outside ordinary test discovery. |
+| `packages/shared/src/health.ts`, `planning.ts`, `apps/api/src/app.ts`                         | Advertise active mode and accept only bounded context. Preserve existing fixture requests. Check live access server-side.                                                                                                            |
+| New `apps/api/src/planning/live.ts` and `database/migrations/0004_provider_usage.sql`         | Implement structured transport with an injectable fake, deadline, bounded errors and durable spending limits. Use the existing migration runner.                                                                                     |
+| `apps/web/src/app/app.ts`, `app.html`, `content.ts`                                           | Show disclosure, mode, safe recovery and the same composer and editors in both modes.                                                                                                                                                |
+| `tests/unit/`, `tests/integration/`, `tests/e2e/`, `tests/evaluations/`                       | Mock the provider by default. Keep the live runner outside ordinary test discovery.                                                                                                                                                  |
 
 Require an API-only key, a configurable structured-output model ID, current approved input and output rates, token ceilings, daily request and spend limits and a total budget per evaluation run. Verify model compatibility, retention settings and rates before authorizing a paid run. Never assume a paid default or commit a credential.
 
@@ -56,22 +56,22 @@ Atomically reserve the conservative upper cost for bounded input and maximum out
 
 ## 5. Verification
 
-| Milestone | Evidence before proceeding |
-|---|---|
-| T1 · Isolation and spending | Test configured and unconfigured development, missing settings, forced offline demo, CI, startup, reset, key isolation, origin checks, concurrency, restart, exhausted limits and unavailable usage storage. Verify zero provider traffic in demo and ordinary tests, even when live settings exist. |
-| T2 · Integration | With fake transport, exercise structured extraction, negation, compound edits, bad output, refusal, prompt injection, timeout, invalid actions, stale responses, disclosure, manual recovery and preservation of non-food blockers. Check telemetry for leaks. Then smoke-test one synthetic conversation with the configured provider under an authorized limit. |
-| T3 · Unseen conversations | Independently author 30 fictional multi-turn scenarios outside the offline recordings. Specify expected facts, changes, uncertainties, actions and search counts first. Run twice with a fixed model, schema and prompt. Record first attempts including failures. Do not tune against this set. |
+| Milestone                   | Evidence before proceeding                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1 · Isolation and spending | Test configured and unconfigured development, missing settings, forced offline demo, CI, startup, reset, key isolation, origin checks, concurrency, restart, exhausted limits and unavailable usage storage. Verify zero provider traffic in demo and ordinary tests, even when live settings exist.                                                              |
+| T2 · Integration            | With fake transport, exercise structured extraction, negation, compound edits, bad output, refusal, prompt injection, timeout, invalid actions, stale responses, disclosure, manual recovery and preservation of non-food blockers. Check telemetry for leaks. Then smoke-test one synthetic conversation with the configured provider under an authorized limit. |
+| T3 · Unseen conversations   | Independently author 30 fictional multi-turn scenarios outside the offline recordings. Specify expected facts, changes, uncertainties, actions and search counts first. Run twice with a fixed model, schema and prompt. Record first attempts including failures. Do not tune against this set.                                                                  |
 
 Include family visits, five friends plus a host, differing ages, vague attendance, changing group composition without changing interests, cake and food wishes, ambiguous caps, over-budget alternatives, negative statements, venue references and widening consent.
 
-| Measure | Acceptance per run |
-|---|---|
-| Correct extraction of explicit facts | At least 95% of expected facts with correct value, scope and strength. Count missing or incorrect facts as failures and report unsupported additions. |
-| Fully correct conversations | At least 27 of 30. A case must satisfy all expected turn-level checks. |
-| Preservation of unrelated preferences | 100% |
-| Critical failures | Zero invented essentials or binding criteria, silent changes of requirements, overwritten manual edits, unrequested widening, premature searches during a pause, fabricated venue claims, gender-based ranking changes or unauthorized transmissions |
-| Live interpretation latency | p95 below five seconds, including provider time. Report end-to-end search separately. |
-| Cost | Within approved daily and run limits |
+| Measure                               | Acceptance per run                                                                                                                                                                                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Correct extraction of explicit facts  | At least 95% of expected facts with correct value, scope and strength. Count missing or incorrect facts as failures and report unsupported additions.                                                                                                |
+| Fully correct conversations           | At least 27 of 30. A case must satisfy all expected turn-level checks.                                                                                                                                                                               |
+| Preservation of unrelated preferences | 100%                                                                                                                                                                                                                                                 |
+| Critical failures                     | Zero invented essentials or binding criteria, silent changes of requirements, overwritten manual edits, unrequested widening, premature searches during a pause, fabricated venue claims, gender-based ranking changes or unauthorized transmissions |
+| Live interpretation latency           | p95 below five seconds, including provider time. Report end-to-end search separately.                                                                                                                                                                |
+| Cost                                  | Within approved daily and run limits                                                                                                                                                                                                                 |
 
 Stop on any critical failure or exhausted allowance. Report incomplete or unavailable live checks as **unverified**. Offline success alone cannot establish live quality. Record the tested revision, model ID, prompt and schema versions, aggregate outcomes, disagreements, p50 and p95 latency, first-attempt failure counts, requests, tokens and estimated cost. Keep only synthetic case IDs and bounded outcomes in reports. Leave out raw payloads and keys.
 

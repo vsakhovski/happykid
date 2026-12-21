@@ -16,9 +16,7 @@
             "index": "src/index.html",
             "tsConfig": "tsconfig.json",
             "outputPath": "dist/web",
-            "styles": [
-              "src/styles.css"
-            ]
+            "styles": ["src/styles.css"]
           },
           "configurations": {
             "development": {
@@ -31,8 +29,15 @@
           "builder": "@angular/build:dev-server",
           "options": {
             "buildTarget": "web:build:development",
-              "prebundle": {"exclude":["@happykid/shared","@happykid/shared/planning","@happykid/shared/search","@happykid/shared/criteria"]},
-              "proxyConfig": "proxy.conf.mjs"
+            "prebundle": {
+              "exclude": [
+                "@happykid/shared",
+                "@happykid/shared/planning",
+                "@happykid/shared/search",
+                "@happykid/shared/criteria"
+              ]
+            },
+            "proxyConfig": "proxy.conf.mjs"
           }
         }
       }

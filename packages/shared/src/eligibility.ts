@@ -5,12 +5,39 @@ import { compareBudget, estimatePrice, type PriceEstimate } from './pricing.js';
 
 export type Eligibility = 'eligible' | 'alternative' | 'needsConfirmation' | 'excluded';
 export type Match = 'strong' | 'partial' | 'unknown' | 'mismatch';
-export type Criterion = 'ageGuidance' | 'interest' | 'catering' | 'outsideMeals' | 'outsideCake'
-  | 'outsideSnacks' | 'outsideDrinks' | 'bringOwnFood' | 'adultPlan' | 'startTime' | 'duration' | 'budget';
-export type ReasonCode = 'inactive' | 'occasion' | 'admission_age' | 'child_capacity'
-  | 'total_capacity' | 'supervision' | 'age_guidance' | 'interest' | 'food_policy'
-  | 'adult_arrangement' | 'validity' | 'closed' | 'schedule' | 'start_time' | 'duration'
-  | 'price' | 'budget' | 'adult_count' | 'child_count';
+export type Criterion =
+  | 'ageGuidance'
+  | 'interest'
+  | 'catering'
+  | 'outsideMeals'
+  | 'outsideCake'
+  | 'outsideSnacks'
+  | 'outsideDrinks'
+  | 'bringOwnFood'
+  | 'adultPlan'
+  | 'startTime'
+  | 'duration'
+  | 'budget';
+export type ReasonCode =
+  | 'inactive'
+  | 'occasion'
+  | 'admission_age'
+  | 'child_capacity'
+  | 'total_capacity'
+  | 'supervision'
+  | 'age_guidance'
+  | 'interest'
+  | 'food_policy'
+  | 'adult_arrangement'
+  | 'validity'
+  | 'closed'
+  | 'schedule'
+  | 'start_time'
+  | 'duration'
+  | 'price'
+  | 'budget'
+  | 'adult_count'
+  | 'child_count';
 
 export interface CriterionMatch {
   criterion: Criterion;
@@ -22,7 +49,7 @@ export interface CriterionMatch {
   amountMinor?: number;
   excessMinor?: number;
   differenceMinutes?: number;
-  requestedWindow?: {earliest?:string;latest?:string} | {min?:number;max?:number};
+  requestedWindow?: { earliest?: string; latest?: string } | { min?: number; max?: number };
   actualMinutes?: number;
 }
 
@@ -43,7 +70,7 @@ export interface VenueRequirement {
   validUntil?: string;
   sessions?: SessionPolicy;
   durationMinutes?: number;
-  hours?: [string,string][];
+  hours?: [string, string][];
 }
 
 export interface UnresolvedFact {
@@ -56,10 +83,15 @@ export interface UnresolvedFact {
 }
 
 export function classify(requirements: VenueRequirement[], matches: CriterionMatch[]): Eligibility {
-  const required = matches.filter(m => m.strength === 'required' && m.reasonCode!=='food_policy');
-  if (requirements.some(r=>r.status==='contradicted')) return 'excluded';
-  if(required.some(m=>m.match==='mismatch'))return 'alternative';
-  if (requirements.some(r => r.status === 'unresolved') || required.some(m => m.match !== 'strong')) {
+  const required = matches.filter(
+    (m) => m.strength === 'required' && m.reasonCode !== 'food_policy',
+  );
+  if (requirements.some((r) => r.status === 'contradicted')) return 'excluded';
+  if (required.some((m) => m.match === 'mismatch')) return 'alternative';
+  if (
+    requirements.some((r) => r.status === 'unresolved') ||
+    required.some((m) => m.match !== 'strong')
+  ) {
     return 'needsConfirmation';
   }
   return 'eligible';
@@ -86,29 +118,56 @@ function bounds(requested: number | null, min?: number, max?: number): VenueRequ
   return max === undefined ? 'unresolved' : 'satisfied';
 }
 
-export interface AgeGuidance { min: number; max: number }
+export interface AgeGuidance {
+  min: number;
+  max: number;
+}
 
 export type FoodKey = keyof NonNullable<Offering['food_policy']>;
 
 // Projections contain only current, supported terms. Independent observations retain their own IDs.
 export interface OfferingFacts {
-  offer: Partial<Offering> & Pick<Offering,'id'|'venue_id'>;
-  venue: Pick<Venue,'id'|'archived_at'|'weekly_hours'|'date_exceptions'|'amenities'>;
+  offer: Partial<Offering> & Pick<Offering, 'id' | 'venue_id'>;
+  venue: Pick<Venue, 'id' | 'archived_at' | 'weekly_hours' | 'date_exceptions' | 'amenities'>;
   guidance?: AgeGuidance;
   sessions?: SessionPolicy;
-  ids: Record<'venue'|'offer'|'guidance'|'supervision'|'sessions'|'price'|'outsideCake'|'outsideMeals'|'catering', string[]> & Partial<Record<FoodKey,string[]>>;
+  ids: Record<
+    | 'venue'
+    | 'offer'
+    | 'guidance'
+    | 'supervision'
+    | 'sessions'
+    | 'price'
+    | 'outsideCake'
+    | 'outsideMeals'
+    | 'catering',
+    string[]
+  > &
+    Partial<Record<FoodKey, string[]>>;
 }
 
 export function assessAttendance(
-  criteria: EventCriteria, offer: Partial<Offering>, evidenceIds: string[],
-  guidance?: AgeGuidance, guidanceIds: string[] = [], supervisionIds = evidenceIds,
+  criteria: EventCriteria,
+  offer: Partial<Offering>,
+  evidenceIds: string[],
+  guidance?: AgeGuidance,
+  guidanceIds: string[] = [],
+  supervisionIds = evidenceIds,
 ) {
   const { childAges, childCount, adultCount } = criteria;
   const requirements: VenueRequirement[] = [];
   const matches: CriterionMatch[] = [];
   const occasions = offer.occasion_ids;
-  requirements.push({reasonCode:'occasion', evidenceIds, occasions,
-    status: !occasions ? 'unresolved' : occasions.includes(criteria.occasion) ? 'satisfied' : 'contradicted'});
+  requirements.push({
+    reasonCode: 'occasion',
+    evidenceIds,
+    occasions,
+    status: !occasions
+      ? 'unresolved'
+      : occasions.includes(criteria.occasion)
+        ? 'satisfied'
+        : 'contradicted',
+  });
 
   // Keep the supplied age list distinct from a continuous range when judging advisory overlap.
   let youngest: number | undefined;
@@ -122,172 +181,328 @@ export function assessAttendance(
     youngest = childAges.min;
     oldest = childAges.max;
   }
-  if(criteria.occasion==='birthday'&&criteria.birthdayChildAge!=null){
-    const age=criteria.birthdayChildAge;
-    youngest=Math.min(youngest??age,age);
-    oldest=Math.max(oldest??age,age);
+  if (criteria.occasion === 'birthday' && criteria.birthdayChildAge != null) {
+    const age = criteria.birthdayChildAge;
+    youngest = Math.min(youngest ?? age, age);
+    oldest = Math.max(oldest ?? age, age);
   }
-  const {min_age:min, max_age:max} = offer;
+  const { min_age: min, max_age: max } = offer;
   let ageStatus: VenueRequirement['status'] = 'unchecked';
   if (youngest !== undefined && oldest !== undefined) {
     const violation = (min !== undefined && youngest < min) || (max !== undefined && oldest > max);
-    ageStatus = violation ? 'contradicted' : min === undefined && max === undefined && !guidance
-      ? 'unresolved' : 'satisfied';
+    ageStatus = violation
+      ? 'contradicted'
+      : min === undefined && max === undefined && !guidance
+        ? 'unresolved'
+        : 'satisfied';
     let match: Match = 'unknown';
     if (guidance) {
       const overlaps = Array.isArray(childAges)
-        ? childAges.some(age => age >= guidance.min && age <= guidance.max)
+        ? childAges.some((age) => age >= guidance.min && age <= guidance.max)
         : youngest <= guidance.max && oldest >= guidance.min;
-      match = youngest >= guidance.min && oldest <= guidance.max ? 'strong' : overlaps ? 'partial' : 'mismatch';
+      match =
+        youngest >= guidance.min && oldest <= guidance.max
+          ? 'strong'
+          : overlaps
+            ? 'partial'
+            : 'mismatch';
     }
-    matches.push({criterion:'ageGuidance', strength:'preferred', match, reasonCode:'age_guidance',
-      evidenceIds:guidanceIds});
+    matches.push({
+      criterion: 'ageGuidance',
+      strength: 'preferred',
+      match,
+      reasonCode: 'age_guidance',
+      evidenceIds: guidanceIds,
+    });
   }
-  requirements.push({reasonCode:'admission_age', status:ageStatus, evidenceIds, min, max, youngest, oldest});
-  requirements.push({reasonCode:'child_capacity', evidenceIds,
-    min:offer.min_children, max:offer.max_children, requested:childCount ?? undefined,
-    status:bounds(childCount,offer.min_children,offer.max_children)});
+  requirements.push({
+    reasonCode: 'admission_age',
+    status: ageStatus,
+    evidenceIds,
+    min,
+    max,
+    youngest,
+    oldest,
+  });
+  requirements.push({
+    reasonCode: 'child_capacity',
+    evidenceIds,
+    min: offer.min_children,
+    max: offer.max_children,
+    requested: childCount ?? undefined,
+    status: bounds(childCount, offer.min_children, offer.max_children),
+  });
 
-  const {minAdults, childrenPerAdult, adultsMayLeave} = offer.supervision ?? {};
+  const { minAdults, childrenPerAdult, adultsMayLeave } = offer.supervision ?? {};
   const childFloor = childCount ?? offer.min_children ?? 0;
   // The advertised package minimum can imply a lower bound even before a count is supplied.
   const knownFloor = childrenPerAdult
-    ? Math.max(minAdults ?? 0, Math.ceil(childFloor / childrenPerAdult)) : minAdults;
-  const requiredAdults = childrenPerAdult && childCount === null ? null : knownFloor ?? null;
+    ? Math.max(minAdults ?? 0, Math.ceil(childFloor / childrenPerAdult))
+    : minAdults;
+  const requiredAdults = childrenPerAdult && childCount === null ? null : (knownFloor ?? null);
   let supervision: VenueRequirement['status'] = 'unchecked';
-  if (adultCount !== null && knownFloor !== undefined && adultCount < knownFloor) supervision = 'contradicted';
-  else if (knownFloor === undefined && !childrenPerAdult &&
-    (adultCount===0 || criteria.adultPlan?.strength==='required' || !!offer.supervision)) supervision = 'unresolved';
+  if (adultCount !== null && knownFloor !== undefined && adultCount < knownFloor)
+    supervision = 'contradicted';
+  else if (
+    knownFloor === undefined &&
+    !childrenPerAdult &&
+    (adultCount === 0 || criteria.adultPlan?.strength === 'required' || !!offer.supervision)
+  )
+    supervision = 'unresolved';
   else if (adultCount !== null && requiredAdults !== null) supervision = 'satisfied';
-  requirements.push({reasonCode:'supervision', status:supervision, evidenceIds:supervisionIds, requested:adultCount ?? undefined,
-    min:knownFloor, childrenPerAdult, adultsMayLeave});
+  requirements.push({
+    reasonCode: 'supervision',
+    status: supervision,
+    evidenceIds: supervisionIds,
+    requested: adultCount ?? undefined,
+    min: knownFloor,
+    childrenPerAdult,
+    adultsMayLeave,
+  });
 
-  const {min_participants:low, max_participants:high} = offer;
+  const { min_participants: low, max_participants: high } = offer;
   if (low !== undefined || high !== undefined) {
     const total = childCount !== null && adultCount !== null ? childCount + adultCount : null;
     // A lower bound can prove impossibility without assuming an actual attendance count.
-    const minimumAttendance = childFloor + Math.max(knownFloor ?? 0,adultCount ?? 0);
+    const minimumAttendance = childFloor + Math.max(knownFloor ?? 0, adultCount ?? 0);
     let status: VenueRequirement['status'];
     if (high !== undefined && minimumAttendance > high) status = 'contradicted';
     else if (childCount === null) status = 'unchecked';
     else if (total !== null) status = total < (low ?? 0) ? 'contradicted' : 'satisfied';
     else status = high !== undefined || minimumAttendance < (low ?? 0) ? 'unresolved' : 'satisfied';
-    requirements.push({reasonCode:'total_capacity', status, evidenceIds:[...new Set([...evidenceIds,...supervisionIds])],
-      min:low, max:high,
-      requested:total ?? undefined, minimumAttendance});
+    requirements.push({
+      reasonCode: 'total_capacity',
+      status,
+      evidenceIds: [...new Set([...evidenceIds, ...supervisionIds])],
+      min: low,
+      max: high,
+      requested: total ?? undefined,
+      minimumAttendance,
+    });
   }
-  const adultFloor = Math.max(knownFloor ?? 0,
-    childCount === null ? 0 : (offer.min_participants ?? 0)-childCount);
-  return {requirements, matches, requiredAdults, adultFloor};
+  const adultFloor = Math.max(
+    knownFloor ?? 0,
+    childCount === null ? 0 : (offer.min_participants ?? 0) - childCount,
+  );
+  return { requirements, matches, requiredAdults, adultFloor };
 }
 
-function arrangement(criteria:EventCriteria, facts:OfferingFacts, requiredAdults:number | null): Match {
-  const {adultCount,adultPlan} = criteria;
-  const {supervision} = facts.offer;
-  if (adultCount===0) return 'mismatch';
-  if (adultPlan?.value==='together') {
-    if (supervision?.adultsMayStay===false) return 'mismatch';
-    const allSupervising = requiredAdults!==null && adultCount===requiredAdults;
+function arrangement(
+  criteria: EventCriteria,
+  facts: OfferingFacts,
+  requiredAdults: number | null,
+): Match {
+  const { adultCount, adultPlan } = criteria;
+  const { supervision } = facts.offer;
+  if (adultCount === 0) return 'mismatch';
+  if (adultPlan?.value === 'together') {
+    if (supervision?.adultsMayStay === false) return 'mismatch';
+    const allSupervising = requiredAdults !== null && adultCount === requiredAdults;
     return supervision?.adultsMayStay || allSupervising ? 'strong' : 'unknown';
   }
-  const all = adultPlan?.value==='allSeparate';
-  if (supervision?.adultsMayLeave===false || (all && requiredAdults!==null && requiredAdults>0)) return 'mismatch';
-  if (!all && adultCount!==null && requiredAdults!==null && adultCount<=requiredAdults) return 'mismatch';
-  if (!supervision?.adultsMayLeave || (!all && (adultCount===null || requiredAdults===null))) return 'unknown';
-  return facts.venue.amenities?.some(a=>a==='cafe' || a==='parentLounge') ? 'strong' : 'unknown';
+  const all = adultPlan?.value === 'allSeparate';
+  if (
+    supervision?.adultsMayLeave === false ||
+    (all && requiredAdults !== null && requiredAdults > 0)
+  )
+    return 'mismatch';
+  if (!all && adultCount !== null && requiredAdults !== null && adultCount <= requiredAdults)
+    return 'mismatch';
+  if (!supervision?.adultsMayLeave || (!all && (adultCount === null || requiredAdults === null)))
+    return 'unknown';
+  return facts.venue.amenities?.some((a) => a === 'cafe' || a === 'parentLounge')
+    ? 'strong'
+    : 'unknown';
 }
 
-export function assessPreferences(criteria:EventCriteria, facts:OfferingFacts, requiredAdults:number | null) {
-  const {offer,ids} = facts;
-  const matches:CriterionMatch[] = [];
-  for (const criterion of ['catering','outsideMeals','outsideCake','outsideSnacks','outsideDrinks'] as const) {
+export function assessPreferences(
+  criteria: EventCriteria,
+  facts: OfferingFacts,
+  requiredAdults: number | null,
+) {
+  const { offer, ids } = facts;
+  const matches: CriterionMatch[] = [];
+  for (const criterion of [
+    'catering',
+    'outsideMeals',
+    'outsideCake',
+    'outsideSnacks',
+    'outsideDrinks',
+  ] as const) {
     const strength = criteria.food?.[criterion];
     if (!strength) continue;
     const allowed = offer.food_policy?.[criterion];
-    matches.push({criterion,strength,reasonCode:'food_policy',evidenceIds:ids[criterion]??[],
-      match:allowed===undefined ? 'unknown' : allowed ? 'strong' : 'mismatch'});
+    matches.push({
+      criterion,
+      strength,
+      reasonCode: 'food_policy',
+      evidenceIds: ids[criterion] ?? [],
+      match: allowed === undefined ? 'unknown' : allowed ? 'strong' : 'mismatch',
+    });
   }
   if (criteria.food?.bringOwnFood && !criteria.food.outsideMeals && !criteria.food.outsideSnacks) {
-    const {outsideMeals, outsideSnacks}=offer.food_policy??{};
-    matches.push({criterion:'bringOwnFood',strength:criteria.food.bringOwnFood,reasonCode:'food_policy',
-      evidenceIds:[...ids.outsideMeals,...ids.outsideSnacks??[]],
-      match:outsideMeals ? 'strong' : outsideSnacks ? 'partial' :
-        outsideMeals===false && outsideSnacks===false ? 'mismatch' : 'unknown'});
+    const { outsideMeals, outsideSnacks } = offer.food_policy ?? {};
+    matches.push({
+      criterion: 'bringOwnFood',
+      strength: criteria.food.bringOwnFood,
+      reasonCode: 'food_policy',
+      evidenceIds: [...ids.outsideMeals, ...(ids.outsideSnacks ?? [])],
+      match: outsideMeals
+        ? 'strong'
+        : outsideSnacks
+          ? 'partial'
+          : outsideMeals === false && outsideSnacks === false
+            ? 'mismatch'
+            : 'unknown',
+    });
   }
   if (criteria.adultPlan) {
-    matches.push({criterion:'adultPlan',strength:criteria.adultPlan.strength, reasonCode:'adult_arrangement',
-      value:criteria.adultPlan.value, match:arrangement(criteria,facts,requiredAdults),
-      evidenceIds:[...new Set([...ids.venue,...ids.supervision])]});
+    matches.push({
+      criterion: 'adultPlan',
+      strength: criteria.adultPlan.strength,
+      reasonCode: 'adult_arrangement',
+      value: criteria.adultPlan.value,
+      match: arrangement(criteria, facts, requiredAdults),
+      evidenceIds: [...new Set([...ids.venue, ...ids.supervision])],
+    });
   }
   for (const interest of criteria.interests) {
     // An unlisted tag alone cannot prove that the venue prohibits a requested activity.
-    matches.push({criterion:'interest',strength:interest.strength,value:interest.value,
-      reasonCode:'interest',evidenceIds:ids.offer,
-      match:offer.interest_ids?.includes(interest.value) ? 'strong' : 'unknown'});
+    matches.push({
+      criterion: 'interest',
+      strength: interest.strength,
+      value: interest.value,
+      reasonCode: 'interest',
+      evidenceIds: ids.offer,
+      match: offer.interest_ids?.includes(interest.value) ? 'strong' : 'unknown',
+    });
   }
   return matches;
 }
 
-function questions(criteria:EventCriteria, requirements:VenueRequirement[], matches:CriterionMatch[], price:PriceEstimate) {
-  const result:UnresolvedFact[] = [];
+function questions(
+  criteria: EventCriteria,
+  requirements: VenueRequirement[],
+  matches: CriterionMatch[],
+  price: PriceEstimate,
+) {
+  const result: UnresolvedFact[] = [];
   for (const rule of requirements) {
-    if (rule.status!=='unresolved') continue;
-    const needsAdults = rule.reasonCode==='total_capacity' && criteria.adultCount===null;
-    result.push({reasonCode:needsAdults ? 'adult_count' : rule.reasonCode,
-      ask:needsAdults ? 'parent' : 'venue',blocking:true,evidenceIds:rule.evidenceIds});
+    if (rule.status !== 'unresolved') continue;
+    const needsAdults = rule.reasonCode === 'total_capacity' && criteria.adultCount === null;
+    result.push({
+      reasonCode: needsAdults ? 'adult_count' : rule.reasonCode,
+      ask: needsAdults ? 'parent' : 'venue',
+      blocking: true,
+      evidenceIds: rule.evidenceIds,
+    });
   }
   for (const match of matches) {
-    if (match.match!=='unknown' && !(match.strength==='required' && match.match==='partial')) continue;
+    if (match.match !== 'unknown' && !(match.strength === 'required' && match.match === 'partial'))
+      continue;
     let code = match.reasonCode;
-    if (code==='adult_arrangement' && match.value==='someSeparate' && criteria.adultCount===null) code = 'adult_count';
-    if (code==='budget') {
+    if (
+      code === 'adult_arrangement' &&
+      match.value === 'someSeparate' &&
+      criteria.adultCount === null
+    )
+      code = 'adult_count';
+    if (code === 'budget') {
       if (price.unresolvedCharges.includes('child_count')) code = 'child_count';
       else if (price.unresolvedCharges.includes('adult_count')) code = 'adult_count';
       else code = 'price';
     }
-    const parent = code==='adult_count' || code==='child_count';
-    result.push({criterion:match.criterion, value:match.value, reasonCode:code, ask:parent ? 'parent' : 'venue',
-      blocking:match.strength==='required',evidenceIds:match.evidenceIds});
+    const parent = code === 'adult_count' || code === 'child_count';
+    result.push({
+      criterion: match.criterion,
+      value: match.value,
+      reasonCode: code,
+      ask: parent ? 'parent' : 'venue',
+      blocking: match.strength === 'required',
+      evidenceIds: match.evidenceIds,
+    });
   }
-  if (requirements.some(r=>r.reasonCode==='supervision' && r.status==='unchecked' && r.min===undefined && !r.childrenPerAdult)) {
-    result.push({reasonCode:'supervision',ask:'venue',blocking:false,evidenceIds:[]});
+  if (
+    requirements.some(
+      (r) =>
+        r.reasonCode === 'supervision' &&
+        r.status === 'unchecked' &&
+        r.min === undefined &&
+        !r.childrenPerAdult,
+    )
+  ) {
+    result.push({ reasonCode: 'supervision', ask: 'venue', blocking: false, evidenceIds: [] });
   }
-  if (price.maximumMinor===null && !matches.some(m=>m.criterion==='budget')) {
-    const reasonCode = price.unresolvedCharges.includes('child_count') ? 'child_count' :
-      price.unresolvedCharges.includes('adult_count') ? 'adult_count' : 'price';
-    result.push({reasonCode, ask:reasonCode==='price' ? 'venue' : 'parent',blocking:false,evidenceIds:price.evidenceIds});
+  if (price.maximumMinor === null && !matches.some((m) => m.criterion === 'budget')) {
+    const reasonCode = price.unresolvedCharges.includes('child_count')
+      ? 'child_count'
+      : price.unresolvedCharges.includes('adult_count')
+        ? 'adult_count'
+        : 'price';
+    result.push({
+      reasonCode,
+      ask: reasonCode === 'price' ? 'venue' : 'parent',
+      blocking: false,
+      evidenceIds: price.evidenceIds,
+    });
   }
   return result;
 }
 
 export function evaluateOffering(
-  criteria:EventCriteria, facts:OfferingFacts, day=calendarDay(criteria.date),
-):OfferingEvaluation {
-  const {offer,venue,ids} = facts;
-  const {requirements,matches,requiredAdults,adultFloor} = assessAttendance(criteria,offer,ids.offer,
-    facts.guidance,ids.guidance,ids.supervision);
+  criteria: EventCriteria,
+  facts: OfferingFacts,
+  day = calendarDay(criteria.date),
+): OfferingEvaluation {
+  const { offer, venue, ids } = facts;
+  const { requirements, matches, requiredAdults, adultFloor } = assessAttendance(
+    criteria,
+    offer,
+    ids.offer,
+    facts.guidance,
+    ids.guidance,
+    ids.supervision,
+  );
   if (venue.archived_at || offer.archived_at) {
-    requirements.push({reasonCode:'inactive',status:'contradicted',evidenceIds:[]});
+    requirements.push({ reasonCode: 'inactive', status: 'contradicted', evidenceIds: [] });
   }
-  const schedule = assessSchedule(criteria,facts,day);
+  const schedule = assessSchedule(criteria, facts, day);
   requirements.push(...schedule.requirements);
-  matches.push(...schedule.matches,...assessPreferences(criteria,facts,requiredAdults));
-  const price = estimatePrice(criteria,offer.price_rules,adultFloor,ids.price,offer.min_participants);
-  if (criteria.adultCount===null && price.components.some(c=>c.applied && (c.minimumQuantity ?? 0)>0)) {
-    price.evidenceIds = [...new Set([...price.evidenceIds,...ids.supervision,...ids.offer])];
+  matches.push(...schedule.matches, ...assessPreferences(criteria, facts, requiredAdults));
+  const price = estimatePrice(
+    criteria,
+    offer.price_rules,
+    adultFloor,
+    ids.price,
+    offer.min_participants,
+  );
+  if (
+    criteria.adultCount === null &&
+    price.components.some((c) => c.applied && (c.minimumQuantity ?? 0) > 0)
+  ) {
+    price.evidenceIds = [...new Set([...price.evidenceIds, ...ids.supervision, ...ids.offer])];
   }
-  const comparison = compareBudget(criteria,price);
+  const comparison = compareBudget(criteria, price);
   if (comparison) matches.push(comparison);
   return {
-    venueId:venue.id, offeringId:offer.id, eligibility:classify(requirements,matches),
-    matches, requirements, requiredAdults, price, bookingAvailability:'unconfirmed',
-    uncertainties:questions(criteria,requirements,matches,price),
+    venueId: venue.id,
+    offeringId: offer.id,
+    eligibility: classify(requirements, matches),
+    matches,
+    requirements,
+    requiredAdults,
+    price,
+    bookingAvailability: 'unconfirmed',
+    uncertainties: questions(criteria, requirements, matches, price),
   };
 }
 
 // The caller supplies the already scoped facts. Do not query, filter, sort or page this batch.
-export function evaluateOfferings(input:unknown, facts:readonly OfferingFacts[]):OfferingEvaluation[] {
+export function evaluateOfferings(
+  input: unknown,
+  facts: readonly OfferingFacts[],
+): OfferingEvaluation[] {
   const criteria = explorationCriteria.parse(input);
   const day = calendarDay(criteria.date);
-  return facts.map(item=>evaluateOffering(criteria,item,day));
+  return facts.map((item) => evaluateOffering(criteria, item, day));
 }

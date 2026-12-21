@@ -7,62 +7,100 @@ import { lookupPlaces } from '../../apps/api/src/geography/lookup.js';
 import { withCatalog } from './catalog-db.js';
 
 test('GET /api/places resolves the supported catalog and keeps ambiguity distinct from completion', () =>
-  withCatalog(async db => {
-    await restoreCatalog(db,await readFixtures());
+  withCatalog(async (db) => {
+    await restoreCatalog(db, await readFixtures());
     await db.query(`INSERT INTO places (id,kind,market,canonical_name,reference_point)
       VALUES ('fixture:bonn:external','city','other','Bonn','POINT(7 50)'),
              ('unrelated','city','de-bonn','Bonn','POINT(7 50)')`);
-    const app = buildApp({radius:7.5,level:'silent',check:async()=>true,lookup:q=>lookupPlaces(db,q)});
+    const app = buildApp({
+      radius: 7.5,
+      level: 'silent',
+      check: async () => true,
+      lookup: (q) => lookupPlaces(db, q),
+    });
     try {
-      async function get(q:string) {
-        const response = await app.inject('/api/places?q='+encodeURIComponent(q));
+      async function get(q: string) {
+        const response = await app.inject('/api/places?q=' + encodeURIComponent(q));
         expect(response.statusCode).toBe(200);
         expect(response.headers['cache-control']).toBe('no-store');
         expect(response.headers['x-default-postal-radius-km']).toBe('7.5');
         return placeResolution.parse(response.json());
       }
       const exact = {
-        'Bonn':[' BONN ','Bundesstadt Bonn'],
-        'Bad Godesberg':['Godesberg','Bad Godesberg'],
-        'Bonn-Zentrum':['Bonn center','Bonn centre','Zentrum','Mitte'],
-        'Beuel':['Bonn-Beuel','Beuel'],
-        '53111 Bonn':['53111','53111 Bonn'],
-        '53117 Bonn':['53117'],
+        Bonn: [' BONN ', 'Bundesstadt Bonn'],
+        'Bad Godesberg': ['Godesberg', 'Bad Godesberg'],
+        'Bonn-Zentrum': ['Bonn center', 'Bonn centre', 'Zentrum', 'Mitte'],
+        Beuel: ['Bonn-Beuel', 'Beuel'],
+        '53111 Bonn': ['53111', '53111 Bonn'],
+        '53117 Bonn': ['53117'],
       };
-      for (const [label,queries] of Object.entries(exact)) {
-        for (const query of queries) expect(await get(query)).toMatchObject({status:'resolved',places:[{label}]});
+      for (const [label, queries] of Object.entries(exact)) {
+        for (const query of queries)
+          expect(await get(query)).toMatchObject({ status: 'resolved', places: [{ label }] });
       }
-      expect(await get('Beuel-Mitte')).toMatchObject({status:'resolved',places:[{parentLabel:'Beuel'}]});
-      expect(await get('Beu')).toEqual({status:'suggestions',places:[
-        {placeId:'fixture:bonn:beuel',kind:'district',label:'Beuel',parentLabel:'Bonn'},
-        {placeId:'fixture:bonn:beuel-mitte',kind:'district',label:'Beuel-Mitte',parentLabel:'Beuel'},
-      ]});
-      expect(await get('Demo quarter')).toMatchObject({status:'ambiguous',places:[{label:'Beuel'},{label:'Bonn-Zentrum'}]});
+      expect(await get('Beuel-Mitte')).toMatchObject({
+        status: 'resolved',
+        places: [{ parentLabel: 'Beuel' }],
+      });
+      expect(await get('Beu')).toEqual({
+        status: 'suggestions',
+        places: [
+          { placeId: 'fixture:bonn:beuel', kind: 'district', label: 'Beuel', parentLabel: 'Bonn' },
+          {
+            placeId: 'fixture:bonn:beuel-mitte',
+            kind: 'district',
+            label: 'Beuel-Mitte',
+            parentLabel: 'Beuel',
+          },
+        ],
+      });
+      expect(await get('Demo quarter')).toMatchObject({
+        status: 'ambiguous',
+        places: [{ label: 'Beuel' }, { label: 'Bonn-Zentrum' }],
+      });
       expect((await get('531')).places).toHaveLength(3);
-      expect(await get('01234')).toEqual({status:'unknown',places:[],reason:'unsupported_postal_code'});
-      expect(await get('01234 Bonn')).toEqual({status:'unknown',places:[],reason:'unsupported_postal_code'});
-      expect(await get('Elsewhere')).toEqual({status:'unknown',places:[],reason:'unknown_place'});
+      expect(await get('01234')).toEqual({
+        status: 'unknown',
+        places: [],
+        reason: 'unsupported_postal_code',
+      });
+      expect(await get('01234 Bonn')).toEqual({
+        status: 'unknown',
+        places: [],
+        reason: 'unsupported_postal_code',
+      });
+      expect(await get('Elsewhere')).toEqual({
+        status: 'unknown',
+        places: [],
+        reason: 'unknown_place',
+      });
       await db.query("DELETE FROM places WHERE postal_code='53117'");
       expect((await get('53117')).status).toBe('unknown');
       expect((await get('Bonn')).status).toBe('resolved');
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   }));
 
 test('malformed lookups skip the database and dependency errors do not leak data', async () => {
-  const lookup = vi.fn(async () => { throw Object.assign(Error('SECRET'),{code:'ECONNREFUSED'}); });
-  const app = buildApp({level:'silent',check:async()=>true,lookup});
+  const lookup = vi.fn(async () => {
+    throw Object.assign(Error('SECRET'), { code: 'ECONNREFUSED' });
+  });
+  const app = buildApp({ level: 'silent', check: async () => true, lookup });
   try {
     for (const suffix of ['', '?q=', '?q=%20', '?q=a&q=b', '?q=a&radius=1', '?q=%00']) {
-      const response = await app.inject('/api/places'+suffix);
+      const response = await app.inject('/api/places' + suffix);
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toEqual({code:'invalid_query',field:'q'});
+      expect(response.json()).toEqual({ code: 'invalid_query', field: 'q' });
     }
     expect(lookup).not.toHaveBeenCalled();
-    for(const code of ['ECONNREFUSED','57014','ETIMEDOUT','unexpected']) {
-      lookup.mockRejectedValueOnce(Object.assign(Error('SECRET'),{code}));
+    for (const code of ['ECONNREFUSED', '57014', 'ETIMEDOUT', 'unexpected']) {
+      lookup.mockRejectedValueOnce(Object.assign(Error('SECRET'), { code }));
       const response = await app.inject('/api/places?q=SECRET');
-      expect(response.statusCode).toBe(code==='unexpected'?500:503);
+      expect(response.statusCode).toBe(code === 'unexpected' ? 500 : 503);
       expect(response.body).not.toContain('SECRET');
     }
-  } finally { await app.close(); }
+  } finally {
+    await app.close();
+  }
 });

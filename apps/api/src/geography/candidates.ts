@@ -1,5 +1,8 @@
 import {
-  effectiveSearchArea, geographicCriteria, type EffectiveSearchArea, type SearchLocation,
+  effectiveSearchArea,
+  geographicCriteria,
+  type EffectiveSearchArea,
+  type SearchLocation,
 } from '@happykid/shared/geography';
 import { fixturePrefix } from '../catalog/fixtures.js';
 import { cityId, market, type Database } from './lookup.js';
@@ -16,7 +19,9 @@ export interface GeographicResult {
 }
 
 export class InvalidLocation extends Error {
-  constructor() { super('Invalid or unresolved location'); }
+  constructor() {
+    super('Invalid or unresolved location');
+  }
 }
 
 type CandidateRow = {
@@ -38,10 +43,18 @@ const descendants = `,
 
 // Only fixed SQL fragments vary by mode. A strict search keeps the spatial predicate
 // in WHERE so PostgreSQL can use the location index instead of scanning the market.
-function candidateQuery(location: SearchLocation, required:boolean, radiusKm:number) {
-  const values: (string|number)[] = [market,fixturePrefix,location.placeId,location.kind,cityId];
-  const target = required || location.kind === 'city' ? 'NULL' :
-    "(SELECT id FROM places WHERE market=$1 AND id=$5 AND kind='city')";
+function candidateQuery(location: SearchLocation, required: boolean, radiusKm: number) {
+  const values: (string | number)[] = [
+    market,
+    fixturePrefix,
+    location.placeId,
+    location.kind,
+    cityId,
+  ];
+  const target =
+    required || location.kind === 'city'
+      ? 'NULL'
+      : "(SELECT id FROM places WHERE market=$1 AND id=$5 AND kind='city')";
   let membership = 'TRUE';
   if (location.kind === 'postalCode') {
     // Allow 10 nanometres for geodesic round-off at the inclusive boundary.
@@ -67,26 +80,33 @@ function candidateQuery(location: SearchLocation, required:boolean, radiusKm:num
     SELECT origin.canonical_name AS label, origin.parent_label, c.id AS venue_id, c.is_local,
            ${target} AS city_id
     FROM origin LEFT JOIN candidates c ON TRUE ORDER BY c.id`;
-  return {text,values};
+  return { text, values };
 }
 
-export async function geographicCandidates(db:Database, criteria:unknown, radiusKm:number):Promise<GeographicResult> {
+export async function geographicCandidates(
+  db: Database,
+  criteria: unknown,
+  radiusKm: number,
+): Promise<GeographicResult> {
   const parsed = geographicCriteria.safeParse(criteria);
   if (!parsed.success || !parsed.data.location) throw new InvalidLocation();
-  const {location, locationPreference} = parsed.data;
-  const query = candidateQuery(location, locationPreference==='required', radiusKm);
-  const {rows} = await db.query<CandidateRow>(query.text,query.values);
+  const { location, locationPreference } = parsed.data;
+  const query = candidateQuery(location, locationPreference === 'required', radiusKm);
+  const { rows } = await db.query<CandidateRow>(query.text, query.values);
   // A valid but empty area retains its origin, unlike an invalid or removed place.
   const origin = rows[0];
   if (!origin) throw new InvalidLocation();
   const area = effectiveSearchArea.parse({
-    mode:location.kind==='city' ? 'metroWide' : location.kind,
-    place:{...location, label:origin.label, parentLabel:origin.parent_label ?? undefined},
-    ...(location.kind==='postalCode' ? {defaultRadiusKm:radiusKm} : {}),
+    mode: location.kind === 'city' ? 'metroWide' : location.kind,
+    place: { ...location, label: origin.label, parentLabel: origin.parent_label ?? undefined },
+    ...(location.kind === 'postalCode' ? { defaultRadiusKm: radiusKm } : {}),
   });
-  const candidates = rows.flatMap(row=>row.venue_id === null ? [] :
-    [{venueId:row.venue_id, withinSelectedArea:row.is_local === true}]);
-  const result: GeographicResult = {area,candidates};
-  if (origin.city_id) result.wideningTarget = {kind:'city',placeId:origin.city_id};
+  const candidates = rows.flatMap((row) =>
+    row.venue_id === null
+      ? []
+      : [{ venueId: row.venue_id, withinSelectedArea: row.is_local === true }],
+  );
+  const result: GeographicResult = { area, candidates };
+  if (origin.city_id) result.wideningTarget = { kind: 'city', placeId: origin.city_id };
   return result;
 }

@@ -1,76 +1,242 @@
 <article>
-<ng-template #artwork><svg aria-hidden="true" viewBox="0 0 320 90" preserveAspectRatio="xMidYMid slice">
- <rect width="320" height="90" fill="#d5efea"/><circle cx="78" cy="33" r="20" fill="#ffca4c"/>
- <path d="M71 30v2m13-2v2m-9 5q4 4 8 0" fill="none" stroke="#264837" stroke-width="2.5" stroke-linecap="round"/>
- <path fill="#8bc691" d="M0 54Q46 20 162 71T320 29V90H0"/>
- <path fill="#308275" d="M0 72Q55 51 142 76T320 53V90H0"/>
- <path d="M239 23l3 9 9 3-9 3-3 9-3-9-9-3 9-3ZM108 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#fffdf3"/>
- <path [attr.d]="shape" [attr.fill]="art==='music'?'#ff8b79':art==='tote'?'#ffe195':'#ffb483'" stroke="#214c43" stroke-width="3" stroke-linejoin="round"/>
-@if(art==='creative'){
- <path d="M124 54q8-10 16 0t16 0t16 0t16 0" fill="none" stroke="#fff9dd" stroke-width="5"/>
- <circle cx="155" cy="68" r="4" fill="#b74a44"/>
- }@else if(art==='tote'){
- <path d="M160 73Q132 54 151 47Q157 46 160 52Q166 42 174 50Q181 58 160 73" fill="#e36b5f"/>
- }
-</svg></ng-template>
-<div class="picture"><ng-container *ngTemplateOutlet="artwork"/></div>
-<div class="compact">
- <strong class="quote">{{total}}<small>{{qualifier}}</small></strong>
- <small>{{c.name}}</small><h3>{{c.title}}</h3>
- <p [class.warn]="!!warning">{{warning||teaser}}</p>
- <button (click)="detail.showModal()">View details <span aria-hidden="true">→</span></button>
-</div>
-<div class="inside">
-<small>{{c.featured?'Featured · ':''}}{{c.name}}</small><h3>{{c.title}}</h3>
-<p>{{c.district}} · {{day(date())}} · {{slot}}<br>Confirm availability with the venue</p>
-@if(description){<p class="story">{{description}}</p>}
-@for(r of rules;track r.reasonCode){<span class="tag">{{labels[r.reasonCode]}} {{range(r.min,r.max)}}</span>}
-@if(c.guidance){<p>Recommended ages {{range(c.guidance.min,c.guidance.max)}}</p>}
-@for(m of c.matches;track $index){
-
- @if(!m.criterion.startsWith('outside')&&m.criterion!=='bringOwnFood'&&m.criterion!=='catering'){
- @if(m.excessMinor){<p class="warn">{{excess(m.excessMinor,m.strength==='required')}}</p>}
- @else if(m.differenceMinutes){<p class="warn">{{labels[m.criterion]}} · {{m.differenceMinutes}} min outside your request</p>}
- @else if(m.match!=='unknown'){<p [class.warn]="m.match!=='strong'">{{m.criterion==='interest'?m.value:labels[m.criterion]}} · {{m.match==='strong'?'Matches':m.match==='partial'?'Partial fit':'Different from your wish'}}</p>}
- }}
-@if(allowed){<p>✓ {{allowed}}</p>}
-@for(p of policies;track p.key){@if(p.show&&!p.value){<p class="warn">{{p.text}}</p>}}
-<b>{{supervision}}</b>
-@for(q of c.uncertainties;track $index){@if(q.blocking||q.criterion==='adultPlan'||q.criterion==='startTime'||q.criterion==='duration'){<p class="warn">{{q.ask==='parent'?'Please specify':'Ask the venue about'}} {{q.criterion==='interest'?q.value:labels[q.reasonCode==='adult_count'||q.reasonCode==='child_count'?q.reasonCode:q.criterion||q.reasonCode] || 'the terms'}}</p>}}
-<div class="cost"><strong>{{price(c.price)}}</strong>
-@for(r of rates;track $index){@if(r.visible){<div>{{r.text}}</div>}}
-@for(u of c.price.unresolvedCharges;track u){<div>{{u==='adult_rate'?'Adult price unknown':u==='adult_count'?'Final total depends on adult count':u.replaceAll('_',' ')+' to confirm'}}</div>}
-</div>
-<button (click)="detail.showModal()">View details</button>
-@if(c.source&&preview.length){<button class="link" (click)="source.showModal()">{{c.source.kind==='offer'?'Original offer':c.source.kind==='birthday'?'Birthday information':'Venue website'}}</button>}
-@else{<p>No verified source available</p>}
-</div>
-<dialog class="activity" #detail aria-label="Activity details"><button class="close" (click)="detail.close()">Close</button>
-<div class="hero"><ng-container *ngTemplateOutlet="artwork"/></div>
-<small>{{c.name}} · {{c.district}}</small>
-<h2>{{c.title}}</h2><p class="story">{{description||teaser}}</p>
-<p>{{c.address}}</p><p>{{day(date())}} · {{slot}} · Confirm availability</p>
-@if(warning){<p class="warn">{{warning}}</p>}<div class="estimate"><strong>{{price(c.price)}}</strong>
-@for(r of rates;track $index){<p>{{r.text}}{{r.detail}}</p>}
-@for(u of c.price.unresolvedCharges;track u){<p>{{u==='adult_rate'?'Adult price unknown':u==='adult_count'?'Final total depends on adult count':u.replaceAll('_',' ')+' to confirm'}}</p>}
-</div>
-<h3>Your group</h3>
-@if(c.guidance){<p>Recommended ages {{range(c.guidance.min,c.guidance.max)}}</p>}
-@for(m of c.matches;track $index){
- @if(m.excessMinor){<p class="warn">{{excess(m.excessMinor,m.strength==='required')}}</p>}
- @else if(m.differenceMinutes){<p class="warn">{{labels[m.criterion]}} · {{m.differenceMinutes}} min outside your request</p>}
- @else if(m.match==='mismatch'||m.match==='partial'){<p class="warn">{{labels[m.criterion]}} · {{m.match==='partial'?'Partial fit':'Different from your wish'}}</p>}
-}
-@for(r of rules;track r.reasonCode){<p>{{labels[r.reasonCode]}} {{range(r.min,r.max)}}</p>}
-<p>{{supervision}}{{adultRules?' · '+adultRules:''}}</p>
-@if(c.amenities?.length){<p>Facilities · {{amenities}}</p>}
-<h3>Food and drinks</h3>@for(p of policies;track p.key){<p>{{p.text}}</p>}
-<p>Venue provides · {{provided||'Ask venue'}}</p>
-@if(c.source&&preview.length){<button class="primary" (click)="source.showModal()">{{c.source.kind==='offer'?'Original offer':c.source.kind==='birthday'?'Birthday information':'Venue website'}}</button>}
-@for(q of c.uncertainties;track $index){<p>{{q.ask==='venue'?'Ask venue':'Specify'}} · {{labels[q.reasonCode]||q.reasonCode}}</p>}
-<details><summary>Supporting sources</summary>
-@for(e of c.evidence;track e.id){<p>{{e.excerpt}} <small>{{day(e.observed_at)}}</small></p>}</details>
-</dialog>
-<dialog #source aria-label="Local source preview"><button class="close" (click)="source.close()">Close</button><h2>{{c.name}}</h2>Local source preview · Synthetic example
-@for(e of preview;track e.id){<p>{{e.excerpt}} <small>{{day(e.observed_at)}}</small></p>}</dialog>
+  <ng-template #artwork
+    ><svg aria-hidden="true" viewBox="0 0 320 90" preserveAspectRatio="xMidYMid slice">
+      <rect width="320" height="90" fill="#d5efea" />
+      <circle cx="78" cy="33" r="20" fill="#ffca4c" />
+      <path
+        d="M71 30v2m13-2v2m-9 5q4 4 8 0"
+        fill="none"
+        stroke="#264837"
+        stroke-width="2.5"
+        stroke-linecap="round"
+      />
+      <path fill="#8bc691" d="M0 54Q46 20 162 71T320 29V90H0" />
+      <path fill="#308275" d="M0 72Q55 51 142 76T320 53V90H0" />
+      <path
+        d="M239 23l3 9 9 3-9 3-3 9-3-9-9-3 9-3ZM108 11l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"
+        fill="#fffdf3"
+      />
+      <path
+        [attr.d]="shape"
+        [attr.fill]="art === 'music' ? '#ff8b79' : art === 'tote' ? '#ffe195' : '#ffb483'"
+        stroke="#214c43"
+        stroke-width="3"
+        stroke-linejoin="round"
+      />
+      @if (art === 'creative') {
+        <path d="M124 54q8-10 16 0t16 0t16 0t16 0" fill="none" stroke="#fff9dd" stroke-width="5" />
+        <circle cx="155" cy="68" r="4" fill="#b74a44" />
+      } @else if (art === 'tote') {
+        <path d="M160 73Q132 54 151 47Q157 46 160 52Q166 42 174 50Q181 58 160 73" fill="#e36b5f" />
+      }</svg
+  ></ng-template>
+  <div class="picture"><ng-container *ngTemplateOutlet="artwork" /></div>
+  <div class="compact">
+    <strong class="quote"
+      >{{ total }}<small>{{ qualifier }}</small></strong
+    >
+    <small>{{ c.name }}</small>
+    <h3>{{ c.title }}</h3>
+    <p [class.warn]="!!warning">{{ warning || teaser }}</p>
+    <button (click)="detail.showModal()">View details <span aria-hidden="true">→</span></button>
+  </div>
+  <div class="inside">
+    <small>{{ c.featured ? 'Featured · ' : '' }}{{ c.name }}</small>
+    <h3>{{ c.title }}</h3>
+    <p>
+      {{ c.district }} · {{ day(date()) }} · {{ slot }}<br />Confirm availability with the venue
+    </p>
+    @if (description) {
+      <p class="story">{{ description }}</p>
+    }
+    @for (r of rules; track r.reasonCode) {
+      <span class="tag">{{ labels[r.reasonCode] }} {{ range(r.min, r.max) }}</span>
+    }
+    @if (c.guidance) {
+      <p>Recommended ages {{ range(c.guidance.min, c.guidance.max) }}</p>
+    }
+    @for (m of c.matches; track $index) {
+      @if (
+        !m.criterion.startsWith('outside') &&
+        m.criterion !== 'bringOwnFood' &&
+        m.criterion !== 'catering'
+      ) {
+        @if (m.excessMinor) {
+          <p class="warn">{{ excess(m.excessMinor, m.strength === 'required') }}</p>
+        } @else if (m.differenceMinutes) {
+          <p class="warn">
+            {{ labels[m.criterion] }} · {{ m.differenceMinutes }} min outside your request
+          </p>
+        } @else if (m.match !== 'unknown') {
+          <p [class.warn]="m.match !== 'strong'">
+            {{ m.criterion === 'interest' ? m.value : labels[m.criterion] }} ·
+            {{
+              m.match === 'strong'
+                ? 'Matches'
+                : m.match === 'partial'
+                  ? 'Partial fit'
+                  : 'Different from your wish'
+            }}
+          </p>
+        }
+      }
+    }
+    @if (allowed) {
+      <p>✓ {{ allowed }}</p>
+    }
+    @for (p of policies; track p.key) {
+      @if (p.show && !p.value) {
+        <p class="warn">{{ p.text }}</p>
+      }
+    }
+    <b>{{ supervision }}</b>
+    @for (q of c.uncertainties; track $index) {
+      @if (
+        q.blocking ||
+        q.criterion === 'adultPlan' ||
+        q.criterion === 'startTime' ||
+        q.criterion === 'duration'
+      ) {
+        <p class="warn">
+          {{ q.ask === 'parent' ? 'Please specify' : 'Ask the venue about' }}
+          {{
+            q.criterion === 'interest'
+              ? q.value
+              : labels[
+                  q.reasonCode === 'adult_count' || q.reasonCode === 'child_count'
+                    ? q.reasonCode
+                    : q.criterion || q.reasonCode
+                ] || 'the terms'
+          }}
+        </p>
+      }
+    }
+    <div class="cost">
+      <strong>{{ price(c.price) }}</strong>
+      @for (r of rates; track $index) {
+        @if (r.visible) {
+          <div>{{ r.text }}</div>
+        }
+      }
+      @for (u of c.price.unresolvedCharges; track u) {
+        <div>
+          {{
+            u === 'adult_rate'
+              ? 'Adult price unknown'
+              : u === 'adult_count'
+                ? 'Final total depends on adult count'
+                : u.replaceAll('_', ' ') + ' to confirm'
+          }}
+        </div>
+      }
+    </div>
+    <button (click)="detail.showModal()">View details</button>
+    @if (c.source && preview.length) {
+      <button class="link" (click)="source.showModal()">
+        {{
+          c.source.kind === 'offer'
+            ? 'Original offer'
+            : c.source.kind === 'birthday'
+              ? 'Birthday information'
+              : 'Venue website'
+        }}
+      </button>
+    } @else {
+      <p>No verified source available</p>
+    }
+  </div>
+  <dialog class="activity" #detail aria-label="Activity details">
+    <button class="close" (click)="detail.close()">Close</button>
+    <div class="hero"><ng-container *ngTemplateOutlet="artwork" /></div>
+    <small>{{ c.name }} · {{ c.district }}</small>
+    <h2>{{ c.title }}</h2>
+    <p class="story">{{ description || teaser }}</p>
+    <p>{{ c.address }}</p>
+    <p>{{ day(date()) }} · {{ slot }} · Confirm availability</p>
+    @if (warning) {
+      <p class="warn">{{ warning }}</p>
+    }
+    <div class="estimate">
+      <strong>{{ price(c.price) }}</strong>
+      @for (r of rates; track $index) {
+        <p>{{ r.text }}{{ r.detail }}</p>
+      }
+      @for (u of c.price.unresolvedCharges; track u) {
+        <p>
+          {{
+            u === 'adult_rate'
+              ? 'Adult price unknown'
+              : u === 'adult_count'
+                ? 'Final total depends on adult count'
+                : u.replaceAll('_', ' ') + ' to confirm'
+          }}
+        </p>
+      }
+    </div>
+    <h3>Your group</h3>
+    @if (c.guidance) {
+      <p>Recommended ages {{ range(c.guidance.min, c.guidance.max) }}</p>
+    }
+    @for (m of c.matches; track $index) {
+      @if (m.excessMinor) {
+        <p class="warn">{{ excess(m.excessMinor, m.strength === 'required') }}</p>
+      } @else if (m.differenceMinutes) {
+        <p class="warn">
+          {{ labels[m.criterion] }} · {{ m.differenceMinutes }} min outside your request
+        </p>
+      } @else if (m.match === 'mismatch' || m.match === 'partial') {
+        <p class="warn">
+          {{ labels[m.criterion] }} ·
+          {{ m.match === 'partial' ? 'Partial fit' : 'Different from your wish' }}
+        </p>
+      }
+    }
+    @for (r of rules; track r.reasonCode) {
+      <p>{{ labels[r.reasonCode] }} {{ range(r.min, r.max) }}</p>
+    }
+    <p>{{ supervision }}{{ adultRules ? ' · ' + adultRules : '' }}</p>
+    @if (c.amenities?.length) {
+      <p>Facilities · {{ amenities }}</p>
+    }
+    <h3>Food and drinks</h3>
+    @for (p of policies; track p.key) {
+      <p>{{ p.text }}</p>
+    }
+    <p>Venue provides · {{ provided || 'Ask venue' }}</p>
+    @if (c.source && preview.length) {
+      <button class="primary" (click)="source.showModal()">
+        {{
+          c.source.kind === 'offer'
+            ? 'Original offer'
+            : c.source.kind === 'birthday'
+              ? 'Birthday information'
+              : 'Venue website'
+        }}
+      </button>
+    }
+    @for (q of c.uncertainties; track $index) {
+      <p>
+        {{ q.ask === 'venue' ? 'Ask venue' : 'Specify' }} ·
+        {{ labels[q.reasonCode] || q.reasonCode }}
+      </p>
+    }
+    <details>
+      <summary>Supporting sources</summary>
+      @for (e of c.evidence; track e.id) {
+        <p>
+          {{ e.excerpt }} <small>{{ day(e.observed_at) }}</small>
+        </p>
+      }
+    </details>
+  </dialog>
+  <dialog #source aria-label="Local source preview">
+    <button class="close" (click)="source.close()">Close</button>
+    <h2>{{ c.name }}</h2>
+    Local source preview · Synthetic example
+    @for (e of preview; track e.id) {
+      <p>
+        {{ e.excerpt }} <small>{{ day(e.observed_at) }}</small>
+      </p>
+    }
+  </dialog>
 </article>

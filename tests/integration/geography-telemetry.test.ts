@@ -1,7 +1,11 @@
 import http from 'node:http';
 import https from 'node:https';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
-import { InMemoryMetricExporter, PeriodicExportingMetricReader, AggregationTemporality } from '@opentelemetry/sdk-metrics';
+import {
+  InMemoryMetricExporter,
+  PeriodicExportingMetricReader,
+  AggregationTemporality,
+} from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { expect, test, vi } from 'vitest';
 import { buildApp } from '../../apps/api/src/app.js';
@@ -11,50 +15,70 @@ import { createGeography } from '../../apps/api/src/geography/index.js';
 import { withCatalog } from './catalog-db.js';
 
 test('geography is offline, reports only bounded outcomes and survives exporter failure', () =>
-  withCatalog(async db => {
-    await restoreCatalog(db,await readFixtures());
-    const logs:string[] = [];
+  withCatalog(async (db) => {
+    await restoreCatalog(db, await readFixtures());
+    const logs: string[] = [];
     const traces = new InMemorySpanExporter();
     const metrics = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
-    const reader = new PeriodicExportingMetricReader({exporter:metrics});
+    const reader = new PeriodicExportingMetricReader({ exporter: metrics });
     const sdk = new NodeSDK({
-      autoDetectResources:false, logRecordProcessors:[], metricReader:reader,
-      spanProcessors:[new SimpleSpanProcessor(traces)],
+      autoDetectResources: false,
+      logRecordProcessors: [],
+      metricReader: reader,
+      spanProcessors: [new SimpleSpanProcessor(traces)],
     });
     sdk.start();
-    const {lookup,candidates} = createGeography(db,{DEFAULT_POSTAL_RADIUS_KM:10});
-    const app = buildApp({lookup,check:async()=>true,sink:{write:msg=>logs.push(msg)}});
-    const forbid = () => { throw Error('unexpected network request'); };
-    const requests = [vi.spyOn(globalThis,'fetch').mockImplementation(forbid),
-      vi.spyOn(http,'request').mockImplementation(forbid),vi.spyOn(https,'request').mockImplementation(forbid)];
-    const criteria = {location:{kind:'postalCode',placeId:'fixture:bonn:53111'}};
+    const { lookup, candidates } = createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: 10 });
+    const app = buildApp({
+      lookup,
+      check: async () => true,
+      sink: { write: (msg) => logs.push(msg) },
+    });
+    const forbid = () => {
+      throw Error('unexpected network request');
+    };
+    const requests = [
+      vi.spyOn(globalThis, 'fetch').mockImplementation(forbid),
+      vi.spyOn(http, 'request').mockImplementation(forbid),
+      vi.spyOn(https, 'request').mockImplementation(forbid),
+    ];
+    const criteria = { location: { kind: 'postalCode', placeId: 'fixture:bonn:53111' } };
     try {
       expect((await app.inject('/api/places?q=53111')).statusCode).toBe(200);
       expect((await app.inject('/api/places?q=SECRET_LOCATION')).json().status).toBe('unknown');
       await candidates(criteria);
-      const timeout = () => { throw Object.assign(Error('SECRET_SQL 50.73'),{code:'ETIMEDOUT'}); };
-      vi.spyOn(db,'query').mockImplementationOnce(timeout).mockImplementationOnce(timeout);
+      const timeout = () => {
+        throw Object.assign(Error('SECRET_SQL 50.73'), { code: 'ETIMEDOUT' });
+      };
+      vi.spyOn(db, 'query').mockImplementationOnce(timeout).mockImplementationOnce(timeout);
       expect((await app.inject('/api/places?q=53111')).statusCode).toBe(503);
-      await expect(candidates(criteria)).rejects.toMatchObject({code:'ETIMEDOUT'});
+      await expect(candidates(criteria)).rejects.toMatchObject({ code: 'ETIMEDOUT' });
       await reader.forceFlush();
       const spans = traces.getFinishedSpans();
-      const parent = spans.find(s=>s.name==='GET /api/places')!;
-      const lookups = spans.filter(s=>s.name==='geography.lookup');
+      const parent = spans.find((s) => s.name === 'GET /api/places')!;
+      const lookups = spans.filter((s) => s.name === 'geography.lookup');
       expect(lookups[0]!.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
-      expect(lookups.map(s=>s.attributes.outcome)).toEqual(['resolved','unknown','unavailable']);
-      const queries = spans.filter(s=>s.name==='geography.candidates');
-      expect(queries[0]!.attributes).toMatchObject({area:'postalCode','candidate.count':21});
+      expect(lookups.map((s) => s.attributes.outcome)).toEqual([
+        'resolved',
+        'unknown',
+        'unavailable',
+      ]);
+      const queries = spans.filter((s) => s.name === 'geography.candidates');
+      expect(queries[0]!.attributes).toMatchObject({ area: 'postalCode', 'candidate.count': 21 });
       expect(queries[1]!.attributes.outcome).toBe('unavailable');
       const data = metrics.getMetrics();
       expect(JSON.stringify(data)).toContain('geography.duration');
       expect(JSON.stringify(data)).toContain('geography.candidates');
-      const events = spans.map(s=>[s.name,s.attributes,s.events,s.status]);
+      const events = spans.map((s) => [s.name, s.attributes, s.events, s.status]);
       // Check textual fields without matching random trace IDs or numeric timestamps.
-      const dimensions = data.flatMap(batch=>batch.scopeMetrics.flatMap(scope=>
-        scope.metrics.flatMap(metric=>metric.dataPoints.map(point=>point.attributes))));
-      expect(JSON.stringify([events,dimensions])).not.toMatch(/SECRET|53111|fixture:bonn|50\.73/);
+      const dimensions = data.flatMap((batch) =>
+        batch.scopeMetrics.flatMap((scope) =>
+          scope.metrics.flatMap((metric) => metric.dataPoints.map((point) => point.attributes)),
+        ),
+      );
+      expect(JSON.stringify([events, dimensions])).not.toMatch(/SECRET|53111|fixture:bonn|50\.73/);
       expect(logs.join('')).not.toMatch(/SECRET|fixture:bonn|\?q=|"53111"/);
-      traces.export = (_, cb) => cb({code:1,error:Error('offline')});
+      traces.export = (_, cb) => cb({ code: 1, error: Error('offline') });
       expect((await app.inject('/api/places?q=53111')).statusCode).toBe(200);
       expect((await candidates(criteria)).candidates).toHaveLength(21);
       for (const request of requests) expect(request).not.toHaveBeenCalled();

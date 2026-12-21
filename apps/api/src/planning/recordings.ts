@@ -1,57 +1,160 @@
-import {z} from 'zod';
-import {sample,type PlanRequest} from '@happykid/shared/planning';
+import { z } from 'zod';
+import { sample, type PlanRequest } from '@happykid/shared/planning';
 
-export const fields=['birthday','groupActivity','friends','children','ages','turning','adults','composition','location','date','food','interest','description','adultPlan','budget','basis','start','duration','clear','question','action','find','unsupported'] as const;
-export const observations=z.array(z.strictObject({field:z.enum(fields),value:z.string().max(500),quote:z.string().min(1).max(2000),strength:z.enum(['preferred','important','required'])})).max(25);
-export type Observations=z.infer<typeof observations>;
-export type Interpreter=(q:PlanRequest)=>Promise<Observations>;
-export const normalize=(s:string)=>s.normalize('NFC').toLowerCase().replace(/[’']/g,'').replace(/[–—]/g,'-').replace(/\s+/g,' ').replace(/[.?!]+$/,'').trim();
-const examples=new Map<string,string>();
-function record(message:string,edits:string){examples.set(normalize(message),edits)}
-const party='birthday|friends:5|ages:7-10|food:bringOwnFood|food:outsideCake';
-record(sample,party);
-record(sample.replace('7–10','between 7 and 10'),party);
-record('Our daughter is turning eight. She wants to invite five friends. It’s an all-girls group. She loves making things, and we’d like to bring our own cake.','birthday|turning:8|friends:5|composition:girls|description:making things|food:outsideCake');
-record('Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.','birthday|children:1|turning:8|adults:2|adultPlan:together|location:Bonn|date:18 April 2027');
-for(const msg of ['Bonn, 18 April 2027','Bonn, April 18, 2027'])record(msg,'location:Bonn|date:18 April 2027');
-for(const [msg,edits] of Object.entries({
- 'find activities':'find','she loves painting':'interest:painting','painting is especially important':'interest:painting:important',
- 'we must bring our own meals':'food:outsideMeals:important','cake is enough':'clear:outsideMeals|clear:bringOwnFood|food:outsideCake',
- 'there will be four adults':'adults:4','actually eight children':'children:8','five children in total':'children:5',
- 'we must bring our own food':'food:bringOwnFood:important','snacks and cake':'food:outsideSnacks|food:outsideCake',
- 'a quiet craft':'description:a quiet craft','remove group composition':'clear:groupComposition','no adults':'adults:0','make a keepsake':'description:make a keepsake','we did pottery last year':'unsupported',
- 'we live in beuel but celebrate in bonn center':'location:Bonn center','prefer 11 am for two hours':'start:1100|duration:120',
- 'we want to stay together':'adultPlan:together','all adults separate':'adultPlan:allSeparate',
- 'meals, drinks and catering':'food:outsideMeals|food:outsideDrinks|food:catering',
- 'four adults will come. painting is especially important':'adults:4|interest:painting:important',
- 'eight children, four adults and painting':'children:8|adults:4|interest:painting',
- 'only within 5 km of beuel':'location:unsupported distance',
- 'maximum €250 and conflicting start times':'budget:250:required|start:unclear:required',
- 'does the second one allow cake':'question:cake@2','what is the pottery price':'question:price@pottery',
- 'six or seven':'unsupported','all girls':'composition:girls','all boys':'composition:boys','mixed group':'composition:mixed',
- 'go back to beuel':'action:back','lets try the whole bonn area':'action:widen','search the bonn area':'action:widen',
- 'keep beuel':'action:decline','back':'action:back','widen':'action:widen','cancel this change':'action:cancel',
- 'birthday':'birthday','group activity':'groupActivity','per child':'basis:perChild','per person':'basis:perParticipant','for everyone':'basis:total',
- 'remove the budget':'clear:budget','remove painting':'clear:painting','remove drinks':'clear:outsideDrinks',
- 'bring snacks':'food:outsideSnacks','we must bring snacks':'food:outsideSnacks:important','add climbing':'interest:climbing',
- 'maximum €250 for everyone':'budget:250@total:required','at exactly 11 am':'start:1100:required','at exactly 3 pm':'start:1500:required'
-}))record(msg,edits);
+export const fields = [
+  'birthday',
+  'groupActivity',
+  'friends',
+  'children',
+  'ages',
+  'turning',
+  'adults',
+  'composition',
+  'location',
+  'date',
+  'food',
+  'interest',
+  'description',
+  'adultPlan',
+  'budget',
+  'basis',
+  'start',
+  'duration',
+  'clear',
+  'question',
+  'action',
+  'find',
+  'unsupported',
+] as const;
+export const observations = z
+  .array(
+    z.strictObject({
+      field: z.enum(fields),
+      value: z.string().max(500),
+      quote: z.string().min(1).max(2000),
+      strength: z.enum(['preferred', 'important', 'required']),
+    }),
+  )
+  .max(25);
+export type Observations = z.infer<typeof observations>;
+export type Interpreter = (q: PlanRequest) => Promise<Observations>;
+export const normalize = (s: string) =>
+  s
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[–—]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/[.?!]+$/, '')
+    .trim();
+const examples = new Map<string, string>();
+function record(message: string, edits: string) {
+  examples.set(normalize(message), edits);
+}
+const party = 'birthday|friends:5|ages:7-10|food:bringOwnFood|food:outsideCake';
+record(sample, party);
+record(sample.replace('7–10', 'between 7 and 10'), party);
+record(
+  'Our daughter is turning eight. She wants to invite five friends. It’s an all-girls group. She loves making things, and we’d like to bring our own cake.',
+  'birthday|turning:8|friends:5|composition:girls|description:making things|food:outsideCake',
+);
+record(
+  'Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.',
+  'birthday|children:1|turning:8|adults:2|adultPlan:together|location:Bonn|date:18 April 2027',
+);
+for (const msg of ['Bonn, 18 April 2027', 'Bonn, April 18, 2027'])
+  record(msg, 'location:Bonn|date:18 April 2027');
+for (const [msg, edits] of Object.entries({
+  'find activities': 'find',
+  'she loves painting': 'interest:painting',
+  'painting is especially important': 'interest:painting:important',
+  'we must bring our own meals': 'food:outsideMeals:important',
+  'cake is enough': 'clear:outsideMeals|clear:bringOwnFood|food:outsideCake',
+  'there will be four adults': 'adults:4',
+  'actually eight children': 'children:8',
+  'five children in total': 'children:5',
+  'we must bring our own food': 'food:bringOwnFood:important',
+  'snacks and cake': 'food:outsideSnacks|food:outsideCake',
+  'a quiet craft': 'description:a quiet craft',
+  'remove group composition': 'clear:groupComposition',
+  'no adults': 'adults:0',
+  'make a keepsake': 'description:make a keepsake',
+  'we did pottery last year': 'unsupported',
+  'we live in beuel but celebrate in bonn center': 'location:Bonn center',
+  'prefer 11 am for two hours': 'start:1100|duration:120',
+  'we want to stay together': 'adultPlan:together',
+  'all adults separate': 'adultPlan:allSeparate',
+  'meals, drinks and catering': 'food:outsideMeals|food:outsideDrinks|food:catering',
+  'four adults will come. painting is especially important': 'adults:4|interest:painting:important',
+  'eight children, four adults and painting': 'children:8|adults:4|interest:painting',
+  'only within 5 km of beuel': 'location:unsupported distance',
+  'maximum €250 and conflicting start times': 'budget:250:required|start:unclear:required',
+  'does the second one allow cake': 'question:cake@2',
+  'what is the pottery price': 'question:price@pottery',
+  'six or seven': 'unsupported',
+  'all girls': 'composition:girls',
+  'all boys': 'composition:boys',
+  'mixed group': 'composition:mixed',
+  'go back to beuel': 'action:back',
+  'lets try the whole bonn area': 'action:widen',
+  'search the bonn area': 'action:widen',
+  'keep beuel': 'action:decline',
+  back: 'action:back',
+  widen: 'action:widen',
+  'cancel this change': 'action:cancel',
+  birthday: 'birthday',
+  'group activity': 'groupActivity',
+  'per child': 'basis:perChild',
+  'per person': 'basis:perParticipant',
+  'for everyone': 'basis:total',
+  'remove the budget': 'clear:budget',
+  'remove painting': 'clear:painting',
+  'remove drinks': 'clear:outsideDrinks',
+  'bring snacks': 'food:outsideSnacks',
+  'we must bring snacks': 'food:outsideSnacks:important',
+  'add climbing': 'interest:climbing',
+  'maximum €250 for everyone': 'budget:250@total:required',
+  'at exactly 11 am': 'start:1100:required',
+  'at exactly 3 pm': 'start:1500:required',
+}))
+  record(msg, edits);
 
-export const recorded:Interpreter=async q=>{
- const key=normalize(q.message);
- let edits=examples.get(key);
- const count=key.match(/^(\d+) (children|adults)$/);
- const budget=key.match(/^(around|maximum) €(\d+(?:[.,]\d{1,2})?)$/);
- const place=key.match(/^(only |preferably |in )?(bonn(?: center)?|beuel|demo quarter|godesberg|bad godesberg|\d{5})$/);
- if(count)edits=count[2]+':'+count[1];
- if(budget)edits='budget:'+budget[2]+(budget[1]==='maximum'?':required':'');
- if(place)edits='location:'+place[2]+(place[1]==='only '?':required':place[1]==='preferably '?':important':'');
- if(/^turning \d+$/.test(key))edits='turning:'+key.slice(8);
- if(/^ages [\d ,-]+$/.test(key))edits='ages:'+key.slice(5);
- if(/^(today|tomorrow|this sunday|next weekend|\d{4}-\d\d-\d\d|\d{1,2}\/\d{1,2}|\d{1,2} [a-z]+ \d{4})$/.test(key))edits='date:'+key;
- if(!edits&&q.conversationVersion&&q.pendingQuestion&&'missing' in q.pendingQuestion&&q.pendingQuestion.missing.includes('location')&&/^[\p{L} -]{2,60}$/u.test(key))edits='location:'+key;
- return observations.parse(edits?.split('|').map(x=>{
-   const [field,value='',strength='preferred']=x.split(':');
-   return {field,value,strength,quote:q.message};
- })??[]);
+export const recorded: Interpreter = async (q) => {
+  const key = normalize(q.message);
+  let edits = examples.get(key);
+  const count = key.match(/^(\d+) (children|adults)$/);
+  const budget = key.match(/^(around|maximum) €(\d+(?:[.,]\d{1,2})?)$/);
+  const place = key.match(
+    /^(only |preferably |in )?(bonn(?: center)?|beuel|demo quarter|godesberg|bad godesberg|\d{5})$/,
+  );
+  if (count) edits = count[2] + ':' + count[1];
+  if (budget) edits = 'budget:' + budget[2] + (budget[1] === 'maximum' ? ':required' : '');
+  if (place)
+    edits =
+      'location:' +
+      place[2] +
+      (place[1] === 'only ' ? ':required' : place[1] === 'preferably ' ? ':important' : '');
+  if (/^turning \d+$/.test(key)) edits = 'turning:' + key.slice(8);
+  if (/^ages [\d ,-]+$/.test(key)) edits = 'ages:' + key.slice(5);
+  if (
+    /^(today|tomorrow|this sunday|next weekend|\d{4}-\d\d-\d\d|\d{1,2}\/\d{1,2}|\d{1,2} [a-z]+ \d{4})$/.test(
+      key,
+    )
+  )
+    edits = 'date:' + key;
+  if (
+    !edits &&
+    q.conversationVersion &&
+    q.pendingQuestion &&
+    'missing' in q.pendingQuestion &&
+    q.pendingQuestion.missing.includes('location') &&
+    /^[\p{L} -]{2,60}$/u.test(key)
+  )
+    edits = 'location:' + key;
+  return observations.parse(
+    edits?.split('|').map((x) => {
+      const [field, value = '', strength = 'preferred'] = x.split(':');
+      return { field, value, strength, quote: q.message };
+    }) ?? [],
+  );
 };

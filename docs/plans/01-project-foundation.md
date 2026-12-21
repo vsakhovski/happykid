@@ -17,17 +17,17 @@ The initial workspace contained `AGENTS.md` only. Planning found Node.js 24.19.0
 
 ## Implemented files and ownership
 
-| Location | Responsibility |
-|---|---|
-| `package.json`, `package-lock.json`, `.gitignore`, `.env.example` | Private npm workspace, pinned resolutions, local configuration template and root commands |
-| `tsconfig.base.json` and project TypeScript configs | Shared strict checks with separate browser and Node targets |
-| `packages/shared/src/health.ts` | Runtime-validated public health response and inferred TypeScript type |
-| `apps/api/src/config.ts`, `app.ts`, `server.ts` | Environment validation, testable Fastify app factory and executable entry point |
-| `apps/api/src/db/` and `database/migrations/` | Connection pool, migration command, migration history and PostGIS bootstrap |
-| `apps/api/src/observability/` | Telemetry initialization, sanitized logging and request duration |
-| `apps/web/src/app/` and `apps/web/proxy.conf.mjs` | Standalone Angular shell, English labels, loading/error states and same-origin local requests |
-| `scripts/dev.mjs` | Start and stop the two local processes together on Windows and Linux |
-| `tests/integration/` and `tests/e2e/` | Real database checks and browser smoke test |
+| Location                                                          | Responsibility                                                                                |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `package.json`, `package-lock.json`, `.gitignore`, `.env.example` | Private npm workspace, pinned resolutions, local configuration template and root commands     |
+| `tsconfig.base.json` and project TypeScript configs               | Shared strict checks with separate browser and Node targets                                   |
+| `packages/shared/src/health.ts`                                   | Runtime-validated public health response and inferred TypeScript type                         |
+| `apps/api/src/config.ts`, `app.ts`, `server.ts`                   | Environment validation, testable Fastify app factory and executable entry point               |
+| `apps/api/src/db/` and `database/migrations/`                     | Connection pool, migration command, migration history and PostGIS bootstrap                   |
+| `apps/api/src/observability/`                                     | Telemetry initialization, sanitized logging and request duration                              |
+| `apps/web/src/app/` and `apps/web/proxy.conf.mjs`                 | Standalone Angular shell, English labels, loading/error states and same-origin local requests |
+| `scripts/dev.mjs`                                                 | Start and stop the two local processes together on Windows and Linux                          |
+| `tests/integration/` and `tests/e2e/`                             | Real database checks and browser smoke test                                                   |
 
 ## Implementation sequence
 
@@ -50,15 +50,15 @@ Each step has an independent check. Record the command, outcome and any deviatio
 - [x] Keep `fixture` as the only usable provider mode in this phase. Reject unsupported modes explicitly. Later provider implementations must never fall back from fixtures to live traffic.
 - [x] Set the UI language to English and formatting locale to `en-GB`. Keep EUR, Bonn and `Europe/Berlin` in market settings. Expose no credential, database URL or OTLP secret to the browser.
 
-| Setting | Phase 01 behavior |
-|---|---|
-| `DATABASE_URL` | Required for API and migration commands. Use a dedicated local development database. |
-| `TEST_DATABASE_URL` | Required for database tests only. Refuse a missing target or the same host, port and database as development, even with a different login. |
-| `PROVIDER_MODE` | Defaults to `fixture`. No OpenAI or geocoding credentials. |
-| `PORT` | Default 3000, bound to loopback in local development. Web dev server uses 4200. |
-| `LOG_LEVEL` | Default `info`. Validate against supported Pino levels. |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional. If absent, do not start a network exporter. |
-| `BROWSER_DIAGNOSTICS_ENABLED` | Defaults to false. Browser diagnostics arrive in Phase 12. |
+| Setting                       | Phase 01 behavior                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                | Required for API and migration commands. Use a dedicated local development database.                                                       |
+| `TEST_DATABASE_URL`           | Required for database tests only. Refuse a missing target or the same host, port and database as development, even with a different login. |
+| `PROVIDER_MODE`               | Defaults to `fixture`. No OpenAI or geocoding credentials.                                                                                 |
+| `PORT`                        | Default 3000, bound to loopback in local development. Web dev server uses 4200.                                                            |
+| `LOG_LEVEL`                   | Default `info`. Validate against supported Pino levels.                                                                                    |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional. If absent, do not start a network exporter.                                                                                      |
+| `BROWSER_DIAGNOSTICS_ENABLED` | Defaults to false. Browser diagnostics arrive in Phase 12.                                                                                 |
 
 **Check** — Exercise valid defaults, invalid ports and URLs, unsupported provider mode, isolated test targets and missing variables. Test that sentinel credentials are absent from returned errors and logs.
 
@@ -80,9 +80,9 @@ Each step has an independent check. Record the command, outcome and any deviatio
 - [x] Limit the database readiness probe to two seconds including connection acquisition. Check connectivity, required migration and PostGIS availability. Bound the query itself and return the connection on every path.
 - [x] Stop accepting requests, close Fastify and release database resources on normal shutdown. No external monitoring or AI service participates in readiness.
 
-| Request | Successful response | Failure behavior |
-|---|---|---|
-| `GET /health/live` | `200 {"status":"ok"}` | Independent of the database. A stopped process cannot answer. |
+| Request             | Successful response                               | Failure behavior                                                                                                          |
+| ------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health/live`  | `200 {"status":"ok"}`                             | Independent of the database. A stopped process cannot answer.                                                             |
 | `GET /health/ready` | `200 {"status":"ready","providerMode":"fixture"}` | `503 {"status":"unavailable","providerMode":"fixture"}` for a missing migration, missing PostGIS or unavailable database. |
 
 **Check** — Use Fastify injection for success, timeout and missing-extension paths. Verify live stays 200 while ready is 503. Restore the dependency and verify readiness recovers without restarting the API.
@@ -127,13 +127,13 @@ The browser install is a one-time tool setup when Chromium is absent. Tests shou
 
 ## Failure handling and recovery
 
-| Failure | Expected action |
-|---|---|
-| Unsupported Node or compiler version | Report the compatibility problem before scaffolding further packages. Pin compatible versions without forcing peer resolution. |
-| Database tools absent locally | Use the configured PostgreSQL service through `pg`. Record any unmet PostGIS prerequisite. |
-| Migration fails | Roll back the current transaction, leave earlier history intact and exit nonzero. No automatic drops or resets. |
-| API unavailable while the browser is open | Preserve the page and show a retry option. Never present an offline dependency as healthy. |
-| Exporter unreachable | Keep serving. Emit a bounded diagnostic without exposing the destination credentials. |
+| Failure                                   | Expected action                                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Unsupported Node or compiler version      | Report the compatibility problem before scaffolding further packages. Pin compatible versions without forcing peer resolution. |
+| Database tools absent locally             | Use the configured PostgreSQL service through `pg`. Record any unmet PostGIS prerequisite.                                     |
+| Migration fails                           | Roll back the current transaction, leave earlier history intact and exit nonzero. No automatic drops or resets.                |
+| API unavailable while the browser is open | Preserve the page and show a retry option. Never present an offline dependency as healthy.                                     |
+| Exporter unreachable                      | Keep serving. Emit a bounded diagnostic without exposing the destination credentials.                                          |
 
 ## Definition of done
 
@@ -147,14 +147,14 @@ The browser install is a one-time tool setup when Chromium is absent. Tests shou
 
 Verified on Windows with Node.js 24.19.0 and npm 11.17.0. All checks used local resources after tool installation. No AI, source retrieval or phase 02 work was performed.
 
-| Step | Evidence to record | Outcome |
-|---|---|---|
-| 1 | `npm ci --no-audit --no-fund`, `npm run build`, `npm test` | Passed. Angular 22.3.4, TypeScript 6.0.3, Fastify 5.12.10. Browser and API compiled. |
-| 2 | `npm test` | Passed. Three contract/configuration tests cover fixture defaults, invalid settings and target isolation. `.env` is ignored. |
-| 3 | `npm run db:migrate` twice, `npm run test:integration` | Passed against `happykid_dev` and `happykid_test`. PostgreSQL 17.12, PostGIS 3.7.0. Spatial probe true, one migration, checksum rejection and isolated rollback verified. Both database checks reported vector 1.0.0 available. |
-| 4 | `npm test` and loopback outage check | Passed. Live 200 and ready 503 with unavailable database, injected recovery to 200, two-second deadline. |
-| 5 | `npm test` with in-memory OTel exporters | Passed. Correlated request and probe spans, sanitized log and histogram, exporter failure and disabled-export paths. Six unit tests total across steps 2, 4 and 5. |
-| 6 | `npm run test:e2e`, `npm run dev`, direct proxy requests | Four Chromium tests passed at 1280 and 375 px. Verified HTTP 200 on both proxy routes, Ctrl+C and released ports. Port conflict exits with code 1. |
+| Step | Evidence to record                                         | Outcome                                                                                                                                                                                                                         |
+| ---- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `npm ci --no-audit --no-fund`, `npm run build`, `npm test` | Passed. Angular 22.3.4, TypeScript 6.0.3, Fastify 5.12.10. Browser and API compiled.                                                                                                                                            |
+| 2    | `npm test`                                                 | Passed. Three contract/configuration tests cover fixture defaults, invalid settings and target isolation. `.env` is ignored.                                                                                                    |
+| 3    | `npm run db:migrate` twice, `npm run test:integration`     | Passed against `happykid_dev` and `happykid_test`. PostgreSQL 17.12, PostGIS 3.7.0. Spatial probe true, one migration, checksum rejection and isolated rollback verified. Both database checks reported vector 1.0.0 available. |
+| 4    | `npm test` and loopback outage check                       | Passed. Live 200 and ready 503 with unavailable database, injected recovery to 200, two-second deadline.                                                                                                                        |
+| 5    | `npm test` with in-memory OTel exporters                   | Passed. Correlated request and probe spans, sanitized log and histogram, exporter failure and disabled-export paths. Six unit tests total across steps 2, 4 and 5.                                                              |
+| 6    | `npm run test:e2e`, `npm run dev`, direct proxy requests   | Four Chromium tests passed at 1280 and 375 px. Verified HTTP 200 on both proxy routes, Ctrl+C and released ports. Port conflict exits with code 1.                                                                              |
 
 ## Implementation notes and deviations
 

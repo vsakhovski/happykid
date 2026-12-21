@@ -35,13 +35,13 @@ flowchart TB
 
 ### Runtime and code ownership
 
-| Boundary | Responsibilities |
-|---|---|
-| `apps/web` | Angular 22 standalone components, reactive form, signals for result state and request lifecycle, typed English messages and native Intl formatting |
-| `apps/api` | Node.js 24 and TypeScript, Fastify routes, SQL queries through `pg`, application functions, provider calls and the catalog CLI |
-| `packages/shared` | Browser-safe TypeScript and Zod contracts, domain identifiers, field validation, eligibility and price calculation |
-| PostgreSQL with PostGIS and pgvector | Catalog, spatial filtering, venue description similarity, evidence and job history |
-| Platform scheduler | Invoke the CLI every 15 minutes. The command evaluates due times, performs bounded work and exits. |
+| Boundary                             | Responsibilities                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`                           | Angular 22 standalone components, reactive form, signals for result state and request lifecycle, typed English messages and native Intl formatting |
+| `apps/api`                           | Node.js 24 and TypeScript, Fastify routes, SQL queries through `pg`, application functions, provider calls and the catalog CLI                     |
+| `packages/shared`                    | Browser-safe TypeScript and Zod contracts, domain identifiers, field validation, eligibility and price calculation                                 |
+| PostgreSQL with PostGIS and pgvector | Catalog, spatial filtering, venue description similarity, evidence and job history                                                                 |
+| Platform scheduler                   | Invoke the CLI every 15 minutes. The command evaluates due times, performs bounded work and exits.                                                 |
 
 One API process serves the built Angular files and HTTP endpoints. During development the Angular server proxies relative requests. A single database is sufficient. The job uses the same server packages with a different entry point. No separate agent runtime, worker daemon or queue is required.
 
@@ -55,35 +55,45 @@ The types below describe the Phase 07 contract. Keep volunteered `groupCompositi
 
 ```typescript
 type SearchLocation = {
-  kind: 'postalCode' | 'district' | 'city'
-  placeId: string
-}
+  kind: 'postalCode' | 'district' | 'city';
+  placeId: string;
+};
 
-type Strength = 'preferred' | 'important' | 'required'
-type Wish<T> = { value: T, strength: Strength }
-type FoodPreference = Partial<Record<'bringOwnFood' | 'catering' | 'outsideMeals' | 'outsideCake' | 'outsideDrinks' | 'outsideSnacks', Exclude<Strength, 'required'>>>
-type AdultPreference = Wish<'together' | 'someSeparate' | 'allSeparate'>
+type Strength = 'preferred' | 'important' | 'required';
+type Wish<T> = { value: T; strength: Strength };
+type FoodPreference = Partial<
+  Record<
+    | 'bringOwnFood'
+    | 'catering'
+    | 'outsideMeals'
+    | 'outsideCake'
+    | 'outsideDrinks'
+    | 'outsideSnacks',
+    Exclude<Strength, 'required'>
+  >
+>;
+type AdultPreference = Wish<'together' | 'someSeparate' | 'allSeparate'>;
 
 type Budget =
-  | { basis: 'total' | 'perChild' | 'perParticipant', amountMinor: number, strength: Strength }
-  | { basis: 'flexible' }
+  | { basis: 'total' | 'perChild' | 'perParticipant'; amountMinor: number; strength: Strength }
+  | { basis: 'flexible' };
 
 interface EventCriteria {
-  occasion: string | null
-  date: string | null
-  childCount: number | null
-  birthdayChildAge?: number | null
-  childAges: number[] | { min: number, max: number } | null
-  location: SearchLocation | null
-  locationPreference: 'preferred' | 'required' | null
-  adultCount: number | null
-  budget: Budget | null
-  interests: Wish<string>[]
-  activityDescription?: { value: string, strength: 'preferred' | 'important' } | null
-  food: FoodPreference | null
-  adultPlan: AdultPreference | null
-  preferredTime: Wish<{ earliest?: string, latest?: string }> | null
-  durationMinutes: Wish<{ min?: number, max?: number }> | null
+  occasion: string | null;
+  date: string | null;
+  childCount: number | null;
+  birthdayChildAge?: number | null;
+  childAges: number[] | { min: number; max: number } | null;
+  location: SearchLocation | null;
+  locationPreference: 'preferred' | 'required' | null;
+  adultCount: number | null;
+  budget: Budget | null;
+  interests: Wish<string>[];
+  activityDescription?: { value: string; strength: 'preferred' | 'important' } | null;
+  food: FoodPreference | null;
+  adultPlan: AdultPreference | null;
+  preferredTime: Wish<{ earliest?: string; latest?: string }> | null;
+  durationMinutes: Wish<{ min?: number; max?: number }> | null;
 }
 ```
 
@@ -97,14 +107,14 @@ The illustrative types describe the in-memory draft. Equal window endpoints expr
 
 ### Public interfaces
 
-| Interface | Input | Output and failure behavior |
-|---|---|---|
-| `POST /api/plan` | Message, draft, revision, focused question and bounded action or display context | JSON reply, proposed patch, outcome, revision, optional clarification and search intent. The browser validates and commits changes. The richer contract preserves the unversioned Phase 06 request and response path. |
-| `POST /api/search` | Criteria, revision and optional cursor | Recommendations and `needsConfirmation` with reasons, estimates, evidence, area and widening. Phase 07 adds `alternatives`, `alternativeOfferingCount` and typed `unmetCriteria` on cards. Phase 11 adds verified updates. |
-| `GET /api/places?q=…` | One ZIP, name, alias or prefix, 1–200 trimmed characters | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Phase 06 adds the configured `X-Default-Postal-Radius-Km` response header. Invalid queries return 400 and database outages return 503. |
-| `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions. |
-| `GET /health/live` | None | Process liveness |
-| `GET /health/ready` | None | Required local configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. Phase 07 exposes planning mode independently of catalog readiness. |
+| Interface               | Input                                                                            | Output and failure behavior                                                                                                                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/plan`        | Message, draft, revision, focused question and bounded action or display context | JSON reply, proposed patch, outcome, revision, optional clarification and search intent. The browser validates and commits changes. The richer contract preserves the unversioned Phase 06 request and response path.         |
+| `POST /api/search`      | Criteria, revision and optional cursor                                           | Recommendations and `needsConfirmation` with reasons, estimates, evidence, area and widening. Phase 07 adds `alternatives`, `alternativeOfferingCount` and typed `unmetCriteria` on cards. Phase 11 adds verified updates.    |
+| `GET /api/places?q=…`   | One ZIP, name, alias or prefix, 1–200 trimmed characters                         | Up to ten options and a status of `resolved`, `suggestions`, `ambiguous` or `unknown`. Phase 06 adds the configured `X-Default-Postal-Radius-Km` response header. Invalid queries return 400 and database outages return 503. |
+| `POST /api/diagnostics` | Bounded batch of approved UI event codes and numeric timings                     | Acknowledge asynchronously. Reject unexpected fields. No raw client exceptions.                                                                                                                                               |
+| `GET /health/live`      | None                                                                             | Process liveness                                                                                                                                                                                                              |
+| `GET /health/ready`     | None                                                                             | Required local configuration, migrations, catalog tables, database, PostGIS and pgvector status. Empty tables are valid. Phase 07 exposes planning mode independently of catalog readiness.                                   |
 
 Use the card payload for details and local source previews without a second request. Use ordinary JSON for simple replies. For progressive results use a single fetch response with newline-delimited JSON events carrying `revision` and `kind`. Emit `results`, optional `refresh` and terminal `done` or `error`. A refresh replaces the displayed page atomically after reranking. A disconnected refresh preserves the last usable facts with pending items marked uncertain.
 
@@ -148,13 +158,13 @@ The Bonn fixture maps each current `<subject>:identity` excerpt to the documente
 
 Calculate in integer EUR cents. Select rules valid on the event date. Apply included headcounts, paid extras, spend floors and mandatory fees. Include conditional charges only when triggered. Itemize optional extras separately. Return price status, rate basis, components, lower and upper bounds where supported, unresolved charges and evidence. Show published terms even when attendance is unknown.
 
-| Price information | Action |
-|---|---|
-| No budget or explicitly flexible | Omit budget from ranking and filtering. |
-| Preferred or important target | Score affordability and show any known excess. Retain alternatives. |
-| Binding cap | Pass when the upper bound fits inclusively. Show the excess in Other options if the proven minimum exceeds the cap. Mark remaining uncertainty for confirmation. |
-| Explicitly free | Show conditions and separate optional paid services. |
-| Missing price | Show “Price available on request.” Require confirmation for a binding cap. |
+| Price information                | Action                                                                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No budget or explicitly flexible | Omit budget from ranking and filtering.                                                                                                                          |
+| Preferred or important target    | Score affordability and show any known excess. Retain alternatives.                                                                                              |
+| Binding cap                      | Pass when the upper bound fits inclusively. Show the excess in Other options if the proven minimum exceeds the cap. Mark remaining uncertainty for confirmation. |
+| Explicitly free                  | Show conditions and separate optional paid services.                                                                                                             |
+| Missing price                    | Show “Price available on request.” Require confirmation for a binding cap.                                                                                       |
 
 Compare total, per-child or per-participant amounts against the same group cost. A missing necessary count leaves the comparison open. See the [product price examples](PRODUCT.md#price-and-decision-support).
 
@@ -177,9 +187,9 @@ The proposed live model is [OpenAI text-embedding-3-small](https://developers.op
 
 [ADR-023](DECISIONS.md#adr-023--weighted-suitability-ranking) replaces fixed priority ordering. Rank recommendations, uncertain choices and alternatives separately. Sort alternatives by fewest firm conflicts, then smallest misses using existing budget and time curves, then normal fit and diversity. Score each remaining wish with the same versioned weights for chat and form searches. Never score a required condition twice or include an unanswered wish. Geographic intent controls retrieval and widening separately.
 
-| Dimension | Activity and interests | Advisory age fit | Food and cake | Budget target | Adult experience | Timing and duration |
-|---|---:|---:|---:|---:|---:|---:|
-| Initial weight | 30 | 20 | 10 | 20 | 10 | 10 |
+| Dimension      | Activity and interests | Advisory age fit | Food and cake | Budget target | Adult experience | Timing and duration |
+| -------------- | ---------------------: | ---------------: | ------------: | ------------: | ---------------: | ------------------: |
+| Initial weight |                     30 |               20 |            10 |            20 |               10 |                  10 |
 
 Split each dimension's base weight equally among its active wishes before applying importance. Preferred uses ×1 and Important ×2. Use 1, 0.60 and 0 for strong, partial and mismatched facts. Grade advisory ages, time and soft budgets continuously. Split the age dimension equally between birthday and group fit when both are available. With just one signal use the full dimension. Normalize over known comparisons and track evidence coverage separately. These initial values are hypotheses to test. [Phase 05](plans/05-venue-search-and-ranking.md#weighted-suitability) specifies semantic combination, fallback and tie handling. Keep scores internal. Prefer distinct venues and initially return up to five recommendations and three choices each from Worth checking and Other options.
 
@@ -203,17 +213,17 @@ The [Phase 02 schema and diagram](plans/02-database-and-catalog.md#table-relatio
 
 The CLI reports a correlated JSON summary, bounded counters and coverage, and optional OpenTelemetry export as `happykid-catalog`. Provider traffic and spend are zero in fixture mode.
 
-| MVP table | Key responsibilities and constraints |
-|---|---|
-| `places` | Stable place ID, kind, market, postal code, canonical name, aliases, parent place and reference point |
-| `venues` | Verified description, language, content hash, stable venue ID, addresses, place membership, geography, timezone, amenities, hours, date exceptions, lifecycle and verification metadata |
-| `venue_embeddings` | Venue FK and versioned model ID as composite key, description hash, `embedding vector(1536)` and generated timestamp. Join only active venues with the current hash and model. |
-| `offerings` | Stable offering ID, venue FK, identity, format, occasions, interests, age and capacity bounds, supervision, prices, food rules and active dates |
-| `provider_usage` (Phase 07) | Aggregate counters for UTC day and evaluation run, requests, reserved and estimated spend, input and output token totals. No family data or message payloads. |
-| `sources` | Canonical URL and source identity, affected records, source language, check timestamps, failure state, HTTP validators and content fingerprint |
-| `evidence` | Source FK, subject ID, fact type and normalized value, supporting excerpt, observation time, verification method, expiry and supersession |
-| `discovery_candidates` | Unpublished proposals, unresolved identities or locations, conflicting evidence and review reason |
-| `discovery_runs` | Task, execution status and timestamps, counts, provider usage, estimated cost and safe failure code |
+| MVP table                   | Key responsibilities and constraints                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `places`                    | Stable place ID, kind, market, postal code, canonical name, aliases, parent place and reference point                                                                                   |
+| `venues`                    | Verified description, language, content hash, stable venue ID, addresses, place membership, geography, timezone, amenities, hours, date exceptions, lifecycle and verification metadata |
+| `venue_embeddings`          | Venue FK and versioned model ID as composite key, description hash, `embedding vector(1536)` and generated timestamp. Join only active venues with the current hash and model.          |
+| `offerings`                 | Stable offering ID, venue FK, identity, format, occasions, interests, age and capacity bounds, supervision, prices, food rules and active dates                                         |
+| `provider_usage` (Phase 07) | Aggregate counters for UTC day and evaluation run, requests, reserved and estimated spend, input and output token totals. No family data or message payloads.                           |
+| `sources`                   | Canonical URL and source identity, affected records, source language, check timestamps, failure state, HTTP validators and content fingerprint                                          |
+| `evidence`                  | Source FK, subject ID, fact type and normalized value, supporting excerpt, observation time, verification method, expiry and supersession                                               |
+| `discovery_candidates`      | Unpublished proposals, unresolved identities or locations, conflicting evidence and review reason                                                                                       |
+| `discovery_runs`            | Task, execution status and timestamps, counts, provider usage, estimated cost and safe failure code                                                                                     |
 
 Use relational columns for keys, searchable bounds and lifecycle. Use validated JSONB for variable policies, price rules, schedules and highlights. Keep interests and occasions as canonical identifiers. Never store parent conversations or search drafts in catalog tables.
 

@@ -16,15 +16,15 @@ Deliver [FR-CHAT-01–03](../PRODUCT.md#planning-and-conversation) through disco
 
 ### A conversation to demonstrate
 
-| Parent | What HappyKid does |
-|---|---|
+| Parent                                                                                                                                                    | What HappyKid does                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | “Our daughter is turning eight. She wants to invite five friends. It’s an all-girls group. She loves making things, and we’d like to bring our own cake.” | “I’ve counted six children including your daughter. I’ll look for creative activities for her eighth birthday. Where and when would you like to celebrate?” Show the birthday age, total, activity wish and cake. Leave other ages open. |
-| “Preferably Beuel.” | Resolve the district. Ask only for the date. Keep the date picker available. No search yet. |
-| “18 April 2027” | Acknowledge the day and area. Run one real search. Show the priced cards in server order and any current invitation to widen. |
-| “Let's try the whole Bonn area.” | Reuse the widening action. Remember the district and its preference for **Back to Beuel**. |
-| “Four adults will come. Painting is especially important.” | Apply both edits together. Show four adults and Important painting. Refresh once. Clay Studio costs €252 when shown for this group. |
-| “Maximum €250 for everyone.” | Keep the cap at €250. Show Clay Studio under **Other options** with “€2 above your maximum”. It cannot count as a match. |
-| “Go back to Beuel.” | Restore only the area and location preference. The adults, painting and cap survive. |
+| “Preferably Beuel.”                                                                                                                                       | Resolve the district. Ask only for the date. Keep the date picker available. No search yet.                                                                                                                                              |
+| “18 April 2027”                                                                                                                                           | Acknowledge the day and area. Run one real search. Show the priced cards in server order and any current invitation to widen.                                                                                                            |
+| “Let's try the whole Bonn area.”                                                                                                                          | Reuse the widening action. Remember the district and its preference for **Back to Beuel**.                                                                                                                                               |
+| “Four adults will come. Painting is especially important.”                                                                                                | Apply both edits together. Show four adults and Important painting. Refresh once. Clay Studio costs €252 when shown for this group.                                                                                                      |
+| “Maximum €250 for everyone.”                                                                                                                              | Keep the cap at €250. Show Clay Studio under **Other options** with “€2 above your maximum”. It cannot count as a match.                                                                                                                 |
+| “Go back to Beuel.”                                                                                                                                       | Restore only the area and location preference. The adults, painting and cap survive.                                                                                                                                                     |
 
 Derive attendance from the parent's words. Read venue counts, prices, widening choices and order from the search response. The example is a workflow target, never a hard-coded reply.
 
@@ -42,15 +42,15 @@ Search immediately with one child, birthday age eight, two adults and a shared a
 
 ## 2. Current implementation and approach
 
-| Existing behavior | Change needed |
-|---|---|
-| `apps/api/src/planning.ts` switches on entire normalized sentences, including a fixed date and group. Normalization removes punctuation and non-ASCII letters. | Separate recognition of what was said from the rules that update a plan. Retain the Phase 06 examples. Preserve decimals, ranges, negation, umlauts and leading zeros. |
-| The route in `apps/api/src/app.ts` always looks up Bonn. The browser appends “and surroundings” to any chat place. | Pass the complete destination phrase to the existing lookup. Share scope labels with the picker for city, district and ZIP. |
-| `packages/shared/src/planning.ts` accepts a subset of the fields in `criteria.ts`. Only essentials and the group budget have question context. | Support the full editable draft, explicit clears and scoped follow-up questions. Keep proposed edits separate from validated search criteria. |
-| `apps/web/src/app/app.ts` clears the pending question in both change and search. It compares JSON strings and treats any existing result as current when sending chat context. | Keep applicable questions through a refresh. Invalidate outdated choices. Compare canonical criteria and make a single submission decision per turn. |
-| The form, badge undo, local evidence previews, pagination and return from a wider search already work. The phone layout shows one or two badges by screen width. | Reuse the form and sheets. Measure available badge space, provide up to two rows and extend undo to compound chat edits. |
-| All 21 active birthday packages require at least six children and share the same weekend starts. There are no recommended-age evidence records. | Expand the default demo catalog. Admission limits and age guidance serve different purposes. Existing offer and evidence schemas can represent both. |
-| The evaluator excludes venue violations and firm preference misses together. The search service discards excluded rows before ranking. Some conditional prices depend on a food strength of `required`. | Distinguish feasibility from parental wishes in the shared evaluator. Preserve real fees, make policy details visible and rank alternatives in the same pass. |
+| Existing behavior                                                                                                                                                                                       | Change needed                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/src/planning.ts` switches on entire normalized sentences, including a fixed date and group. Normalization removes punctuation and non-ASCII letters.                                          | Separate recognition of what was said from the rules that update a plan. Retain the Phase 06 examples. Preserve decimals, ranges, negation, umlauts and leading zeros. |
+| The route in `apps/api/src/app.ts` always looks up Bonn. The browser appends “and surroundings” to any chat place.                                                                                      | Pass the complete destination phrase to the existing lookup. Share scope labels with the picker for city, district and ZIP.                                            |
+| `packages/shared/src/planning.ts` accepts a subset of the fields in `criteria.ts`. Only essentials and the group budget have question context.                                                          | Support the full editable draft, explicit clears and scoped follow-up questions. Keep proposed edits separate from validated search criteria.                          |
+| `apps/web/src/app/app.ts` clears the pending question in both change and search. It compares JSON strings and treats any existing result as current when sending chat context.                          | Keep applicable questions through a refresh. Invalidate outdated choices. Compare canonical criteria and make a single submission decision per turn.                   |
+| The form, badge undo, local evidence previews, pagination and return from a wider search already work. The phone layout shows one or two badges by screen width.                                        | Reuse the form and sheets. Measure available badge space, provide up to two rows and extend undo to compound chat edits.                                               |
+| All 21 active birthday packages require at least six children and share the same weekend starts. There are no recommended-age evidence records.                                                         | Expand the default demo catalog. Admission limits and age guidance serve different purposes. Existing offer and evidence schemas can represent both.                   |
+| The evaluator excludes venue violations and firm preference misses together. The search service discards excluded rows before ranking. Some conditional prices depend on a food strength of `required`. | Distinguish feasibility from parental wishes in the shared evaluator. Preserve real fees, make policy details visible and rank alternatives in the same pass.          |
 
 ### Recommended design
 
@@ -58,12 +58,12 @@ Use a live or recorded interpreter at one boundary. Each returns structured obse
 
 In offline mode, accept direct answers to the current choice, place or date question using existing validation. Replay observations for complete supported messages. Reject unmapped text honestly and offer a relevant editor or example. Never extract a convenient fragment and discard the rest. In configured development, support unfamiliar English phrasing through the real model.
 
-| Alternative | Assessment |
-|---|---|
-| Extend the existing sentence switch | Small first change, but each new combination of prior facts and follow-ups needs another scripted branch. It would test memorized replies. |
-| Build a general English parser | Maintaining a grammar for unfamiliar phrasing would duplicate the live interpreter. Keep deterministic validation, calculation and short answers. |
-| Add CopilotKit, AG-UI, A2UI, LangGraph or Mastra | The app already renders every required control. Each turn has one interpretation and a bounded set of actions. Reuse Angular and Fastify under [ADR-003](../DECISIONS.md#adr-003--native-dynamic-controls). |
-| Let the model select offers, calculate prices or draft every card | This would add cost and make results depend on the chat path. Use the existing catalog, rules, recorded curator and local card facts for both paths. |
+| Alternative                                                       | Assessment                                                                                                                                                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Extend the existing sentence switch                               | Small first change, but each new combination of prior facts and follow-ups needs another scripted branch. It would test memorized replies.                                                                  |
+| Build a general English parser                                    | Maintaining a grammar for unfamiliar phrasing would duplicate the live interpreter. Keep deterministic validation, calculation and short answers.                                                           |
+| Add CopilotKit, AG-UI, A2UI, LangGraph or Mastra                  | The app already renders every required control. Each turn has one interpretation and a bounded set of actions. Reuse Angular and Fastify under [ADR-003](../DECISIONS.md#adr-003--native-dynamic-controls). |
+| Let the model select offers, calculate prices or draft every card | This would add cost and make results depend on the chat path. Use the existing catalog, rules, recorded curator and local card facts for both paths.                                                        |
 
 ### Turn flow
 
@@ -124,20 +124,20 @@ flowchart TD
 
 Add at least 12 distinct offers across the existing Bonn venues in `database/fixtures/bonn.json`. Keep the original offers and stable IDs. Give each new offer a specific title, applicable occasions, schedule inside opening hours, duration, capacity, admission, supervision, prices, source and current evidence. Include both birthday and hosted group activity when supported. These are synthetic design examples.
 
-| Activity | Children | Illustrative terms |
-|---|---:|---|
-| Family pottery session | 1–5 | €25 per child and €5 per adult |
-| Parent and child baking | 1–4 | €55 package for one child and two adults, €12 per additional child |
-| Family planetarium | 1–5 | €15 per attendee |
-| Nature discovery walk | 1–8 | €12 per child, accompanying adults free |
-| Creative birthday workshop | 3–8 | €95 package |
-| Small robotics workshop | 2–6 | €28 per child |
-| Preschool craft activity | 1–6 | €18 per child |
-| Teenage climbing experience | 2–8 | €24 per attendee |
-| Family rhythm session | 1–5 | One accompanying adult included |
-| Mini garden trail | 1–5 | Free with an accompanying adult |
-| Puzzle workshop | 2–5 | Three billable places minimum |
-| Family printmaking | 1–5 | Separate adult and child rates |
+| Activity                    | Children | Illustrative terms                                                 |
+| --------------------------- | -------: | ------------------------------------------------------------------ |
+| Family pottery session      |      1–5 | €25 per child and €5 per adult                                     |
+| Parent and child baking     |      1–4 | €55 package for one child and two adults, €12 per additional child |
+| Family planetarium          |      1–5 | €15 per attendee                                                   |
+| Nature discovery walk       |      1–8 | €12 per child, accompanying adults free                            |
+| Creative birthday workshop  |      3–8 | €95 package                                                        |
+| Small robotics workshop     |      2–6 | €28 per child                                                      |
+| Preschool craft activity    |      1–6 | €18 per child                                                      |
+| Teenage climbing experience |      2–8 | €24 per attendee                                                   |
+| Family rhythm session       |      1–5 | One accompanying adult included                                    |
+| Mini garden trail           |      1–5 | Free with an accompanying adult                                    |
+| Puzzle workshop             |      2–5 | Three billable places minimum                                      |
+| Family printmaking          |      1–5 | Separate adult and child rates                                     |
 
 Include real variation in Friday and weekend start times, family participation, adult fees and item-level food permissions. Add dedicated `ageGuidance` evidence for the new offers and contrasting existing offers. Keep at least three distinct venues compatible with one eight-year-old and two adults on Sunday 18 April 2027, including the first three examples. Confirm useful choices for three and five children on that date. Do not misrepresent a group-only package as a family session. Recompute affected fixture counts and expected pages. Reuse unchanged venue descriptions and vectors.
 
@@ -145,12 +145,12 @@ Include real variation in Friday and weekend start times, family participation, 
 
 Evaluate once per offering in the selected area. Preserve the existing exclusion reasons. Apply the first applicable rule below.
 
-| Decision | Behavior |
-|---|---|
-| Infeasible | Exclude inactive, incompatible, out-of-area or unavailable-on-the-day offers and proven violations of published admission, attendance, capacity or supervision. A minimum billable quantity only affects price. |
-| Other options | Place an otherwise viable offer here when it misses an explicit maximum, required start, duration, activity or adult arrangement. Show the conflict and any additional unresolved checks on the same card. A missing interest tag alone cannot prove a conflict. |
-| Worth checking | Retain `needsConfirmation` for unresolved feasibility or non-food requirements, including uncertain affordability under a cap. Say what the parent or venue can clarify. |
-| Recommended for you | Rank remaining choices by the existing weighted fit. Show ordinary compromises directly. A published slot still needs booking confirmation. |
+| Decision            | Behavior                                                                                                                                                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Infeasible          | Exclude inactive, incompatible, out-of-area or unavailable-on-the-day offers and proven violations of published admission, attendance, capacity or supervision. A minimum billable quantity only affects price.                                                  |
+| Other options       | Place an otherwise viable offer here when it misses an explicit maximum, required start, duration, activity or adult arrangement. Show the conflict and any additional unresolved checks on the same card. A missing interest tag alone cannot prove a conflict. |
+| Worth checking      | Retain `needsConfirmation` for unresolved feasibility or non-food requirements, including uncertain affordability under a cap. Say what the parent or venue can clarify.                                                                                         |
+| Recommended for you | Rank remaining choices by the existing weighted fit. Show ordinary compromises directly. A published slot still needs booking confirmation.                                                                                                                      |
 
 - Keep the existing weights of 30 for activity, 20 each for age and budget and 10 each for food, adult wishes and timing. Never score group composition. Display known food facts by item, for example “Cake welcome · Outside meals prohibited”. An unknown policy is neutral. Carry relevant unanswered policy questions to Phase 08. Never infer permission, catering or a ban from missing evidence.
 - Keep unconditional fees in the estimate. A food wish alone never orders a service. Display applicable conditional charges separately, including a cake fee or a catering rate. Apply an extra to the total only when its trigger is established. An unknown unavoidable charge keeps the total open. Review the current `whenRequired` price tests so a change of strength neither invents nor hides a fee.
@@ -170,26 +170,26 @@ Keep three previews visible in the ordinary 375 × 720 result state with the key
 
 Keep `POST /api/plan` stateless. The app already owns the conversation and the latest applied search. Preserve the 2,000-character limit, strict parsing and existing response fields. Do not send prior messages, raw cards or the entire catalog.
 
-| Boundary | Proposed contract |
-|---|---|
-| Request | Preserve `message`, `criteria`, `revision`, `pendingQuestion` and `hasCurrentResults`. Use the optional `conversationVersion: 2` discriminator only to protect the old strict response parser. Include available action IDs, current revision and bounded reference context for the applied display. Keep optional group context separate from search criteria. |
+| Boundary                      | Proposed contract                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Request                       | Preserve `message`, `criteria`, `revision`, `pendingQuestion` and `hasCurrentResults`. Use the optional `conversationVersion: 2` discriminator only to protect the old strict response parser. Include available action IDs, current revision and bounded reference context for the applied display. Keep optional group context separate from search criteria.                                                                                        |
 | Interpretation inside the API | A small validated observation contains stated values or clear operations, explicit strength cues, ambiguous values and any requested action. Tie each edit to a supporting part of this message or an unambiguous active choice. Validate numbers, negation, supported fields and strength changes. Reject contradictory or unsupported edits. The interpreter cannot supply a resolved place ID, catalog claim, display copy or permission to search. |
-| Reply | Preserve `revision`, `outcome`, `reply`, `patch`, optional `place`, `pendingQuestion` and `searchRequested`. Distinguish discovery, refinement, clarification, factual questions and area actions. A question may return a field and display reference for the browser to answer. For ZIPs expose the existing `X-Default-Postal-Radius-Km` header and show the scope before search. |
-| Patch | Cover all editable `EventDraft` fields, including location intent, adult plans, activity description, time and duration. Omission preserves the value. Explicit null clears a nullable value. Use a complete merged list or object for interests and food, including removals. Never run default-filling draft parsing on a sparse patch. Validate the entire merged draft on both sides. |
-| Pending state | Keep one bounded structure with missing essentials, unresolved requirements keyed by field, a single active question with typed choices, known parts such as an amount and strength, and intent to resume. Derive which issues block from their kinds. Keep unresolved proposals outside `EventDraft`. Bound place choices by the existing lookup limit. Never retain a transcript in this structure. |
-| Compatibility | Accept the current unversioned Phase 06 payload, including `essentials` and `groupBudget`, and return responses its strict parser can consume. Use one interpreter. If an old client cannot represent a follow-up, leave its draft unchanged and offer manual correction without search. Test old transcripts against the original schema. |
+| Reply                         | Preserve `revision`, `outcome`, `reply`, `patch`, optional `place`, `pendingQuestion` and `searchRequested`. Distinguish discovery, refinement, clarification, factual questions and area actions. A question may return a field and display reference for the browser to answer. For ZIPs expose the existing `X-Default-Postal-Radius-Km` header and show the scope before search.                                                                   |
+| Patch                         | Cover all editable `EventDraft` fields, including location intent, adult plans, activity description, time and duration. Omission preserves the value. Explicit null clears a nullable value. Use a complete merged list or object for interests and food, including removals. Never run default-filling draft parsing on a sparse patch. Validate the entire merged draft on both sides.                                                              |
+| Pending state                 | Keep one bounded structure with missing essentials, unresolved requirements keyed by field, a single active question with typed choices, known parts such as an amount and strength, and intent to resume. Derive which issues block from their kinds. Keep unresolved proposals outside `EventDraft`. Bound place choices by the existing lookup limit. Never retain a transcript in this structure.                                                  |
+| Compatibility                 | Accept the current unversioned Phase 06 payload, including `essentials` and `groupBudget`, and return responses its strict parser can consume. Use one interpreter. If an old client cannot represent a follow-up, leave its draft unchanged and offer manual correction without search. Test old transcripts against the original schema.                                                                                                             |
 
 Keep one editable draft, one pending clarification structure, the applied search snapshot and chronological turns. Derive readiness, missing essentials and stale status from these. Hold unconfirmed values outside validated criteria. Store no family sessions. The only new table tracks aggregate [provider usage](07-live-interpretation-trial.md#4-usage-and-cost-controls).
 
 ### One decision to search
 
-| State after a committed action | Required behavior |
-|---|---|
-| Missing or contested essential, or unresolved binding non-food condition | Save independent edits. Show one actionable question. Keep previous cards and details visible with a previous-results label and their applied criteria. Block new searches, result retries, widening and pagination while paused. Discard late responses. |
-| Optional clarification pending | Search if ready and changed. Preserve the question and any known details across search, pagination and unrelated edits. Omit the unconfirmed proposal from the applied summary. |
-| Last blocker resolved or explicitly withdrawn | Revalidate all remaining issues. Submit the latest full criteria once if there is no usable snapshot for them. If cancellation restores the same criteria and applied revision, show that snapshot and cursor without a call. A changed revision requires a fresh first page because cursors are bound to the applied revision. |
-| Same criteria, duplicate message, dismissal, editor cancellation or unsupported turn | No automatic search. No new draft revision for a no-op. A parent can explicitly retry a failed operation. A message retry reuses its turn and is valid only in the same context. Unsupported input offers an editor, while a transport error also offers Retry. |
-| Fresh result available | Keep one interactive collection. Show the applied criteria. Keep previous searches as summaries. Bind every suggestion, cursor and pending yes/no answer to its current context. |
+| State after a committed action                                                       | Required behavior                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing or contested essential, or unresolved binding non-food condition             | Save independent edits. Show one actionable question. Keep previous cards and details visible with a previous-results label and their applied criteria. Block new searches, result retries, widening and pagination while paused. Discard late responses.                                                                       |
+| Optional clarification pending                                                       | Search if ready and changed. Preserve the question and any known details across search, pagination and unrelated edits. Omit the unconfirmed proposal from the applied summary.                                                                                                                                                 |
+| Last blocker resolved or explicitly withdrawn                                        | Revalidate all remaining issues. Submit the latest full criteria once if there is no usable snapshot for them. If cancellation restores the same criteria and applied revision, show that snapshot and cursor without a call. A changed revision requires a fresh first page because cursors are bound to the applied revision. |
+| Same criteria, duplicate message, dismissal, editor cancellation or unsupported turn | No automatic search. No new draft revision for a no-op. A parent can explicitly retry a failed operation. A message retry reuses its turn and is valid only in the same context. Unsupported input offers an editor, while a transport error also offers Retry.                                                                 |
+| Fresh result available                                                               | Keep one interactive collection. Show the applied criteria. Keep previous searches as summaries. Bind every suggestion, cursor and pending yes/no answer to its current context.                                                                                                                                                |
 
 - Reuse the Angular draft, applied request, result, abort controller and undo. Centralize the commit decision for messages, quick choices and manual edits. Compare normalized values including strengths and area intent, independent of object key order. Preserve order where meaningful. One compound turn produces at most one revision and one initial search. A suggested action must never also trigger a second submission via `searchRequested`.
 - Guard chat, search, place lookup and paging with request identity plus the relevant revision and question identity. A committed edit, accepted action, new blocking question or reset invalidates superseded work even when criteria are unchanged. Keep a pending editor's unsaved values isolated. A late reply cannot overwrite a manual save, dismiss a newer question or reopen a closed sheet.
@@ -199,60 +199,60 @@ Keep one editable draft, one pending clarification structure, the applied search
 
 ### Implementation files
 
-| Files | Work |
-|---|---|
-| `database/fixtures/bonn.json`, catalog tests | Add family offers and evidence, validate load and repeatability, and update expected totals and search baselines. |
-| `packages/shared/src/{criteria,eligibility,pricing,search,planning,health}.ts` | Add birthday age, advisory food normalization, alternative reasons and counts, planning context and safe mode reporting. Reuse typed places, admission and price logic. |
-| `apps/api/src/search/{index,rank,catalog}.ts` | Partition and rank three collections, retain reason details, hydrate visible cards and version cursors. Keep the existing recorded curator limited to recommendations. |
-| `apps/api/src/planning.ts`, new `planning/recordings.ts` and `planning/live.ts`, `app.ts`, `server.ts` | Validate observations, merge edits, inject the demo clock, look up the actual destination, return safe outcomes. See the [integration spec](07-live-interpretation-trial.md) for configuration, launcher, usage migration and telemetry. |
-| `apps/web/src/app/` planner, app, editor, cards, templates, content and search client, plus `apps/web/src/styles.css` | Render mode, questions, two badge lines, resilient refresh, factual replies, alternatives and undo. Reuse native sheets and card facts. |
-| `tests/unit/`, `tests/integration/`, `tests/evaluations/`, `tests/e2e/`, `tests/benchmark/`, root `package.json` | Cover search, contract and UI regressions, mode isolation, offline and separate live evaluation. |
-| README, roadmap, product, architecture, decisions, MVP and both Phase 07 plans | Record implementation, commands, actual verification evidence, limitations and deviations after approval. |
+| Files                                                                                                                 | Work                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database/fixtures/bonn.json`, catalog tests                                                                          | Add family offers and evidence, validate load and repeatability, and update expected totals and search baselines.                                                                                                                        |
+| `packages/shared/src/{criteria,eligibility,pricing,search,planning,health}.ts`                                        | Add birthday age, advisory food normalization, alternative reasons and counts, planning context and safe mode reporting. Reuse typed places, admission and price logic.                                                                  |
+| `apps/api/src/search/{index,rank,catalog}.ts`                                                                         | Partition and rank three collections, retain reason details, hydrate visible cards and version cursors. Keep the existing recorded curator limited to recommendations.                                                                   |
+| `apps/api/src/planning.ts`, new `planning/recordings.ts` and `planning/live.ts`, `app.ts`, `server.ts`                | Validate observations, merge edits, inject the demo clock, look up the actual destination, return safe outcomes. See the [integration spec](07-live-interpretation-trial.md) for configuration, launcher, usage migration and telemetry. |
+| `apps/web/src/app/` planner, app, editor, cards, templates, content and search client, plus `apps/web/src/styles.css` | Render mode, questions, two badge lines, resilient refresh, factual replies, alternatives and undo. Reuse native sheets and card facts.                                                                                                  |
+| `tests/unit/`, `tests/integration/`, `tests/evaluations/`, `tests/e2e/`, `tests/benchmark/`, root `package.json`      | Cover search, contract and UI regressions, mode isolation, offline and separate live evaluation.                                                                                                                                         |
+| README, roadmap, product, architecture, decisions, MVP and both Phase 07 plans                                        | Record implementation, commands, actual verification evidence, limitations and deviations after approval.                                                                                                                                |
 
 ## 5. Offline conversations and regressions
 
 Retain the original 30 distinct multi-turn cases with revised policy expectations and add cases 31–38. Use the synthetic Bonn catalog, Sunday 18 April 2027 for a normal birthday and the fixed clock above. Keep recordings separate from independently authored expected states. Never key a response on case ID, previous full transcript or expected answer.
 
-| ID | Scenario and follow-up | Observable outcome |
-|---|---|---|
-| 01 | Sample daughter plus five friends, then Bonn and date | Six with an explanation, ages 7–10, food and cake. Both missing essentials asked together. One search after the answer. |
-| 02 | Five children in total, then actually eight | Five includes the host. Change only the count to eight. |
-| 03 | Hosted group activity, then “five children” | Five, no birthday child added. Occasion stays a group activity. |
-| 04 | Unsure whether five includes the host, then confirm six | Count stays open during exploration. An explicit total resolves it. |
-| 05 | Three individual ages, then change total to four, then supply four ages | Flag the conflict, preserve the original valid group until reconciled and never invent a fourth age. |
-| 06 | Live in Beuel, celebrate in Bonn center, then change to Godesberg | Resolve Bonn-Zentrum first, then Bad Godesberg. No city fallback. |
-| 07 | “Only Demo quarter”, then choose Beuel | Offer the two alias matches. Preserve required location, suppress widening. |
-| 08 | Unknown ZIP “01234”, then “53225” | Keep the zero. No fallback search. Show the configured ZIP radius before searching once. |
-| 09 | “Only within 5 km of Beuel”, then accept district coverage | Explain that custom limits are unsupported and wait for consent. No 5 km claim. |
-| 10 | “In Beuel”, then “preferably Beuel”, then “only Beuel” | Unspecified, preferred and required remain distinct. Invitations follow actual counts and intent. |
-| 11 | Birthday tomorrow, then “this Sunday” | Display 2 April then 4 April using the Bonn clock, even across a browser timezone change. |
-| 12 | “Next weekend”, then exact date | Ask for one day. Search only after a date is supplied. |
-| 13 | Replace a valid date with “31 April”, then cancel | No new search using the old date. Restore the earlier results and page position. |
-| 14 | Ambiguous “04/05”, then “4 May 2027” | Ask for the actual day. Show 4 May without guessing a locale. |
-| 15 | Prefer 11 am for two hours, then insist on exactly 11 am | Exact start becomes mandatory. Duration remains a wish. |
-| 16 | Bring food and cake, then “cake is enough” | General wish plus cake can search immediately. Keep only cake from those wishes. |
-| 17 | “We must bring food”, add four adults, then specify snacks and cake | Search immediately when ready. Food is Important. No blocking question. Preserve four adults. |
-| 18 | Ask to bring snacks, then inspect one known prohibition and one unknown | Show the prohibition. Keep the unknown for enquiry. Both remain discoverable without a separate food group. |
-| 19 | “Maximum €35.50”, then “per child”, then clear | Pause for basis, then enforce 3,550 cents per child. Removal restores uncapped results. |
-| 20 | Group budget prompt, “around €250”, four adults, then maximum €250 | Use total basis. Clay Studio costs €252. Move it to Other options with €2 excess for the maximum. |
-| 21 | Painting, then especially important, then add climbing | Keep Important painting exactly once and add a separate softer interest. |
-| 22 | “Make a keepsake”, then edit that phrase | Editable activity text, no invented hard tag. Structured results remain usable with a missing vector. |
-| 23 | No adults, then two adults who would like to stay separately | Preserve zero before correction. Adult arrangement only appears after explicit input. |
-| 24 | Prefer Beuel, accept widening, add a budget, return | The original area and preference return. The budget survives. |
-| 25 | Decline a widening question, then “yes” after an unrelated edit | No accidental expansion or reuse of the declined invitation. |
-| 26 | Repeat an unchanged preference and submit the same answer twice | No duplicate badge, refresh or stale action. |
-| 27 | Change the group manually while an older reply is delayed, then continue | Discard the late reply. The next turn uses the manual total. |
-| 28 | Add meals, drinks and catering, then remove only drinks | Preserve independent wishes, strengths and other fields. |
-| 29 | Unmapped message, then a supported turn fails, retry fails, finish manually | Honest recovery, unchanged draft on failure, one working manual search. |
-| 30 | Unclear budget cap and conflicting required times, resolve one, then reset | Both issues block. Clearing one never releases the other. Reset clears all state and a fresh plan works. |
-| 31 | Turning eight, just our child and two adults, then ask for the pottery total | One child, three or more distinct recommendations and €35 for family pottery. No search for the factual question. |
-| 32 | Add group ages 7–10, then correct birthday age from eight to nine | Recalculate the shared age dimension without changing the group or double counting participants. |
-| 33 | Same group and interests, vary or clear volunteered composition | Equivalent criteria, results, estimates and order. No inferred activity or reload. |
-| 34 | “Six or seven”, then confirm five children, then three | No fabricated count. Real small-group offers for both confirmed totals. |
-| 35 | “We did pottery last year”, then “remove painting” | No invented preference, unsupported exclusion or unrelated removal. |
-| 36 | “Does the second one allow cake?”, then use an ambiguous name | Answer with existing facts, clarify ambiguity, never edit criteria or invent a policy. |
-| 37 | Request a required start the offer misses, then relax the time | Show the actual start in Other options. Restore the offer to normal ranking after the change. |
-| 38 | Change attendance, activity and budget together, then undo | One search for the edit. Undo restores the previous values and refreshes once. |
+| ID  | Scenario and follow-up                                                       | Observable outcome                                                                                                      |
+| --- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 01  | Sample daughter plus five friends, then Bonn and date                        | Six with an explanation, ages 7–10, food and cake. Both missing essentials asked together. One search after the answer. |
+| 02  | Five children in total, then actually eight                                  | Five includes the host. Change only the count to eight.                                                                 |
+| 03  | Hosted group activity, then “five children”                                  | Five, no birthday child added. Occasion stays a group activity.                                                         |
+| 04  | Unsure whether five includes the host, then confirm six                      | Count stays open during exploration. An explicit total resolves it.                                                     |
+| 05  | Three individual ages, then change total to four, then supply four ages      | Flag the conflict, preserve the original valid group until reconciled and never invent a fourth age.                    |
+| 06  | Live in Beuel, celebrate in Bonn center, then change to Godesberg            | Resolve Bonn-Zentrum first, then Bad Godesberg. No city fallback.                                                       |
+| 07  | “Only Demo quarter”, then choose Beuel                                       | Offer the two alias matches. Preserve required location, suppress widening.                                             |
+| 08  | Unknown ZIP “01234”, then “53225”                                            | Keep the zero. No fallback search. Show the configured ZIP radius before searching once.                                |
+| 09  | “Only within 5 km of Beuel”, then accept district coverage                   | Explain that custom limits are unsupported and wait for consent. No 5 km claim.                                         |
+| 10  | “In Beuel”, then “preferably Beuel”, then “only Beuel”                       | Unspecified, preferred and required remain distinct. Invitations follow actual counts and intent.                       |
+| 11  | Birthday tomorrow, then “this Sunday”                                        | Display 2 April then 4 April using the Bonn clock, even across a browser timezone change.                               |
+| 12  | “Next weekend”, then exact date                                              | Ask for one day. Search only after a date is supplied.                                                                  |
+| 13  | Replace a valid date with “31 April”, then cancel                            | No new search using the old date. Restore the earlier results and page position.                                        |
+| 14  | Ambiguous “04/05”, then “4 May 2027”                                         | Ask for the actual day. Show 4 May without guessing a locale.                                                           |
+| 15  | Prefer 11 am for two hours, then insist on exactly 11 am                     | Exact start becomes mandatory. Duration remains a wish.                                                                 |
+| 16  | Bring food and cake, then “cake is enough”                                   | General wish plus cake can search immediately. Keep only cake from those wishes.                                        |
+| 17  | “We must bring food”, add four adults, then specify snacks and cake          | Search immediately when ready. Food is Important. No blocking question. Preserve four adults.                           |
+| 18  | Ask to bring snacks, then inspect one known prohibition and one unknown      | Show the prohibition. Keep the unknown for enquiry. Both remain discoverable without a separate food group.             |
+| 19  | “Maximum €35.50”, then “per child”, then clear                               | Pause for basis, then enforce 3,550 cents per child. Removal restores uncapped results.                                 |
+| 20  | Group budget prompt, “around €250”, four adults, then maximum €250           | Use total basis. Clay Studio costs €252. Move it to Other options with €2 excess for the maximum.                       |
+| 21  | Painting, then especially important, then add climbing                       | Keep Important painting exactly once and add a separate softer interest.                                                |
+| 22  | “Make a keepsake”, then edit that phrase                                     | Editable activity text, no invented hard tag. Structured results remain usable with a missing vector.                   |
+| 23  | No adults, then two adults who would like to stay separately                 | Preserve zero before correction. Adult arrangement only appears after explicit input.                                   |
+| 24  | Prefer Beuel, accept widening, add a budget, return                          | The original area and preference return. The budget survives.                                                           |
+| 25  | Decline a widening question, then “yes” after an unrelated edit              | No accidental expansion or reuse of the declined invitation.                                                            |
+| 26  | Repeat an unchanged preference and submit the same answer twice              | No duplicate badge, refresh or stale action.                                                                            |
+| 27  | Change the group manually while an older reply is delayed, then continue     | Discard the late reply. The next turn uses the manual total.                                                            |
+| 28  | Add meals, drinks and catering, then remove only drinks                      | Preserve independent wishes, strengths and other fields.                                                                |
+| 29  | Unmapped message, then a supported turn fails, retry fails, finish manually  | Honest recovery, unchanged draft on failure, one working manual search.                                                 |
+| 30  | Unclear budget cap and conflicting required times, resolve one, then reset   | Both issues block. Clearing one never releases the other. Reset clears all state and a fresh plan works.                |
+| 31  | Turning eight, just our child and two adults, then ask for the pottery total | One child, three or more distinct recommendations and €35 for family pottery. No search for the factual question.       |
+| 32  | Add group ages 7–10, then correct birthday age from eight to nine            | Recalculate the shared age dimension without changing the group or double counting participants.                        |
+| 33  | Same group and interests, vary or clear volunteered composition              | Equivalent criteria, results, estimates and order. No inferred activity or reload.                                      |
+| 34  | “Six or seven”, then confirm five children, then three                       | No fabricated count. Real small-group offers for both confirmed totals.                                                 |
+| 35  | “We did pottery last year”, then “remove painting”                           | No invented preference, unsupported exclusion or unrelated removal.                                                     |
+| 36  | “Does the second one allow cake?”, then use an ambiguous name                | Answer with existing facts, clarify ambiguity, never edit criteria or invent a policy.                                  |
+| 37  | Request a required start the offer misses, then relax the time               | Show the actual start in Other options. Restore the offer to normal ranking after the change.                           |
+| 38  | Change attendance, activity and budget together, then undo                   | One search for the edit. Undo restores the previous values and refreshes once.                                          |
 
 ## 6. Implementation and verification
 
@@ -260,15 +260,15 @@ Retain the original 30 distinct multi-turn cases with revised policy expectation
 
 Run the named checks after each milestone. Record the revision, commands, results, limitations and any changes of approach here during implementation.
 
-| Milestone | Work and exit evidence |
-|---|---|
-| 7.1 · Catalog diversity | Load at least 12 additional offers and age evidence twice. Verify consistent IDs, independent pricing, existing descriptions and group sizes 1, 3, 5 and 6. |
-| 7.2 · Flexible recommendations | Test age fit, advisory food, conditional fees, hard feasibility, alternatives, ranking, counts, widening and cursor restart using unit and real catalog integration tests. |
-| 7.3 · Conversation contracts | Test observations, sparse edits, old requests, clock, place resolution, factual questions, negative intent, recording failures and one search decision. |
-| 7.4 · Live integration | Wire the real interpreter, mode selection, usage migration, limits and failure recovery. Complete isolated tests and a configured real-model smoke test. Record any unavailable live check as unverified. |
-| 7.5 · Conversational UI | Exercise two badge rows, mixed chat and form edits, old cards during a pause, accessible controls, alternatives, scroll retention and undo with Playwright. |
-| 7.6 · Evaluation | Run all 38 offline conversations twice. Separately run the 30 unseen live scenarios twice under the [live verification protocol](07-live-interpretation-trial.md#5-verification). |
-| 7.7 · Verification | Run all applicable suites and benchmarks. Document results, configuration, limitations and deviations. Stop before Phase 08. |
+| Milestone                      | Work and exit evidence                                                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7.1 · Catalog diversity        | Load at least 12 additional offers and age evidence twice. Verify consistent IDs, independent pricing, existing descriptions and group sizes 1, 3, 5 and 6.                                               |
+| 7.2 · Flexible recommendations | Test age fit, advisory food, conditional fees, hard feasibility, alternatives, ranking, counts, widening and cursor restart using unit and real catalog integration tests.                                |
+| 7.3 · Conversation contracts   | Test observations, sparse edits, old requests, clock, place resolution, factual questions, negative intent, recording failures and one search decision.                                                   |
+| 7.4 · Live integration         | Wire the real interpreter, mode selection, usage migration, limits and failure recovery. Complete isolated tests and a configured real-model smoke test. Record any unavailable live check as unverified. |
+| 7.5 · Conversational UI        | Exercise two badge rows, mixed chat and form edits, old cards during a pause, accessible controls, alternatives, scroll retention and undo with Playwright.                                               |
+| 7.6 · Evaluation               | Run all 38 offline conversations twice. Separately run the 30 unseen live scenarios twice under the [live verification protocol](07-live-interpretation-trial.md#5-verification).                         |
+| 7.7 · Verification             | Run all applicable suites and benchmarks. Document results, configuration, limitations and deviations. Stop before Phase 08.                                                                              |
 
 ### How to test
 
@@ -297,15 +297,15 @@ Keep English, a synthetic Bonn catalog, EUR, Europe/Berlin, one exact date, one 
 
 2026-12-21 · Working tree based on `5987ee6`. Approved for Phase 07 only. No new package, SDK or framework was needed.
 
-| Milestone | Evidence |
-|---|---|
-| 7.1 | Fixture loader replay covers 9 places, 22 venues, 45 offers, 28 sources and 199 evidence records. The family replay checks at least three eligible venues and a €35 pottery session. |
-| 7.2 | Unit and catalog checks cover birthday age, attendance, advisory food, pricing and alternatives. Search uses the existing ranking pass, an additional ordered result group and versioned cursors. Cards distinguish budget excess and timing differences. |
-| 7.3 | Recorded and live interpretation use shared observations, server-side merging, local place resolution and sparse changes to the draft. The browser resolves factual questions from the displayed cards. |
-| 7.4 | Migration 0004 and fake transport tested against PostgreSQL. [Live verification remains open](07-live-interpretation-trial.md#implementation-record--2026-12-21). |
-| 7.5 | Desktop and mobile Playwright journeys cover chat, form controls, cancellation, stale responses, held edits, budget clarification and resuming search. Mobile screenshot reviewed at 375 px with three complete previews and two badge rows. |
-| 7.6 | Two successful runs of the 38 offline scenarios. Each run uses one Vitest test iterating independent cases with real planning and search routes. Live passes outstanding. |
-| 7.7 | Build, local regression suites and performance checks below. No work on Phase 08. |
+| Milestone | Evidence                                                                                                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7.1       | Fixture loader replay covers 9 places, 22 venues, 45 offers, 28 sources and 199 evidence records. The family replay checks at least three eligible venues and a €35 pottery session.                                                                      |
+| 7.2       | Unit and catalog checks cover birthday age, attendance, advisory food, pricing and alternatives. Search uses the existing ranking pass, an additional ordered result group and versioned cursors. Cards distinguish budget excess and timing differences. |
+| 7.3       | Recorded and live interpretation use shared observations, server-side merging, local place resolution and sparse changes to the draft. The browser resolves factual questions from the displayed cards.                                                   |
+| 7.4       | Migration 0004 and fake transport tested against PostgreSQL. [Live verification remains open](07-live-interpretation-trial.md#implementation-record--2026-12-21).                                                                                         |
+| 7.5       | Desktop and mobile Playwright journeys cover chat, form controls, cancellation, stale responses, held edits, budget clarification and resuming search. Mobile screenshot reviewed at 375 px with three complete previews and two badge rows.              |
+| 7.6       | Two successful runs of the 38 offline scenarios. Each run uses one Vitest test iterating independent cases with real planning and search routes. Live passes outstanding.                                                                                 |
+| 7.7       | Build, local regression suites and performance checks below. No work on Phase 08.                                                                                                                                                                         |
 
 ### Local verification
 

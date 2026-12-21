@@ -2,72 +2,113 @@ import { z } from 'zod';
 import { identifier } from './catalog.js';
 import { geographicCriteria, searchLocation } from './geography.js';
 
-export const strength = z.enum(['preferred','important','required']);
+export const strength = z.enum(['preferred', 'important', 'required']);
 export type Strength = z.infer<typeof strength>;
 
-const wish = <T extends z.ZodType>(value:T) =>
-  z.strictObject({value, strength:strength.default('preferred')});
-const occasion = z.enum(['birthday','groupActivity']);
+const wish = <T extends z.ZodType>(value: T) =>
+  z.strictObject({ value, strength: strength.default('preferred') });
+const occasion = z.enum(['birthday', 'groupActivity']);
 const age = z.int32().min(0).max(32767);
 const count = z.int32().positive();
-const time = z.iso.time({precision:-1});
+const time = z.iso.time({ precision: -1 });
 const childAges = z.union([
   z.array(age).min(1),
-  z.strictObject({min:age, max:age}).refine(r=>r.min<=r.max,'Reversed age range'),
+  z.strictObject({ min: age, max: age }).refine((r) => r.min <= r.max, 'Reversed age range'),
 ]);
 
 export const budget = z.discriminatedUnion('basis', [
-  z.strictObject({basis:z.literal('flexible')}),
+  z.strictObject({ basis: z.literal('flexible') }),
   z.strictObject({
-    basis:z.enum(['total','perChild','perParticipant']),
-    amountMinor:z.int().nonnegative(),
-    strength:strength.default('preferred'),
+    basis: z.enum(['total', 'perChild', 'perParticipant']),
+    amountMinor: z.int().nonnegative(),
+    strength: strength.default('preferred'),
   }),
 ]);
 export type Budget = z.infer<typeof budget>;
 
-const startWindow = z.strictObject({earliest:time.optional(), latest:time.optional()})
-  .refine(w=>w.earliest === undefined ? w.latest !== undefined :
-    w.latest === undefined || w.earliest <= w.latest, 'Missing or reversed start window');
-const durationWindow = z.strictObject({min:count.optional(), max:count.optional()})
-  .refine(w=>w.min === undefined ? w.max !== undefined :
-    w.max === undefined || w.min <= w.max, 'Missing or reversed duration bounds');
+const startWindow = z
+  .strictObject({ earliest: time.optional(), latest: time.optional() })
+  .refine(
+    (w) =>
+      w.earliest === undefined
+        ? w.latest !== undefined
+        : w.latest === undefined || w.earliest <= w.latest,
+    'Missing or reversed start window',
+  );
+const durationWindow = z
+  .strictObject({ min: count.optional(), max: count.optional() })
+  .refine(
+    (w) => (w.min === undefined ? w.max !== undefined : w.max === undefined || w.min <= w.max),
+    'Missing or reversed duration bounds',
+  );
 
 const fields = z.strictObject({
   ...geographicCriteria.shape,
   occasion,
-  date:z.iso.date(),
-  location:searchLocation,
-  birthdayChildAge:age.nullish(),
-  childCount:count.nullable().default(null),
-  childAges:childAges.nullable().default(null),
-  adultCount:z.int32().nonnegative().nullable().default(null),
-  budget:budget.nullable().default(null),
-  activityDescription:z.strictObject({value:z.string().trim().min(1).max(500),strength:z.enum(['preferred','important']).default('preferred')}).nullish(),
-  interests:z.array(wish(identifier)).default([])
-    .refine(items=>new Set(items.map(i=>i.value)).size===items.length,'Repeated interest'),
-  food:z.strictObject({
-    bringOwnFood:z.enum(['preferred','important']).optional(),outsideSnacks:strength.optional(),outsideDrinks:strength.optional(),
-    catering:strength.optional(), outsideMeals:strength.optional(), outsideCake:strength.optional(),
-  }).transform(food=>{for(const key of Object.keys(food) as (keyof typeof food)[]) if(food[key]==="required")food[key]="important"; return food}).nullable().default(null),
-  adultPlan:wish(z.enum(['together','someSeparate','allSeparate'])).nullable().default(null),
-  preferredTime:wish(startWindow).nullable().default(null),
-  durationMinutes:wish(durationWindow).nullable().default(null),
+  date: z.iso.date(),
+  location: searchLocation,
+  birthdayChildAge: age.nullish(),
+  childCount: count.nullable().default(null),
+  childAges: childAges.nullable().default(null),
+  adultCount: z.int32().nonnegative().nullable().default(null),
+  budget: budget.nullable().default(null),
+  activityDescription: z
+    .strictObject({
+      value: z.string().trim().min(1).max(500),
+      strength: z.enum(['preferred', 'important']).default('preferred'),
+    })
+    .nullish(),
+  interests: z
+    .array(wish(identifier))
+    .default([])
+    .refine(
+      (items) => new Set(items.map((i) => i.value)).size === items.length,
+      'Repeated interest',
+    ),
+  food: z
+    .strictObject({
+      bringOwnFood: z.enum(['preferred', 'important']).optional(),
+      outsideSnacks: strength.optional(),
+      outsideDrinks: strength.optional(),
+      catering: strength.optional(),
+      outsideMeals: strength.optional(),
+      outsideCake: strength.optional(),
+    })
+    .transform((food) => {
+      for (const key of Object.keys(food) as (keyof typeof food)[])
+        if (food[key] === 'required') food[key] = 'important';
+      return food;
+    })
+    .nullable()
+    .default(null),
+  adultPlan: wish(z.enum(['together', 'someSeparate', 'allSeparate']))
+    .nullable()
+    .default(null),
+  preferredTime: wish(startWindow).nullable().default(null),
+  durationMinutes: wish(durationWindow).nullable().default(null),
 });
 
-function consistentAges({childCount,childAges}:Pick<z.infer<typeof fields>,'childCount'|'childAges'>) {
-  return childCount===null || !Array.isArray(childAges) || childCount===childAges.length;
+function consistentAges({
+  childCount,
+  childAges,
+}: Pick<z.infer<typeof fields>, 'childCount' | 'childAges'>) {
+  return childCount === null || !Array.isArray(childAges) || childCount === childAges.length;
 }
-const ageIssue = {path:['childAges'], message:'Provide one age per child or an inclusive age range'};
+const ageIssue = {
+  path: ['childAges'],
+  message: 'Provide one age per child or an inclusive age range',
+};
 
 // Parse a whole draft after applying a patch. An absent patch key must not clear an existing answer.
-export const eventDraft = fields.extend({
-  occasion:occasion.nullable().default(null),
-  date:z.iso.date().nullable().default(null),
-  location:searchLocation.nullable().default(null),
-}).refine(consistentAges,ageIssue);
+export const eventDraft = fields
+  .extend({
+    occasion: occasion.nullable().default(null),
+    date: z.iso.date().nullable().default(null),
+    location: searchLocation.nullable().default(null),
+  })
+  .refine(consistentAges, ageIssue);
 
 // Phase 03 checks that this ID and kind resolve in the catalog.
-export const explorationCriteria = fields.refine(consistentAges,ageIssue);
+export const explorationCriteria = fields.refine(consistentAges, ageIssue);
 export type EventDraft = z.infer<typeof eventDraft>;
 export type EventCriteria = z.infer<typeof explorationCriteria>;

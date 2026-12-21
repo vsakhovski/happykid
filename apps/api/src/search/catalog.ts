@@ -1,81 +1,160 @@
-import type {Database} from '../geography/lookup.js';
-import {fixtureTime,fixturePrefix,type Catalog} from '../catalog/fixtures.js';
-import {prepareOfferings} from '../catalog/evidence.js';
-import {evaluateOfferings} from '@happykid/shared/eligibility';
-import type {EventCriteria} from '@happykid/shared/criteria';
-import type {SearchCard} from '@happykid/shared/search';
-import type {Item} from './rank.js';
+import type { Database } from '../geography/lookup.js';
+import { fixtureTime, fixturePrefix, type Catalog } from '../catalog/fixtures.js';
+import { prepareOfferings } from '../catalog/evidence.js';
+import { evaluateOfferings } from '@happykid/shared/eligibility';
+import type { EventCriteria } from '@happykid/shared/criteria';
+import type { SearchCard } from '@happykid/shared/search';
+import type { Item } from './rank.js';
 
-type Venue=Catalog['venues'][number]&{district:string};
-type Evidence=Catalog['evidence'][number]&{canonical_url:string};
-export async function load(db:Database,ids:string[],criteria:EventCriteria){
-  const venues=(await db.query<Venue>(`SELECT v.id,v.name,v.street_address,v.description,
+type Venue = Catalog['venues'][number] & { district: string };
+type Evidence = Catalog['evidence'][number] & { canonical_url: string };
+export async function load(db: Database, ids: string[], criteria: EventCriteria) {
+  const venues = (
+    await db.query<Venue>(
+      `SELECT v.id,v.name,v.street_address,v.description,
     v.amenities,v.weekly_hours,v.date_exceptions,p.canonical_name district
     FROM venues v JOIN places p ON p.id=v.admin_place_id
-    WHERE v.id=ANY($1) AND v.archived_at IS NULL`,[ids])).rows;
-  const byId=new Map(venues.map(v=>[v.id,v]));
-  const offerings=(await db.query<Catalog['offerings'][number]>(`SELECT o.*,valid_from::text,valid_until::text
+    WHERE v.id=ANY($1) AND v.archived_at IS NULL`,
+      [ids],
+    )
+  ).rows;
+  const byId = new Map(venues.map((v) => [v.id, v]));
+  const offerings = (
+    await db.query<Catalog['offerings'][number]>(
+      `SELECT o.*,valid_from::text,valid_until::text
     FROM offerings o WHERE venue_id=ANY($1) AND archived_at IS NULL AND starts_with(id,$2)
-    ORDER BY id`,[[...byId.keys()],fixturePrefix])).rows;
+    ORDER BY id`,
+      [[...byId.keys()], fixturePrefix],
+    )
+  ).rows;
   // SQL null means absent to the shared catalog evaluator.
-  for(const row of [...venues,...offerings])for(const [key,value] of Object.entries(row)){
-    if(value===null)Reflect.deleteProperty(row,key);
-  }
-  const evidence=(await db.query<Evidence>(`SELECT id,venue_id,offering_id,fact_key,normalized_value,
+  for (const row of [...venues, ...offerings])
+    for (const [key, value] of Object.entries(row)) {
+      if (value === null) Reflect.deleteProperty(row, key);
+    }
+  const evidence = (
+    await db.query<Evidence>(
+      `SELECT id,venue_id,offering_id,fact_key,normalized_value,
     observed_at::text,expires_at::text,superseded_by_id FROM evidence
     WHERE (venue_id=ANY($1) OR offering_id=ANY($2)) AND starts_with(id,$3)`,
-    [ids,offerings.map(o=>o.id),fixturePrefix])).rows;
-  const facts=prepareOfferings({venues,offerings,evidence},fixtureTime);
-  const results=evaluateOfferings(criteria,facts);
-  const current=new Map<string,Evidence[]>();
-  const now=Date.parse(fixtureTime);
-  for(const e of evidence){
-    if(e.fact_key!=='description'||e.superseded_by_id||Date.parse(e.observed_at)>now||Date.parse(e.expires_at)<=now)continue;
-    const id=e.venue_id!;
-    if(!current.has(id))current.set(id,[]);
+      [ids, offerings.map((o) => o.id), fixturePrefix],
+    )
+  ).rows;
+  const facts = prepareOfferings({ venues, offerings, evidence }, fixtureTime);
+  const results = evaluateOfferings(criteria, facts);
+  const current = new Map<string, Evidence[]>();
+  const now = Date.parse(fixtureTime);
+  for (const e of evidence) {
+    if (
+      e.fact_key !== 'description' ||
+      e.superseded_by_id ||
+      Date.parse(e.observed_at) > now ||
+      Date.parse(e.expires_at) <= now
+    )
+      continue;
+    const id = e.venue_id!;
+    if (!current.has(id)) current.set(id, []);
     current.get(id)!.push(e);
   }
-  const items:Item[]=results.map((result,i)=>{
-    const venue=byId.get(result.venueId)!;
-    const proof=current.get(venue.id)?.filter(e=>e.fact_key==='description');
-    const verified=proof?.length&&proof.every(e=>e.normalized_value===venue.description);
-    return {result,facts:facts[i]!,format:offerings[i]!.format_id,title:offerings[i]!.title,
-      description:verified?venue.description:undefined,descriptionId:verified?proof[0]!.id:undefined};
+  const items: Item[] = results.map((result, i) => {
+    const venue = byId.get(result.venueId)!;
+    const proof = current.get(venue.id)?.filter((e) => e.fact_key === 'description');
+    const verified = proof?.length && proof.every((e) => e.normalized_value === venue.description);
+    return {
+      result,
+      facts: facts[i]!,
+      format: offerings[i]!.format_id,
+      title: offerings[i]!.title,
+      description: verified ? venue.description : undefined,
+      descriptionId: verified ? proof[0]!.id : undefined,
+    };
   });
   // Hydrate excerpts and original source actions only for the visible page.
-  const details=new Map<string,Evidence[]>();
-  async function hydrate(page:Item[]){
-    if(!page.length)return;
-    const {rows}=await db.query<Evidence>(`SELECT e.*,s.canonical_url FROM evidence e
+  const details = new Map<string, Evidence[]>();
+  async function hydrate(page: Item[]) {
+    if (!page.length) return;
+    const { rows } = await db.query<Evidence>(
+      `SELECT e.*,s.canonical_url FROM evidence e
       JOIN sources s ON s.id=e.source_id WHERE (venue_id=ANY($1) OR offering_id=ANY($2))
       AND starts_with(e.id,$3) AND observed_at <= $4 AND expires_at > $4 AND superseded_by_id IS NULL
       ORDER BY observed_at DESC,e.source_id,e.id`,
-      [page.map(i=>i.result.venueId),page.map(i=>i.result.offeringId),fixturePrefix,fixtureTime]);
-    for(const e of rows){
-      const id=e.offering_id??e.venue_id!;
-      if(!details.has(id))details.set(id,[]);
+      [
+        page.map((i) => i.result.venueId),
+        page.map((i) => i.result.offeringId),
+        fixturePrefix,
+        fixtureTime,
+      ],
+    );
+    for (const e of rows) {
+      const id = e.offering_id ?? e.venue_id!;
+      if (!details.has(id)) details.set(id, []);
       details.get(id)!.push(e);
     }
   }
-  function card(i:Item,featured:boolean,angle?:string):SearchCard{
-    const v=byId.get(i.result.venueId)!;
-    const rows=[...details.get(i.result.offeringId)??[],...details.get(v.id)??[]];
-    const sources=rows.filter(e=>e.fact_key==='identity'&&e.canonical_url.startsWith('https://demo.invalid/'));
-    const source=sources.find(e=>e.offering_id)??sources.find(e=>e.canonical_url.includes('birthday'))??sources[0];
-    const labels:Record<string,string>={outsideMeals:'bring meals',outsideDrinks:'bring drinks',
-      outsideSnacks:'bring snacks',outsideCake:'bring cake',catering:'catering available',
-      ageGuidance:'recommended ages',adultPlan:'adult arrangement',startTime:'start time',
-      duration:'duration',budget:'within budget',bringOwnFood:'bring food'};
-    const strengths=i.result.matches.filter(m=>m.match==='strong')
-      .map(m=>labels[m.criterion]??m.value??m.criterion);
-    return {...i.result,unmetCriteria:i.result.matches.filter(m=>m.strength==='required'&&m.match==='mismatch'),name:v.name,title:i.title,address:v.street_address,district:v.district,
-      format:i.format,featured,description:i.description,food:i.facts.offer.food_policy,
-      amenities:i.facts.venue.amenities,guidance:i.facts.guidance,references:i.facts.ids,
-      explanation:(angle?angle+' — ':'')+i.title+(strengths.length?' · Matches '+strengths.join(', '):''),
-      source:source?{kind:source.offering_id?'offer':source.canonical_url.includes('birthday')?'birthday':'venue',
-        previewId:source.source_id}:undefined,
-      evidence:rows.map(({id,excerpt,source_id,observed_at,expires_at})=>({id,excerpt,source_id,
-        observed_at:new Date(observed_at).toISOString(),expires_at:new Date(expires_at).toISOString()}))};
+  function card(i: Item, featured: boolean, angle?: string): SearchCard {
+    const v = byId.get(i.result.venueId)!;
+    const rows = [...(details.get(i.result.offeringId) ?? []), ...(details.get(v.id) ?? [])];
+    const sources = rows.filter(
+      (e) => e.fact_key === 'identity' && e.canonical_url.startsWith('https://demo.invalid/'),
+    );
+    const source =
+      sources.find((e) => e.offering_id) ??
+      sources.find((e) => e.canonical_url.includes('birthday')) ??
+      sources[0];
+    const labels: Record<string, string> = {
+      outsideMeals: 'bring meals',
+      outsideDrinks: 'bring drinks',
+      outsideSnacks: 'bring snacks',
+      outsideCake: 'bring cake',
+      catering: 'catering available',
+      ageGuidance: 'recommended ages',
+      adultPlan: 'adult arrangement',
+      startTime: 'start time',
+      duration: 'duration',
+      budget: 'within budget',
+      bringOwnFood: 'bring food',
+    };
+    const strengths = i.result.matches
+      .filter((m) => m.match === 'strong')
+      .map((m) => labels[m.criterion] ?? m.value ?? m.criterion);
+    return {
+      ...i.result,
+      unmetCriteria: i.result.matches.filter(
+        (m) => m.strength === 'required' && m.match === 'mismatch',
+      ),
+      name: v.name,
+      title: i.title,
+      address: v.street_address,
+      district: v.district,
+      format: i.format,
+      featured,
+      description: i.description,
+      food: i.facts.offer.food_policy,
+      amenities: i.facts.venue.amenities,
+      guidance: i.facts.guidance,
+      references: i.facts.ids,
+      explanation:
+        (angle ? angle + ' — ' : '') +
+        i.title +
+        (strengths.length ? ' · Matches ' + strengths.join(', ') : ''),
+      source: source
+        ? {
+            kind: source.offering_id
+              ? 'offer'
+              : source.canonical_url.includes('birthday')
+                ? 'birthday'
+                : 'venue',
+            previewId: source.source_id,
+          }
+        : undefined,
+      evidence: rows.map(({ id, excerpt, source_id, observed_at, expires_at }) => ({
+        id,
+        excerpt,
+        source_id,
+        observed_at: new Date(observed_at).toISOString(),
+        expires_at: new Date(expires_at).toISOString(),
+      })),
+    };
   }
-  return {items,card,hydrate};
+  return { items, card, hydrate };
 }

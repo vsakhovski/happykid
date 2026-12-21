@@ -1,86 +1,300 @@
-<div class="row"><h2>{{group?titles[group]:'Edit preferences'}}</h2><button (click)="cancelled.emit()">Cancel</button></div>
-@if(!group){
- @for(sectionInfo of sections;track sectionInfo.tone){
- <section class="preference-group" [attr.data-tone]="sectionInfo.tone">
- <h3>{{sectionInfo.name}}</h3>
- @for(b of summary;track b.key){
- @if(section(b)===sectionInfo.tone){
- <div class="row"><button (click)="group=b.group">{{b.label}} {{b.strength&&b.key!=='location'?strengths[b.strength]:''}}</button>
- <button [attr.aria-label]="'Remove '+b.label" (click)="removed.emit(b)">×</button></div>
- }}
- @if(sectionInfo.tone==='essential'){
- @for(g of ['occasion','date','location'];track g){
- @if(!$any(d)[g]){<button (click)="group=$any(g)">Choose {{$any(titles)[g]}}</button>}
- }}
- @if(sectionInfo.tone==='wish'&&!wishes.length){<small>Activities, food, budget and timing</small>}
- @if(sectionInfo.tone==='optional'&&!d.childCount&&!d.childAges&&d.adultCount===null){<small>Children, ages and adults</small>}
- </section>
- }
- <button class="primary wide" [attr.aria-expanded]="adding" (click)="adding=!adding">Add preference</button>
- @if(adding){@for(g of extra;track g){<button class="menu" (click)="group=g">{{titles[g]}} <span aria-hidden="true">›</span></button>}}
- @if(wishes.length){<button class="wide" (click)="group='priorities'">Review priorities</button>}
-}@else{
- @switch(group){
- @case('occasion'){<label>Occasion<select [(ngModel)]="d.occasion"><option [ngValue]="null">Choose</option><option value="birthday">Birthday</option><option value="groupActivity">Group activity</option></select></label>}
- @case('date'){
- <div class="row"><button aria-label="Previous month" (click)="move(-1)">‹</button>
- <strong aria-live="polite">{{monthLabel}}</strong><button aria-label="Next month" (click)="move(1)">›</button></div>
- <div class="calendar">
- @for(w of ['Mo','Tu','We','Th','Fr','Sa','Su'];track w){<small>{{w}}</small>}
- @for(date of days;track $index){
- @if(date){<button [attr.aria-label]="date" [attr.aria-pressed]="date===d.date" (click)="d.date=date;commit()">{{+date.slice(-2)}}</button>}
- @else{<span></span>}
- }
- </div>
- <label>Celebration date<input type="date" [(ngModel)]="d.date" (ngModelChange)="month=$event?.slice(0,7)||month"></label>
- }
- @case('location'){
- <label>City, district or ZIP<input placeholder="Try Bonn or Beuel" [(ngModel)]="query" (input)="query=$any($event.target).value;lookup()"></label>
- <p role="status">{{status() || area}}</p>
- @for(p of choices();track p.placeId){<button (click)="choose(p)">{{p.label}} {{p.parentLabel}}</button>}
- @if(status().includes('unavailable')){<button (click)="lookup()">Retry</button>}
- @if(!query&&d.location){
- @if(canWiden()){<button (click)="expand.emit()">Widen to the Bonn area</button>}
- @if(returnArea()){<button (click)="back.emit()">Back to {{returnArea()?.split(' and ')?.[0]}}</button>}
- }
- }
- @case('children'){
- @if(d.occasion==='birthday'){<label>Birthday child’s age at the celebration<input type="number" min="0" [(ngModel)]="d.birthdayChildAge"></label>}
- <label>Children attending{{d.occasion==='birthday'?', including the birthday child':''}}<input type="number" min="1" [(ngModel)]="d.childCount"></label>
- <label>Ages or range<input placeholder="7–10 or 7, 8, 10" [(ngModel)]="ages"></label>
- }
- @case('adults'){
- <label>Adults attending<input type="number" min="0" [(ngModel)]="d.adultCount" placeholder="Unknown"></label>
- <label>Adult plans on site<select [(ngModel)]="adult"><option value="">No preference</option>@for(k of keys(plans);track k){<option [value]="k">{{$any(plans)[k]}}</option>}</select></label>
- @if(adult){<label>{{'Adult plans'}} priority<select [ngModel]="priority['adultPlan'] || 'preferred'" (ngModelChange)="priority['adultPlan']=$event">@for(l of levels;track l){@if(l!=='required'||!(false)){<option [value]="l">{{strengths[l]}}</option>}}</select></label>}
- }
- @case('activities'){
- <label>Describe an activity<input maxlength="500" placeholder="Make a keepsake" [(ngModel)]="description"></label>
- @if(description){<label>{{'Description'}} priority<select [ngModel]="priority['activityDescription'] || 'preferred'" (ngModelChange)="priority['activityDescription']=$event">@for(l of levels;track l){@if(l!=='required'||!(true)){<option [value]="l">{{strengths[l]}}</option>}}</select></label>}
- }
- @case('budget'){
- <label>Budget basis<select [(ngModel)]="basis"><option value="">Choose</option><option value="flexible">Flexible</option><option value="total">Total</option><option value="perChild">Per child</option><option value="perParticipant">Per participant</option></select></label>
- @if(basis!=='flexible'){<label>Amount in euros<input inputmode="decimal" [(ngModel)]="amount"></label>
- <label>Budget priority<select [ngModel]="priority['budget']||'preferred'" (ngModelChange)="priority['budget']=$event"><option value="preferred">Around this amount</option><option value="important">Try hard to stay within it</option><option value="required">Maximum</option></select></label>}
- }
- @case('time'){
- <p>Use equal endpoints for an exact time or duration.</p>
- <label>Earliest start<input type="time" [(ngModel)]="from"></label><label>Latest start<input type="time" [(ngModel)]="until"></label>
- <label>{{'Start'}} priority<select [ngModel]="priority['preferredTime'] || 'preferred'" (ngModelChange)="priority['preferredTime']=$event">@for(l of levels;track l){@if(l!=='required'||!(false)){<option [value]="l">{{strengths[l]}}</option>}}</select></label>
- <label>Minimum minutes<input type="number" [(ngModel)]="min"></label><label>Maximum minutes<input type="number" [(ngModel)]="max"></label>
- <label>{{'Duration'}} priority<select [ngModel]="priority['durationMinutes'] || 'preferred'" (ngModelChange)="priority['durationMinutes']=$event">@for(l of levels;track l){@if(l!=='required'||!(false)){<option [value]="l">{{strengths[l]}}</option>}}</select></label>
- }
- @case('priorities'){
- @for(b of wishes;track b.key){<label>{{b.label}} priority<select [ngModel]="priority[b.key] || 'preferred'" (ngModelChange)="priority[b.key]=$event">@for(l of levels;track l){@if(l!=='required'||!(keys(foods).includes(b.key)||b.key==='activityDescription')){<option [value]="l">{{strengths[l]}}</option>}}</select></label>}@empty{<p>Add a wish to review its priority.</p>}
- }
- }
- @if(group==='food'||group==='activities'){
- @if(group==='food'){<p>Food wishes help order activities. You can check unknown policies with the venue.</p>}
- <div class="choices">@for(k of group==='food'?keys(foods):interests;track k){
- <button [attr.aria-pressed]="!!priority[k]" (click)="toggle(k)">{{$any(foods)[k]||k}}</button>}</div>
- @for(k of group==='food'?keys(foods):interests;track k){@if(priority[k]){<label>{{$any(foods)[k]||k}} priority<select [ngModel]="priority[k] || 'preferred'" (ngModelChange)="priority[k]=$event">@for(l of levels;track l){@if(l!=='required'||!(group==='food')){<option [value]="l">{{strengths[l]}}</option>}}</select></label>}}
- }
- @if(['food','activities','time','priorities','adults'].includes(group)){<p>Important gives a wish more weight. Conflicts with must-haves appear in Other options.</p>}
- @if(error){<p role="alert">{{error}}</p>}
- <button class="primary wide" (click)="commit()">{{group==='priorities'?'Save priorities':'Done'}}</button>
+<div class="row">
+  <h2>{{ group ? titles[group] : 'Edit preferences' }}</h2>
+  <button (click)="cancelled.emit()">Cancel</button>
+</div>
+@if (!group) {
+  @for (sectionInfo of sections; track sectionInfo.tone) {
+    <section class="preference-group" [attr.data-tone]="sectionInfo.tone">
+      <h3>{{ sectionInfo.name }}</h3>
+      @for (b of summary; track b.key) {
+        @if (section(b) === sectionInfo.tone) {
+          <div class="row">
+            <button (click)="group = b.group">
+              {{ b.label }} {{ b.strength && b.key !== 'location' ? strengths[b.strength] : '' }}
+            </button>
+            <button [attr.aria-label]="'Remove ' + b.label" (click)="removed.emit(b)">×</button>
+          </div>
+        }
+      }
+      @if (sectionInfo.tone === 'essential') {
+        @for (g of ['occasion', 'date', 'location']; track g) {
+          @if (!$any(d)[g]) {
+            <button (click)="group = $any(g)">Choose {{ $any(titles)[g] }}</button>
+          }
+        }
+      }
+      @if (sectionInfo.tone === 'wish' && !wishes.length) {
+        <small>Activities, food, budget and timing</small>
+      }
+      @if (
+        sectionInfo.tone === 'optional' && !d.childCount && !d.childAges && d.adultCount === null
+      ) {
+        <small>Children, ages and adults</small>
+      }
+    </section>
+  }
+  <button class="primary wide" [attr.aria-expanded]="adding" (click)="adding = !adding">
+    Add preference
+  </button>
+  @if (adding) {
+    @for (g of extra; track g) {
+      <button class="menu" (click)="group = g">
+        {{ titles[g] }} <span aria-hidden="true">›</span>
+      </button>
+    }
+  }
+  @if (wishes.length) {
+    <button class="wide" (click)="group = 'priorities'">Review priorities</button>
+  }
+} @else {
+  @switch (group) {
+    @case ('occasion') {
+      <label
+        >Occasion<select [(ngModel)]="d.occasion">
+          <option [ngValue]="null">Choose</option>
+          <option value="birthday">Birthday</option>
+          <option value="groupActivity">Group activity</option>
+        </select></label
+      >
+    }
+    @case ('date') {
+      <div class="row">
+        <button aria-label="Previous month" (click)="move(-1)">‹</button>
+        <strong aria-live="polite">{{ monthLabel }}</strong><button
+          aria-label="Next month"
+          (click)="move(1)"
+        >
+          ›
+        </button>
+      </div>
+      <div class="calendar">
+        @for (w of ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']; track w) {
+          <small>{{ w }}</small>
+        }
+        @for (date of days; track $index) {
+          @if (date) {
+            <button
+              [attr.aria-label]="date"
+              [attr.aria-pressed]="date === d.date"
+              (click)="d.date = date; commit()"
+            >
+              {{ +date.slice(-2) }}
+            </button>
+          } @else {
+            <span></span>
+          }
+        }
+      </div>
+      <label
+        >Celebration date<input
+          type="date"
+          [(ngModel)]="d.date"
+          (ngModelChange)="month = $event?.slice(0, 7) || month"
+      /></label>
+    }
+    @case ('location') {
+      <label
+        >City, district or ZIP<input
+          placeholder="Try Bonn or Beuel"
+          [(ngModel)]="query"
+          (input)="query = $any($event.target).value; lookup()"
+      /></label>
+      <p role="status">{{ status() || area }}</p>
+      @for (p of choices(); track p.placeId) {
+        <button (click)="choose(p)">{{ p.label }} {{ p.parentLabel }}</button>
+      }
+      @if (status().includes('unavailable')) {
+        <button (click)="lookup()">Retry</button>
+      }
+      @if (!query && d.location) {
+        @if (canWiden()) {
+          <button (click)="expand.emit()">Widen to the Bonn area</button>
+        }
+        @if (returnArea()) {
+          <button (click)="back.emit()">Back to {{ returnArea()?.split(' and ')?.[0] }}</button>
+        }
+      }
+    }
+    @case ('children') {
+      @if (d.occasion === 'birthday') {
+        <label
+          >Birthday child’s age at the celebration<input
+            type="number"
+            min="0"
+            [(ngModel)]="d.birthdayChildAge"
+        /></label>
+      }
+      <label
+        >Children attending{{ d.occasion === 'birthday' ? ', including the birthday child' : ''
+        }}<input type="number" min="1" [(ngModel)]="d.childCount"
+      /></label>
+      <label>Ages or range<input placeholder="7–10 or 7, 8, 10" [(ngModel)]="ages" /></label>
+    }
+    @case ('adults') {
+      <label
+        >Adults attending<input
+          type="number"
+          min="0"
+          [(ngModel)]="d.adultCount"
+          placeholder="Unknown"
+      /></label>
+      <label
+        >Adult plans on site<select [(ngModel)]="adult">
+          <option value="">No preference</option>
+          @for (k of keys(plans); track k) {
+            <option [value]="k">{{ $any(plans)[k] }}</option>
+          }
+        </select></label
+      >
+      @if (adult) {
+        <label
+          >{{ 'Adult plans' }} priority<select
+            [ngModel]="priority['adultPlan'] || 'preferred'"
+            (ngModelChange)="priority['adultPlan'] = $event"
+          >
+            @for (l of levels; track l) {
+              @if (l !== 'required' || !false) {
+                <option [value]="l">{{ strengths[l] }}</option>
+              }
+            }
+          </select></label
+        >
+      }
+    }
+    @case ('activities') {
+      <label
+        >Describe an activity<input
+          maxlength="500"
+          placeholder="Make a keepsake"
+          [(ngModel)]="description"
+      /></label>
+      @if (description) {
+        <label
+          >{{ 'Description' }} priority<select
+            [ngModel]="priority['activityDescription'] || 'preferred'"
+            (ngModelChange)="priority['activityDescription'] = $event"
+          >
+            @for (l of levels; track l) {
+              @if (l !== 'required' || !true) {
+                <option [value]="l">{{ strengths[l] }}</option>
+              }
+            }
+          </select></label
+        >
+      }
+    }
+    @case ('budget') {
+      <label
+        >Budget basis<select [(ngModel)]="basis">
+          <option value="">Choose</option>
+          <option value="flexible">Flexible</option>
+          <option value="total">Total</option>
+          <option value="perChild">Per child</option>
+          <option value="perParticipant">Per participant</option>
+        </select></label
+      >
+      @if (basis !== 'flexible') {
+        <label>Amount in euros<input inputmode="decimal" [(ngModel)]="amount" /></label>
+        <label
+          >Budget priority<select
+            [ngModel]="priority['budget'] || 'preferred'"
+            (ngModelChange)="priority['budget'] = $event"
+          >
+            <option value="preferred">Around this amount</option>
+            <option value="important">Try hard to stay within it</option>
+            <option value="required">Maximum</option>
+          </select></label
+        >
+      }
+    }
+    @case ('time') {
+      <p>Use equal endpoints for an exact time or duration.</p>
+      <label>Earliest start<input type="time" [(ngModel)]="from" /></label
+      ><label>Latest start<input type="time" [(ngModel)]="until" /></label>
+      <label
+        >{{ 'Start' }} priority<select
+          [ngModel]="priority['preferredTime'] || 'preferred'"
+          (ngModelChange)="priority['preferredTime'] = $event"
+        >
+          @for (l of levels; track l) {
+            @if (l !== 'required' || !false) {
+              <option [value]="l">{{ strengths[l] }}</option>
+            }
+          }
+        </select></label
+      >
+      <label>Minimum minutes<input type="number" [(ngModel)]="min" /></label
+      ><label>Maximum minutes<input type="number" [(ngModel)]="max" /></label>
+      <label
+        >{{ 'Duration' }} priority<select
+          [ngModel]="priority['durationMinutes'] || 'preferred'"
+          (ngModelChange)="priority['durationMinutes'] = $event"
+        >
+          @for (l of levels; track l) {
+            @if (l !== 'required' || !false) {
+              <option [value]="l">{{ strengths[l] }}</option>
+            }
+          }
+        </select></label
+      >
+    }
+    @case ('priorities') {
+      @for (b of wishes; track b.key) {
+        <label
+          >{{ b.label }} priority<select
+            [ngModel]="priority[b.key] || 'preferred'"
+            (ngModelChange)="priority[b.key] = $event"
+          >
+            @for (l of levels; track l) {
+              @if (
+                l !== 'required' ||
+                !(keys(foods).includes(b.key) || b.key === 'activityDescription')
+              ) {
+                <option [value]="l">{{ strengths[l] }}</option>
+              }
+            }
+          </select></label
+        >
+      } @empty {
+        <p>Add a wish to review its priority.</p>
+      }
+    }
+  }
+  @if (group === 'food' || group === 'activities') {
+    @if (group === 'food') {
+      <p>Food wishes help order activities. You can check unknown policies with the venue.</p>
+    }
+    <div class="choices">
+      @for (k of group === 'food' ? keys(foods) : interests; track k) {
+        <button [attr.aria-pressed]="!!priority[k]" (click)="toggle(k)">
+          {{ $any(foods)[k] || k }}
+        </button>
+      }
+    </div>
+    @for (k of group === 'food' ? keys(foods) : interests; track k) {
+      @if (priority[k]) {
+        <label
+          >{{ $any(foods)[k] || k }} priority<select
+            [ngModel]="priority[k] || 'preferred'"
+            (ngModelChange)="priority[k] = $event"
+          >
+            @for (l of levels; track l) {
+              @if (l !== 'required' || !(group === 'food')) {
+                <option [value]="l">{{ strengths[l] }}</option>
+              }
+            }
+          </select></label
+        >
+      }
+    }
+  }
+  @if (['food', 'activities', 'time', 'priorities', 'adults'].includes(group)) {
+    <p>Important gives a wish more weight. Conflicts with must-haves appear in Other options.</p>
+  }
+  @if (error) {
+    <p role="alert">{{ error }}</p>
+  }
+  <button class="primary wide" (click)="commit()">
+    {{ group === 'priorities' ? 'Save priorities' : 'Done' }}
+  </button>
 }
