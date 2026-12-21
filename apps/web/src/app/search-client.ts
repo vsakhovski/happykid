@@ -1,5 +1,8 @@
+import { defaultPlanningTimeoutMs } from '@happykid/shared';
 import type { SearchRequest, SearchResult } from '@happykid/shared/search';
 import { resultFields } from '@happykid/shared/search';
+
+export const searchTimeoutMs = 12_000;
 
 /**
  * Send a cancellable planner request.
@@ -8,6 +11,7 @@ import { resultFields } from '@happykid/shared/search';
  * @param body - JSON request payload.
  * @param signal - Cancellation signal.
  * @param headers - Response header callback.
+ * @param providerTimeoutMs - Provider deadline advertised by the API for chat.
  * @returns Successful response body.
  */
 export async function post(
@@ -15,12 +19,16 @@ export async function post(
   body: unknown,
   signal: AbortSignal,
   headers?: (h: Headers) => void,
+  providerTimeoutMs = defaultPlanningTimeoutMs,
 ): Promise<string> {
   const response = await fetch('/api/' + url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(url === 'plan' ? providerTimeoutMs + 5_000 : searchTimeoutMs),
+    ]),
   });
   if (!response.ok) throw Error(String(response.status));
   headers?.(response.headers);

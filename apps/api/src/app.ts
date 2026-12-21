@@ -11,6 +11,7 @@ import Fastify, { type FastifyRequest } from 'fastify';
 import { InvalidLocation } from './geography/candidates.js';
 import { databaseUnavailable } from './geography/lookup.js';
 import { interpret } from './planning.js';
+import { PlanningFailure } from './planning/live.js';
 import { type createSearch, Restart } from './search/index.js';
 
 class ApiLogController extends Fastify.LogController {
@@ -27,13 +28,13 @@ type Options = {
   planning?: ReturnType<typeof import('./planning/live.js').planningProvider>;
   radius?: number;
   search?: ReturnType<typeof createSearch>;
-  check: () => Promise<boolean>;
+  check: (logger: FastifyRequest['log']) => Promise<boolean>;
   lookup?: (query: string, parent?: Span) => Promise<PlaceResolution>;
   level?: string;
   sink?: { write: (message: string) => void };
 };
 
-async function boundedCheck(check: Options['check']): Promise<boolean> {
+async function boundedCheck(check: () => Promise<boolean>): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
@@ -118,13 +119,24 @@ export function buildApp({
     '/api/plan',
     async (request, reply): Promise<import('@happykid/shared/planning').PlanResponse> => {
       const parsed = planRequest.safeParse(request.body);
-      if (!parsed.success) return reply.code(400).send({ code: 'invalid_plan' });
+      if (!parsed.success) {
+        request.log.warn(
+          { event: 'planning.invalid_plan' },
+          'invalid planning request | check the client request schema',
+        );
+        return reply.code(400).send({ code: 'invalid_plan' });
+      }
       try {
         if (
           planning?.mode === 'live' &&
           !['http://127.0.0.1:4200', 'http://localhost:4200'].includes(request.headers.origin ?? '')
-        )
+        ) {
+          request.log.warn(
+            { event: 'planning.invalid_origin' },
+            'live chat requires localhost or 127.0.0.1 on port 4200',
+          );
           return reply.code(403).send({ code: 'invalid_origin' });
+        }
         if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
         return planResponse.parse(
           await interpret(
@@ -134,9 +146,31 @@ export function buildApp({
                 ? lookup(query, spans.get(request))
                 : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
             planning?.interpret,
+            undefined,
+            (field, reason): void =>
+              request.log.warn(
+                { event: 'planning.validation_failed', field, reason },
+                'planning edit requires clarification',
+              ),
           ),
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof PlanningFailure) {
+          request.log.error(
+            {
+              event: 'planning.' + error.reason,
+              providerStatus: error.providerStatus,
+              ...error.timing,
+              sqlState: error.reason === 'migration_missing' ? '42P01' : undefined,
+            },
+            error.message,
+          );
+        } else {
+          request.log.error(
+            { event: 'planning.failed' },
+            'planning failed | check place resolution and the response schema',
+          );
+        }
         return reply.code(503).send({ code: 'planning_unavailable' });
       }
     },
@@ -197,7 +231,7 @@ export function buildApp({
       {},
       trace.setSpan(context.active(), parent),
     );
-    const ok = await boundedCheck(check);
+    const ok = await boundedCheck((): Promise<boolean> => check(req.log));
     if (!ok) {
       span.setStatus({ code: SpanStatusCode.ERROR });
       reply.code(503);
@@ -207,6 +241,7 @@ export function buildApp({
       status: ok ? 'ready' : 'unavailable',
       providerMode: 'fixture',
       planningMode: planning?.mode,
+      planningTimeoutMs: planning?.mode === 'live' ? planning.timeoutMs : undefined,
     });
   });
   app.setErrorHandler((error, req, reply): import('fastify').FastifyReply => {

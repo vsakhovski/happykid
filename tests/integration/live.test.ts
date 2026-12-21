@@ -1,8 +1,9 @@
-import { defined } from '@happykid/shared/defined';
-import { planRequest } from '@happykid/shared/planning';
+﻿import { defined } from '@happykid/shared/defined';
+import { planRequest, type PlanResponse, planResponse } from '@happykid/shared/planning';
 import type { Pool } from 'pg';
 import { expect, test, vi } from 'vitest';
 
+import { buildApp } from '../../apps/api/src/app.js';
 import { planningProvider } from '../../apps/api/src/planning/live.js';
 import { withCatalog } from './catalog-db.js';
 
@@ -57,6 +58,12 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
     expect(planningProvider(pool, { ...env, OPENAI_API_KEY: '' }, send).mode).toBe('unavailable');
     expect(send).not.toHaveBeenCalled();
     const live = defined(planningProvider(pool, env, send).interpret);
+    expect(planningProvider(pool, env, send)).toMatchObject({ timeoutMs: 30000 });
+    for (const value of ['0', '-1', '1.5', 'invalid', '2147483648']) {
+      expect(planningProvider(pool, { ...env, PLANNING_TIMEOUT_MS: value }, send).mode).toBe(
+        'unavailable',
+      );
+    }
     expect(await live(q)).toEqual([edit]);
     const { schema } = JSON.parse(String(defined(send.mock.calls[0])[1]?.body)).text.format;
     expect(schema).toMatchObject({
@@ -77,8 +84,14 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
       message([{ ...edit, field: 'adults' }]),
       message([{ ...edit, value: '7' }]),
       message([{ ...edit, strength: 'required' }]),
-      { status: 'incomplete' },
       message([{ ...edit, quote: 'someone else' }]),
+    ]) {
+      const reject = vi.fn();
+      expect(await live(q, reject)).toEqual([]);
+      expect(reject).toHaveBeenCalledOnce();
+    }
+    for (data of [
+      { status: 'incomplete' },
       message([{ field: 'sql' }]),
       { status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal' }] }] },
     ]) {
@@ -98,4 +111,174 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
     expect(record.requests).toBe('9');
     expect(Number(record.reserved)).toBeGreaterThan(0);
     expect(JSON.stringify(record)).not.toContain('children');
+  }));
+
+test('planning diagnostics identify the failure without exposing private data', async (): Promise<void> => {
+  const logs: string[] = [];
+  let missing = true;
+  const pool = {
+    connect: async (): Promise<unknown> => ({
+      query: async (sql: string): Promise<{ rowCount: number }> => {
+        if (missing && sql.includes('provider_usage'))
+          throw Object.assign(Error('private database details'), { code: '42P01' });
+        return { rowCount: 1 };
+      },
+      release(): void {},
+    }),
+  } as unknown as Pool;
+  const send = vi
+    .fn(async (_url: unknown, init?: RequestInit): Promise<Response> => {
+      const signal = defined(init?.signal);
+      signal.throwIfAborted();
+      return new Promise<Response>((_, reject): void => {
+        signal.addEventListener('abort', (): void => reject(signal.reason), { once: true });
+      });
+    })
+    .mockResolvedValueOnce(new Response('private provider response', { status: 401 }));
+  const app = buildApp({
+    planning: planningProvider(pool, { ...env, PLANNING_TIMEOUT_MS: '50' }, send),
+    check: async (): Promise<boolean> => true,
+    sink: { write: (line): number => logs.push(line) },
+  });
+  try {
+    expect((await app.inject('/health/ready')).json().planningTimeoutMs).toBe(50);
+    for (const [attempt, expected] of [
+      {
+        event: 'planning.migration_missing',
+        sqlState: '42P01',
+        msg: expect.stringContaining('db:migrate'),
+      },
+      {
+        event: 'planning.authentication_failed',
+        providerStatus: 401,
+        msg: expect.stringContaining('OPENAI_API_KEY'),
+      },
+      { event: 'planning.provider_timeout', timeoutMs: 50, elapsedMs: expect.any(Number) },
+    ].entries()) {
+      logs.length = 0;
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/plan',
+        headers: { origin: 'http://localhost:4200' },
+        payload: { ...q, message: 'private family details' },
+      });
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual({ code: 'planning_unavailable' });
+      expect(JSON.parse(defined(logs[0]))).toMatchObject({
+        ...expected,
+        reqId: res.headers['x-request-id'],
+        level: 50,
+      });
+      expect(logs.join('')).not.toMatch(/private|synthetic-secret/);
+      expect(send).toHaveBeenCalledTimes(attempt);
+      missing = false;
+    }
+  } finally {
+    await app.close();
+  }
+});
+test('live edits keep independent facts, clarify disputed values and resume once', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
+    const pool = {
+      connect: async (): Promise<{ query: typeof db.query; release(): void }> => ({
+        query: db.query.bind(db),
+        release(): void {},
+      }),
+    } as unknown as Pool;
+    const logs: string[] = [];
+    const edit = (
+      field: string,
+      value: string,
+      quote: string,
+      strength = 'preferred',
+    ): { field: string; value: string; quote: string; strength: string } => ({
+      field,
+      value,
+      quote,
+      strength,
+    });
+    let edits = [
+      edit('birthday', '', 'birthday'),
+      edit('children', '6', 'five friends'),
+      edit('ages', '7-10', 'aged 7-10'),
+      edit('adults', '7', 'two adults'),
+      edit('interest', 'painting', 'SHE LOVES PAINTING'),
+      edit('food', 'outsideCake', "we'd like cake", 'required'),
+    ];
+    const send = vi.fn(async (): Promise<Response> =>
+      Response.json({
+        status: 'completed',
+        output: [
+          { type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ edits }) }] },
+        ],
+        usage: { input_tokens: 100, output_tokens: 40 },
+      }),
+    );
+    const app = buildApp({
+      planning: planningProvider(pool, env, send),
+      check: async (): Promise<boolean> => true,
+      sink: { write: (line): number => logs.push(line) },
+    });
+    const criteria = {
+      location: { kind: 'city', placeId: 'fixture:bonn:city' },
+      date: '2027-04-18',
+      adultCount: 1,
+    };
+    const turn = async (message: string, pendingQuestion?: unknown): Promise<PlanResponse> => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/plan',
+        headers: { origin: 'http://localhost:4200' },
+        payload: { ...q, criteria, message, conversationVersion: 2, pendingQuestion },
+      });
+      expect(res.statusCode).toBe(200);
+      const reply = planResponse.parse(res.json());
+      Object.assign(criteria, reply.patch);
+      return reply;
+    };
+    try {
+      const first = await turn(
+        'Birthday, five friends aged 7\u201310, two adults. She   loves painting. We\u2019d like cake.',
+      );
+      expect(first.patch).toMatchObject({
+        occasion: 'birthday',
+        childCount: 6,
+        childAges: { min: 7, max: 10 },
+        interests: [{ value: 'painting' }],
+        food: { outsideCake: 'important' },
+      });
+      expect(first.patch).not.toHaveProperty('adultCount');
+      expect(first.searchRequested).toBe(true);
+      expect(first.reply).toContain('How many adults');
+      expect(logs.join('')).toContain('numeric_evidence_mismatch');
+      expect(logs.join('')).not.toMatch(/five friends|two adults|painting|synthetic-secret/);
+      edits = [edit('date', '2027-04-19', 'next weekend'), edit('adults', '2', 'two adults')];
+      const hold = await turn('Two adults next weekend');
+      expect(hold.patch).toEqual({ adultCount: 2 });
+      expect(hold.searchRequested).toBe(false);
+      expect(hold.pendingQuestion).toMatchObject({ kind: 'resolve', missing: ['date'] });
+      expect(hold.reply).toContain('exact date');
+      edits = [edit('date', '2027-04-07', 'tomorrow')];
+      expect(await turn('Tomorrow', hold.pendingQuestion)).toMatchObject({
+        patch: { date: '2027-04-02' },
+        searchRequested: true,
+      });
+      edits = [
+        edit('children', '5', '5 children'),
+        edit('budget', '900@total', 'maximum 200 euros total', 'required'),
+        edit('interest', 'robotics', 'invented quote'),
+      ];
+      const cap = await turn('15 children, maximum 200 euros total');
+      expect(cap.patch).toEqual({});
+      expect(cap.pendingQuestion).toMatchObject({ missing: ['budget'] });
+      expect(cap.searchRequested).toBe(false);
+      expect(logs.join('')).toContain('quote_mismatch');
+      edits = [edit('children', '5', '5 kids'), edit('children', '7', '7 kids')];
+      const conflict = await turn('5 kids or 7 kids');
+      expect(conflict.patch).toEqual({});
+      expect(conflict.reply).toContain('How many children');
+      expect(send).toHaveBeenCalledTimes(5);
+    } finally {
+      await app.close();
+    }
   }));

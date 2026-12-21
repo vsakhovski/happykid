@@ -17,7 +17,7 @@ async function main(): Promise<void> {
     radius: settings.DEFAULT_POSTAL_RADIUS_KM,
     search: createSearch(pool, settings.DEFAULT_POSTAL_RADIUS_KM),
     level: settings.LOG_LEVEL,
-    check: (): Promise<boolean> => probe(pool),
+    check: (logger): Promise<boolean> => probe(pool, logger),
     lookup: geography.lookup,
   });
   app.addHook('onClose', async (): Promise<void> => {

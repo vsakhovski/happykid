@@ -13,6 +13,7 @@ Questions do not change preferences.
 
 - birthday, groupActivity — Use an empty value.
 - friends — Number invited in addition to the birthday child.
+- For “invite five friends” return friends with value 5. The app adds the host. Do not also return children.
 - children — Total number of children.
 - adults — Adult count as an integer string.
 - turning — Age at the birthday as an integer string.
@@ -23,6 +24,7 @@ Questions do not change preferences.
 
 - location — Only the full destination phrase. Use important for “preferably” and required for “only”.
 - date — Use YYYY-MM-DD, today, tomorrow or this Sunday. Preserve ambiguous dates verbatim.
+- Preserve relative date phrases so the app can resolve them against its calendar.
 - start — Use HHmm in local 24-hour time.
 - duration — Minutes as an integer string.
 

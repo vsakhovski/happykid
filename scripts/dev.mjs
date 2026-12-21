@@ -32,7 +32,10 @@ try {
   );
   process.exit(1);
 }
-const api = fork('apps/api/dist/server.js', [], { execArgv: [] });
+const debugOpenAI = process.argv.includes('--debug-openai') && process.env.PLANNING_MODE === 'live';
+const api = fork('apps/api/dist/server.js', debugOpenAI ? ['--debug-openai'] : [], {
+  execArgv: [],
+});
 let web;
 let stopping = false;
 

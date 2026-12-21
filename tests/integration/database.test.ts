@@ -3,10 +3,40 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { expect, test } from 'vitest';
 
+import { buildApp } from '../../apps/api/src/app.js';
 import { testDatabase } from '../../apps/api/src/config.js';
 import { probe } from '../../apps/api/src/db/database.js';
 import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 import { withCatalog } from './catalog-db.js';
+
+test('readiness requires both the usage migration and its table in the active schema', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
+    const logs: string[] = [];
+    const app = buildApp({
+      check: (logger): Promise<boolean> => probe(db, logger),
+      sink: { write: (line): number => logs.push(line) },
+    });
+    try {
+      await db.query('BEGIN');
+      await db.query("DELETE FROM happykid_migrations WHERE version='0004_provider_usage.sql'");
+      const missing = await app.inject('/health/ready');
+      expect(missing.statusCode).toBe(503);
+      expect(missing.json().status).toBe('unavailable');
+      expect(logs.join('')).toContain('npm.cmd run db:migrate');
+      expect((await app.inject('/health/live')).statusCode).toBe(200);
+      await db.query('ROLLBACK');
+
+      // The public fallback schema also has provider_usage. It must not mask a missing local table.
+      await db.query('BEGIN');
+      await db.query('ALTER TABLE provider_usage RENAME TO hidden_usage');
+      expect((await app.inject('/health/ready')).statusCode).toBe(503);
+      expect(logs.join('')).toContain('provider_usage missing from the migrated schema');
+      await db.query('ROLLBACK');
+      expect((await app.inject('/health/ready')).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  }));
 
 test('a fresh catalog enforces keys, bounds, subject and description checks', (): Promise<void> =>
   withCatalog(async (db): Promise<void> => {

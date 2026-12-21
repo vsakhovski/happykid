@@ -37,7 +37,41 @@ export const observations = z
   )
   .max(25);
 export type Observations = z.infer<typeof observations>;
-export type Interpreter = (q: PlanRequest) => Promise<Observations>;
+export type Observation = Observations[number];
+export type RejectionReason =
+  | 'quote_mismatch'
+  | 'numeric_evidence_mismatch'
+  | 'priority_mismatch'
+  | 'unsupported_value'
+  | 'conflicting_values'
+  | 'unverified_intent';
+export type Interpreter = (
+  q: PlanRequest,
+  reject?: (edit: Observation, reason: RejectionReason) => void,
+) => Promise<Observations>;
+/**
+ * Compare supporting text across typographic variations without matching fragments of words or numbers.
+ *
+ * @param message - Parent's original message.
+ * @param quote - Supporting excerpt from the interpreter.
+ * @returns Whether the excerpt occurs at a word boundary.
+ */
+export function containsQuote(message: string, quote: string): boolean {
+  const canonical = (s: string): string =>
+    normalize(s)
+      .replace(/[“”]/g, '"')
+      .replace(/\s*-\s*/g, '-');
+  const part = canonical(quote);
+  if (!part) return false;
+  const text = canonical(message);
+  for (let i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) {
+    const end = i + part.length;
+    if (i > 0 && /[\p{L}\d]/u.test(text.slice(i - 1, i)) && /^[\p{L}\d]/u.test(part)) continue;
+    if (/[\p{L}\d]$/u.test(part) && /^[\p{L}\d]/u.test(text.slice(end))) continue;
+    return true;
+  }
+  return false;
+}
 /**
  * Normalize punctuation and spacing for recorded messages.
  *

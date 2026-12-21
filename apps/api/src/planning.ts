@@ -1,9 +1,17 @@
 import { type EventDraft, eventDraft } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import type { PlaceResolution } from '@happykid/shared/geography';
-import { type PlanRequest, type PlanResponse } from '@happykid/shared/planning';
+import { type PlanningIssue, type PlanRequest, type PlanResponse } from '@happykid/shared/planning';
 
-import { type Interpreter, normalize, observations, recorded } from './planning/recordings.js';
+import {
+  containsQuote,
+  type Interpreter,
+  normalize,
+  type Observation,
+  observations,
+  recorded,
+  type RejectionReason,
+} from './planning/recordings.js';
 
 function localDate(value: string, today: string): string | undefined {
   const key = normalize(value);
@@ -44,6 +52,44 @@ const interests =
   );
 const bases = ['total', 'perChild', 'perParticipant'] as const;
 type Basis = (typeof bases)[number];
+const prompts: Record<Observation['field'], string> = {
+  birthday: 'Is this a birthday or a group activity?',
+  groupActivity: 'Is this a birthday or a group activity?',
+  children: 'How many children will attend in total?',
+  friends: 'How many children will attend in total, including the birthday child?',
+  adults: 'How many adults will attend?',
+  turning: 'How old will the birthday child be?',
+  ages: 'What ages should I use for the whole group?',
+  location: 'Which city, district or ZIP should I use?',
+  date: 'Which exact date should I use, including the year?',
+  budget: 'What budget should I use, and is it for everyone or per person?',
+  basis: 'Is the amount for everyone, per child or per person?',
+  start: 'What start time should I use?',
+  duration: 'How long should the activity last?',
+  interest: 'What activity would the children enjoy?',
+  description: 'What activity would the children enjoy?',
+  composition: 'What does the group enjoy doing together?',
+  food: 'You can review food options in preferences.',
+  adultPlan: 'Should adults stay with the children or spend time separately?',
+  clear: 'Which preference should I remove?',
+  action: 'Which area change do you want?',
+  find: 'Would you like to search now?',
+  question: 'Which activity and detail do you mean?',
+  unsupported: 'Which preference would you like to change?',
+};
+const blockers: Partial<Record<Observation['field'], PlanningIssue>> = {
+  birthday: 'occasion',
+  groupActivity: 'occasion',
+  location: 'location',
+  date: 'date',
+  budget: 'budget',
+  basis: 'budget',
+  start: 'time',
+  duration: 'duration',
+  interest: 'activities',
+  description: 'activities',
+  adultPlan: 'adults',
+};
 /**
  * Apply supported observations to a planner draft.
  *
@@ -51,6 +97,7 @@ type Basis = (typeof bases)[number];
  * @param lookup - Destination resolver.
  * @param provider - Provider for this operation.
  * @param today - Local reference date.
+ * @param report - Log only the affected field and a bounded validation reason.
  * @returns Sparse edits and the next search decision.
  */
 export async function interpret(
@@ -58,6 +105,7 @@ export async function interpret(
   lookup: (query: string) => Promise<PlaceResolution>,
   provider: Interpreter = recorded,
   today = '2027-04-01',
+  report?: (field: Observation['field'], reason: RejectionReason) => void,
 ): Promise<PlanResponse> {
   const c = q.criteria,
     d = structuredClone(c),
@@ -82,21 +130,85 @@ export async function interpret(
     ? structuredClone(old)
     : { kind: 'resolve', missing: [] };
   const issues = new Set(pending.missing);
-  const obs = observations.parse(await provider(q));
-  if (!obs.length)
+  const questions = new Set<string>();
+  const rejected = new Set<PlanningIssue>();
+  const reject = (edit: Observation, reason: RejectionReason): void => {
+    report?.(edit.field, reason);
+    questions.add(prompts[edit.field]);
+    const key = blockers[edit.field];
+    if (
+      key &&
+      (['occasion', 'date', 'location'].includes(key) ||
+        edit.strength === 'required' ||
+        (key === 'budget' && pending.cap))
+    )
+      rejected.add(key);
+  };
+  const candidates = observations.parse(await provider(q, reject)).filter((edit): boolean => {
+    if (!containsQuote(q.message, edit.quote)) {
+      reject(edit, 'quote_mismatch');
+      return false;
+    }
+    if (provider === recorded) return true;
+    const { field, value } = edit;
+    if (
+      field === 'unsupported' ||
+      (field === 'food' && !foods.includes(value)) ||
+      (field === 'interest' &&
+        (!interests.includes(value) || /\b(no|not|avoid|never|hate)\b/i.test(edit.quote))) ||
+      (field === 'description' &&
+        (edit.strength === 'required' || !containsQuote(edit.quote, value))) ||
+      (field === 'ages' &&
+        value.includes('-') &&
+        Number(value.split('-')[0]) > Number(value.split('-')[1]))
+    ) {
+      reject(edit, 'unsupported_value');
+      return false;
+    }
+    return true;
+  });
+  // Two different values for a single field need clarification, regardless of model order.
+  const slot = (edit: Observation): string => {
+    if (edit.field === 'friends') return 'children';
+    if (edit.field === 'birthday' || edit.field === 'groupActivity') return 'occasion';
+    return edit.field;
+  };
+  const obs = candidates.filter((edit, index): boolean => {
+    if (provider === recorded || ['food', 'interest', 'clear'].includes(edit.field)) return true;
+    const peers = candidates.filter((other): boolean => slot(other) === slot(edit));
+    if (peers.length === 1) return true;
+    if (
+      peers.some(
+        (other): boolean =>
+          other.value !== edit.value ||
+          other.field !== edit.field ||
+          other.strength !== edit.strength,
+      )
+    ) {
+      reject(edit, 'conflicting_values');
+      return false;
+    }
+    return candidates.indexOf(defined(peers[0])) === index;
+  });
+  if (!obs.length && !questions.size)
     return unchanged(
       provider === recorded
         ? 'I couldn’t apply that. Try a recorded example or edit preferences below.'
         : 'Please rephrase or edit preferences below.',
     );
-  if (obs.some((x): boolean => x.field === 'action') && obs.length > 1)
-    return unchanged('Please change the area separately.');
-  if (obs.some((x): boolean => x.field === 'question') && obs.length > 1)
-    return unchanged('Please ask about an activity before changing the search.');
   let basis: Basis | undefined;
   let force = false;
-  for (const { field, value: v, strength, quote } of obs) {
-    if (!q.message.includes(quote)) return unchanged('Please check your preferences.');
+  for (const edit of obs) {
+    const { field, value: v, strength, quote } = edit;
+    // Actions and references belong to the previous result set.
+    if ((field === 'action' || field === 'question') && (obs.length > 1 || questions.size)) {
+      questions.add(
+        field === 'action'
+          ? 'Please confirm the area change separately.'
+          : 'Please ask about the activity again using its title.',
+      );
+      continue;
+    }
     const n = Number(v);
     switch (field) {
       case 'birthday':
@@ -105,7 +217,10 @@ export async function interpret(
         issues.delete('occasion');
         break;
       case 'friends':
-        if (d.occasion !== 'birthday' && !obs.some((x): boolean => x.field === 'birthday')) break;
+        if (d.occasion !== 'birthday' && !obs.some((x): boolean => x.field === 'birthday')) {
+          reject(edit, 'unverified_intent');
+          break;
+        }
         d.childCount = n + 1;
         notes.push(
           'I’ve counted ' +
@@ -136,8 +251,10 @@ export async function interpret(
       }
       case 'date': {
         const date = localDate(v, today);
-        if (!date) issues.add('date');
-        else {
+        if (!date) {
+          issues.add('date');
+          if (provider !== recorded) reject(edit, 'unsupported_value');
+        } else {
           d.date = date;
           issues.delete('date');
           notes.push(
@@ -196,16 +313,20 @@ export async function interpret(
         const prev = d.interests.find((i): boolean => i.value === v);
         if (!prev) d.interests.push({ value: v, strength });
         else if (strength !== 'preferred') prev.strength = strength;
+        issues.delete('activities');
         break;
       }
       case 'description':
-        if (strength === 'required' || !normalize(quote).includes(normalize(v)))
+        if (strength === 'required' || !containsQuote(quote, v))
           return unchanged('Please choose a supported activity.');
         d.activityDescription = { value: v, strength };
+        issues.delete('activities');
         break;
       case 'adultPlan':
-        if (v === 'together' || v === 'someSeparate' || v === 'allSeparate')
+        if (v === 'together' || v === 'someSeparate' || v === 'allSeparate') {
           d.adultPlan = { value: v, strength };
+          issues.delete('adults');
+        }
         break;
       case 'budget': {
         const [amount, unit] = v.split('@');
@@ -237,6 +358,7 @@ export async function interpret(
       }
       case 'duration':
         d.durationMinutes = { value: { min: n, max: n }, strength };
+        issues.delete('duration');
         break;
       case 'clear':
         if (v === 'interests') {
@@ -315,13 +437,27 @@ export async function interpret(
     }
   }
   if (d.food && !Object.keys(d.food).length) d.food = null;
+  if (
+    provider !== recorded &&
+    Array.isArray(d.childAges) &&
+    d.childCount !== null &&
+    d.childAges.length !== d.childCount
+  ) {
+    d.childAges = c.childAges;
+    d.childCount = c.childCount;
+    questions.add('How many children will attend, and what are their ages?');
+    report?.('ages', 'conflicting_values');
+  }
   const parsed = eventDraft.safeParse(d);
   if (!parsed.success) return unchanged('Check the child count, ages and preferences together.');
   for (const k of Object.keys(parsed.data) as (keyof EventDraft)[]) {
     if (JSON.stringify(parsed.data[k]) !== JSON.stringify(c[k]))
       Object.assign(r.patch, { [k]: parsed.data[k] });
   }
-  const missing = (['occasion', 'location', 'date'] as const).filter((k): boolean => !d[k]);
+  for (const key of rejected) issues.add(key);
+  const missing = (['occasion', 'location', 'date'] as const).filter(
+    (k): boolean => !d[k] && !rejected.has(k),
+  );
   if (missing.length)
     notes.push(
       missing.join() === 'location,date'
@@ -332,15 +468,17 @@ export async function interpret(
               .join(' and ') +
             '.',
     );
-  if (issues.has('date') && d.date) notes.push('Please choose one valid date.');
-  if (issues.has('time')) notes.push('Which start time is required?');
+  if (issues.has('date') && d.date && !rejected.has('date'))
+    notes.push('Please choose one valid date.');
+  if (issues.has('time') && !rejected.has('time')) notes.push('Which start time is required?');
+  notes.push(...questions);
   if (issues.size || pending.amount !== undefined) {
     if (!q.conversationVersion) return unchanged(notes.join(' '));
     pending.missing = [...issues];
     r.pendingQuestion = pending;
   } else if (missing.length)
     r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
-  if (r.pendingQuestion) r.outcome = 'clarification';
+  if (r.pendingQuestion || questions.size) r.outcome = 'clarification';
   r.searchRequested = !missing.length && !issues.size && (force || !!Object.keys(r.patch).length);
   r.reply = notes.join(' ') || (r.question || r.action ? '' : 'Preferences updated.');
   if (

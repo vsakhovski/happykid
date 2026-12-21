@@ -1,13 +1,62 @@
+import { randomUUID } from 'node:crypto';
+
+import { defaultPlanningTimeoutMs, planningTimeoutMs } from '@happykid/shared';
 import { defined } from '@happykid/shared/defined';
 import { metrics } from '@opentelemetry/api';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { planningPrompt } from './prompt.js';
-import { type Interpreter, normalize, type Observations, observations } from './recordings.js';
+import {
+  containsQuote,
+  type Interpreter,
+  normalize,
+  type Observations,
+  observations,
+  type RejectionReason,
+} from './recordings.js';
+
+const hints = {
+  configuration_invalid:
+    'check PLANNING_MODE, OPENAI_API_KEY, PLANNING_MODEL, PLANNING_TIMEOUT_MS, token limits, rates and daily limits',
+  migration_missing:
+    'provider_usage table missing | run npm.cmd run db:migrate against the api database',
+  database_error:
+    'usage accounting failed | check database connectivity and provider_usage permissions',
+  usage_limit: 'usage limit reached | check reserved spend, daily request and spending limits',
+  input_limit:
+    'request exceeds input allowance | shorten the message or check PLANNING_MAX_INPUT_TOKENS',
+  provider_error: 'provider rejected request | check provider status and model configuration',
+  authentication_failed:
+    'provider authentication failed | check OPENAI_API_KEY and restart the api',
+  access_denied: 'provider denied access | check project and model permissions',
+  rate_limited: 'provider limit reached | check provider quota and rate limits',
+  model_unavailable: 'provider resource missing | check PLANNING_MODEL and model access',
+  provider_timeout: 'provider deadline exceeded | check connectivity and provider latency',
+  connection_failed: 'provider connection failed | check network connectivity',
+  invalid_response:
+    'provider output failed validation | check structured output support and output limits',
+};
+
+/**
+ * Carries only predefined diagnostics across the provider boundary.
+ *
+ * @example
+ * `throw new PlanningFailure('usage_limit');`
+ */
+export class PlanningFailure extends Error {
+  constructor(
+    readonly reason: keyof typeof hints,
+    readonly providerStatus?: number,
+    readonly timing?: { timeoutMs: number; elapsedMs: number },
+  ) {
+    super(hints[reason]);
+  }
+}
 
 // An observed quote is necessary but insufficient for numerical or binding edits.
-function supported({ quote, field, value, strength }: Observations[number]): boolean {
+function supported(edit: Observations[number], birthday: boolean): boolean {
+  const { quote, field, value } = edit;
   const text = normalize(quote);
   if (!text) return false;
   const words =
@@ -29,24 +78,19 @@ function supported({ quote, field, value, strength }: Observations[number]): boo
   const values = (numbers.match(/\d+(?:[.,]\d{1,2})?/g) ?? []).map((x): number =>
     Number(x.replace(',', '.')),
   );
-  if (
-    strength === 'required' &&
-    !/\b(must|require[d]?|only|need|at most|never more|cannot|exactly|maximum|max|limit|cap|no more|essential|have to|under|up to)\b/.test(
-      text,
-    )
-  )
-    return false;
   const basisWords: Record<string, RegExp> = {
     total: /\b(total|group|everyone|overall|altogether|whole|entire|all of us|in all)\b/,
     perChild: /\b(per|each|a|for every) (child|kid)\b/,
     perParticipant: /\b(per|each|a|for every) (person|participant|guest|head)\b/,
   };
-  if (field === 'basis') return !!basisWords[value]?.test(text);
+  if (field === 'basis') return Object.hasOwn(basisWords, value) && !!basisWords[value]?.test(text);
   if (field === 'budget') {
     const [amount, unit, ...extra] = value.split('@');
     return (
       !extra.length &&
-      (!unit || !!basisWords[unit]?.test(text)) &&
+      /^\d+([.,]\d{1,2})?$/.test(defined(amount)) &&
+      Number.isSafeInteger(Math.round(Number(defined(amount).replace(',', '.')) * 100)) &&
+      (!unit || (Object.hasOwn(basisWords, unit) && !!basisWords[unit]?.test(text))) &&
       values.includes(Number(defined(amount).replace(',', '.'))) &&
       (/[€]|\b(eur|euros?|budget|spend|cost|price|limit|maximum|max|cap|afford)\b/.test(text) ||
         /^\d+([.,]\d+)?$/.test(text))
@@ -55,14 +99,19 @@ function supported({ quote, field, value, strength }: Observations[number]): boo
   if (field === 'composition')
     return ['boys', 'girls', 'mixed'].includes(value) && text.includes(value);
   if (field === 'groupActivity')
-    return /\b(activity|activities|outing|trip|visit|family day|day out|workshop|class|excursion)\b/.test(
+    return /\b(activit(?:y|ies)|outing|trip|visit|family|day out|workshop|class|excursion|group|get-together)\b/.test(
       text,
     );
   if (field === 'duration')
-    return values.some(
-      (n): boolean =>
-        (n === Number(value) && /min/.test(text)) ||
-        (60 * n === Number(value) && /hour|hr/.test(text)),
+    return (
+      Number.isInteger(Number(value)) &&
+      Number(value) > 0 &&
+      Number(value) <= 2147483647 &&
+      values.some(
+        (n): boolean =>
+          (n === Number(value) && /min/.test(text)) ||
+          (60 * n === Number(value) && /hour|hr/.test(text)),
+      )
     );
   if (field === 'start') {
     const m = numbers.match(/\b(\d{1,2})(?::?(\d\d))?\s*(am|pm)?\b/);
@@ -72,12 +121,30 @@ function supported({ quote, field, value, strength }: Observations[number]): boo
   }
   if (field === 'adultPlan')
     return (
-      /\b(adults?|parents?|we|us)\b/.test(text) &&
-      (value === 'together'
-        ? /stay|together|join/.test(text)
-        : /separate|leave|drop|apart|away/.test(text))
+      ['together', 'someSeparate', 'allSeparate'].includes(value) &&
+      /\b(adults?|parents?|we|us|together|separately|drop[- ]?off)\b/.test(text)
     );
   if (['turning', 'children', 'friends', 'adults'].includes(field)) {
+    if (
+      !/^\d+$/.test(value) ||
+      Number(value) > (field === 'turning' ? 32767 : 2147483646) ||
+      (field === 'children' && Number(value) === 0)
+    )
+      return false;
+    if (/\b(maybe|roughly|probably|approximately|about|between|or)\b/.test(text)) return false;
+    // Let the planner add the host once, even if the model already did the arithmetic.
+    if (
+      birthday &&
+      field === 'children' &&
+      values.length === 1 &&
+      /\b\d+ (?:invited )?friends?\b/.test(numbers) &&
+      !/\b(total|including|altogether)\b/.test(text) &&
+      (Number(value) === values[0] || Number(value) === defined(values[0]) + 1)
+    ) {
+      edit.field = 'friends';
+      edit.value = String(values[0]);
+      return true;
+    }
     if (
       field === 'adults' &&
       !/\b(adults?|parents?|grown[- ]?ups?|supervisors?|both of us|mum|dad)\b/.test(text)
@@ -93,18 +160,28 @@ function supported({ quote, field, value, strength }: Observations[number]): boo
     )
       return false;
     if (field === 'turning' && !/birthday|turn|year|aged?|son|daughter/.test(text)) return false;
-    if (/\b(maybe|roughly|probably|about|between|or)\b/.test(text)) return false;
     return (
       /^\d+$/.test(value) &&
       (values.includes(Number(value)) || (value === '1' && /\b(just|only|alone)\b/.test(text)))
     );
   }
   if (field === 'ages')
-    return value
-      .split(/[,-]/)
-      .every((age): boolean | undefined => numbers.match(/\d+/g)?.includes(age.trim()));
-  if (field === 'location') return normalize(value).length > 0 && text.includes(normalize(value));
+    return (
+      /^(?:\d+(?:-\d+)?|\d+(?:,\s*\d+)+)$/.test(value) &&
+      value
+        .split(/[,-]/)
+        .every(
+          (age): boolean => Number(age) <= 32767 && !!numbers.match(/\d+/g)?.includes(age.trim()),
+        )
+    );
+  if (field === 'location') return containsQuote(quote, value);
   if (field === 'date') {
+    const relative = text.match(/\b(today|tomorrow|this sunday)\b/g);
+    if (relative?.length === 1 && !/\b(or|not|after|before)\b/.test(text)) {
+      edit.value = defined(relative[0]);
+      return true;
+    }
+    if (relative) return false;
     if (!/^\d{4}-\d\d-\d\d$/.test(value)) return text.includes(normalize(value));
     if (/\b\d{1,2}\/\d{1,2}\b/.test(text)) return false;
     const [year, month, day] = value.split('-').map(Number);
@@ -119,7 +196,7 @@ function supported({ quote, field, value, strength }: Observations[number]): boo
         ))
     );
   }
-  if (field === 'birthday') return /\b(birthday|b-day|bday|turning|turns)\b/.test(text);
+  if (field === 'birthday') return /\b(birthday|b[ -]?day|turning|turns)\b/.test(text);
   if (field === 'action')
     return value === 'widen'
       ? /\b(widen|whole|surroundings|broader|expand|elsewhere)\b/.test(text) &&
@@ -130,7 +207,10 @@ function supported({ quote, field, value, strength }: Observations[number]): boo
           ? /\b(cancel|forget|withdraw)\b/.test(text)
           : /\b(no|keep|stay)\b/.test(text);
   if (field === 'interest' || field === 'description')
-    return !/\b(boys|girls|daughter|son)\b/.test(text) || text.includes(value.toLowerCase());
+    return (
+      !/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(text) &&
+      (!/\b(boys|girls|daughter|son)\b/.test(text) || text.includes(value.toLowerCase()))
+    );
   if (field === 'clear')
     return /\b(remove|forget|clear|without|drop|cancel|no|instead|enough|not|dont)\b/.test(text);
   return true;
@@ -168,7 +248,7 @@ export function planningProvider(
   run?: string,
 ):
   | { mode: 'fixture'; interpret?: undefined }
-  | { mode: 'live' | 'unavailable'; interpret: Interpreter } {
+  | { mode: 'live' | 'unavailable'; interpret: Interpreter; timeoutMs?: number } {
   const offline = env.CI || env.NODE_ENV === 'test' || process.argv.includes('--offline');
   if (offline || !env.PLANNING_MODE?.trim() || env.PLANNING_MODE === 'fixture')
     return { mode: 'fixture' as const };
@@ -182,11 +262,15 @@ export function planningProvider(
     daily = Number(env.PLANNING_DAILY_USD) * 1e6;
   const runLimit = Number(env.PLANNING_RUN_USD) * 1e6;
   const reserve = Math.ceil(input * rateIn + output * rateOut);
+  const timeout = planningTimeoutMs.safeParse(
+    Number(env.PLANNING_TIMEOUT_MS ?? defaultPlanningTimeoutMs),
+  );
   const unavailable: Interpreter = async (): Promise<never> => {
-    throw Error('planning unavailable');
+    throw new PlanningFailure('configuration_invalid');
   };
   if (
     env.PLANNING_MODE !== 'live' ||
+    !timeout.success ||
     !model ||
     !key ||
     ![rateIn, rateOut].every((v): boolean => Number.isFinite(v) && v > 0) ||
@@ -195,6 +279,38 @@ export function planningProvider(
     )
   )
     return { mode: 'unavailable' as const, interpret: unavailable };
+  const timeoutMs = timeout.data;
+  const debug =
+    !run &&
+    env.NODE_ENV !== 'production' &&
+    process.stderr.isTTY &&
+    process.argv.includes('--debug-openai');
+  if (debug)
+    process.stderr.write(
+      'OpenAI inspection enabled for this session. Use fictional messages only.\n',
+    );
+
+  // Keep payloads out of normal logs, trace exporters and redirected output.
+  const secret = key;
+  function inspect(id: string, direction: 'request' | 'response', payload: unknown): void {
+    const text = JSON.stringify(
+      payload,
+      (field, value: unknown): unknown => {
+        if (typeof value === 'string' && ['input', 'text', 'body'].includes(field)) {
+          try {
+            return JSON.parse(value);
+          } catch {
+            return value;
+          }
+        }
+        return value;
+      },
+      2,
+    )
+      .replaceAll(secret, '[redacted]')
+      .replace(/sk-[\w-]{8,}/g, '[redacted]');
+    process.stderr.write(`\n[OpenAI ${direction} ${id}]\n${text}\n`);
+  }
 
   async function account(
     day: string,
@@ -216,7 +332,7 @@ export function planningProvider(
             'UPDATE provider_usage SET requests=requests+1,reserved=reserved+$2 WHERE scope=$1 AND requests<$3 AND spent+reserved+$2<=$4',
             [scope, reserve, limit, max],
           );
-          if (!r.rowCount) throw Error('usage limit');
+          if (!r.rowCount) throw new PlanningFailure('usage_limit');
         } else {
           const { tokensIn, tokensOut } = actual;
           await client.query(
@@ -239,10 +355,13 @@ export function planningProvider(
       client.release();
     }
   }
-  const interpret: Interpreter = async (q): Promise<Observations> => {
+  const interpret: Interpreter = async (q, reject): Promise<Observations> => {
     const day = new Date().toISOString().slice(0, 10),
       start = performance.now();
     let outcome = 'failure';
+    let providerStart = 0;
+    let deadline: AbortSignal | undefined;
+    let stage: 'accounting' | 'provider' | 'validation' = 'validation';
     try {
       const { occasion, date, childCount, adultCount, budget } = q.criteria;
       const body = JSON.stringify({
@@ -263,16 +382,36 @@ export function planningProvider(
         }),
         text: { format: { type: 'json_schema', name: 'planning', strict: true, schema } },
       });
-      if (Buffer.byteLength(body) + 512 > input) throw Error('input bound');
+      if (Buffer.byteLength(body) + 512 > input) throw new PlanningFailure('input_limit');
+      stage = 'accounting';
       await account(day);
+      const debugId = debug ? randomUUID() : undefined;
+      if (debugId)
+        inspect(debugId, 'request', {
+          method: 'POST',
+          path: '/v1/responses',
+          body: JSON.parse(body),
+        });
+      stage = 'provider';
+      providerStart = performance.now();
+      deadline = AbortSignal.timeout(timeoutMs);
       const response = await transport('https://api.openai.com/v1/responses', {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(8000),
+        signal: deadline,
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
         body,
       });
-      if (!response.ok || !response.body) throw Error('provider');
+      if (!response.ok || !response.body) {
+        if (debugId) inspect(debugId, 'response', { status: response.status });
+        const reasons: Record<number, keyof typeof hints> = {
+          401: 'authentication_failed',
+          403: 'access_denied',
+          404: 'model_unavailable',
+          429: 'rate_limited',
+        };
+        throw new PlanningFailure(reasons[response.status] ?? 'provider_error', response.status);
+      }
       const reader = response.body.getReader(),
         chunks: Uint8Array[] = [];
       let size = 0;
@@ -281,15 +420,20 @@ export function planningProvider(
         if (chunk.done) break;
         if ((size += chunk.value.length) > 131072) {
           await reader.cancel();
-          throw Error('response bound');
+          throw new PlanningFailure('invalid_response');
         }
         chunks.push(chunk.value);
       }
-      const data = JSON.parse(Buffer.concat(chunks).toString());
+      stage = 'validation';
+      const raw = Buffer.concat(chunks).toString();
+      const data = JSON.parse(raw);
+      if (debugId) inspect(debugId, 'response', { status: response.status, body: data });
       const tokensIn = data.usage?.input_tokens,
         tokensOut = data.usage?.output_tokens;
       if ([tokensIn, tokensOut].every((v): boolean => Number.isSafeInteger(v) && v >= 0)) {
+        stage = 'accounting';
         await account(day, { tokensIn, tokensOut });
+        stage = 'validation';
         usage.add(tokensIn + tokensOut);
       }
       const parts = data.output
@@ -298,13 +442,61 @@ export function planningProvider(
       if (data.status !== 'completed' || parts?.length !== 1 || parts[0].type !== 'output_text')
         throw Error('invalid response');
       const { edits: result } = planningOutput.parse(JSON.parse(parts[0].text));
-      if (result.some((o): boolean => !q.message.includes(o.quote) || !supported(o)))
-        throw Error('unsupported');
+      const birthday =
+        q.criteria.occasion === 'birthday' ||
+        result.some(
+          (o): boolean =>
+            o.field === 'birthday' && containsQuote(q.message, o.quote) && supported(o, false),
+        );
+      const accepted = result.filter((o): boolean => {
+        let reason: RejectionReason | undefined;
+        if (!containsQuote(q.message, o.quote)) reason = 'quote_mismatch';
+        else if (
+          o.strength === 'required' &&
+          o.field !== 'food' &&
+          !/\b(must|require[d]?|only|need|at most|never more|cannot|exactly|maximum|max|limit|cap|no more|essential|have to|under|up to)\b/.test(
+            normalize(o.quote),
+          )
+        )
+          reason = 'priority_mismatch';
+        else if (!supported(o, birthday))
+          reason = [
+            'turning',
+            'children',
+            'friends',
+            'adults',
+            'ages',
+            'budget',
+            'duration',
+            'start',
+          ].includes(o.field)
+            ? 'numeric_evidence_mismatch'
+            : 'unverified_intent';
+        if (!reason) return true;
+        reject?.(o, reason);
+        return false;
+      });
       outcome = 'success';
-      return result;
+      return accepted;
+    } catch (error) {
+      if (error instanceof PlanningFailure) throw error;
+      if (stage === 'accounting') {
+        const missing = error instanceof Error && 'code' in error && error.code === '42P01';
+        throw new PlanningFailure(missing ? 'migration_missing' : 'database_error');
+      }
+      if (stage === 'provider') {
+        throw new PlanningFailure(
+          deadline?.aborted || (error instanceof Error && error.name === 'TimeoutError')
+            ? 'provider_timeout'
+            : 'connection_failed',
+          undefined,
+          { timeoutMs, elapsedMs: Math.round(performance.now() - providerStart) },
+        );
+      }
+      throw new PlanningFailure('invalid_response');
     } finally {
       elapsed.record((performance.now() - start) / 1000, { outcome });
     }
   };
-  return { mode: 'live' as const, interpret };
+  return { mode: 'live' as const, interpret, timeoutMs };
 }

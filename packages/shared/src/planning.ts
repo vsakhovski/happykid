@@ -3,7 +3,17 @@ import { z } from 'zod';
 import { eventDraft } from './criteria.js';
 import { placeOption } from './geography.js';
 
-export const issue = z.enum(['date', 'location', 'budget', 'time', 'occasion']);
+export const issue = z.enum([
+  'date',
+  'location',
+  'budget',
+  'time',
+  'occasion',
+  'duration',
+  'activities',
+  'adults',
+]);
+export type PlanningIssue = z.infer<typeof issue>;
 const pending = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('essentials'),
@@ -13,7 +23,7 @@ const pending = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('groupBudget') }),
   z.strictObject({
     kind: z.literal('resolve'),
-    missing: z.array(issue).max(5),
+    missing: z.array(issue).max(issue.options.length),
     amount: z.int().nonnegative().optional(),
     cap: z.boolean().optional(),
     intent: z.enum(['required', 'preferred']).optional(),

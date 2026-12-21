@@ -19,6 +19,7 @@ import {
   strengths,
   titles,
 } from './planner';
+import { searchTimeoutMs } from './search-client';
 
 /**
  * Pairs editable preferences with a readable area.
@@ -196,7 +197,7 @@ export class Editor implements OnDestroy, OnInit {
         let entry = this.cache().get(q);
         if (!entry) {
           const res = await fetch('/api/places?q=' + encodeURIComponent(q), {
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(searchTimeoutMs)]),
           });
           if (!res.ok) throw Error();
           entry = {

@@ -3,7 +3,12 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { type Readiness, readiness } from '@happykid/shared';
 import { eventDraft, explorationCriteria } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
-import { type PlanRequest, planResponse, sample } from '@happykid/shared/planning';
+import {
+  type PlanningIssue,
+  type PlanRequest,
+  planResponse,
+  sample,
+} from '@happykid/shared/planning';
 import type { SearchRequest, SearchResult } from '@happykid/shared/search';
 
 import { Card, labels, priceText, slotText } from './cards';
@@ -45,12 +50,13 @@ export class App implements OnInit {
   @ViewChild('sheet') sheet!: ElementRef<HTMLDialogElement>;
   @ViewChild('feed') feed!: ElementRef<HTMLElement>;
   mode = 'fixture';
+  private providerTimeoutMs?: number;
   composition?: PlanRequest['groupComposition'];
   showOther = false;
   get paused(): boolean {
     return this.pending?.kind === 'resolve' && this.pending.missing.length > 0;
   }
-  get problems(): ('date' | 'location' | 'occasion' | 'budget' | 'time')[] {
+  get problems(): PlanningIssue[] {
     return this.pending?.kind === 'resolve' ? this.pending.missing : [];
   }
   answerBasis(unit: string): void {
@@ -121,6 +127,7 @@ export class App implements OnInit {
       });
       const value = readiness.parse(await res.json());
       this.mode = value.planningMode ?? 'fixture';
+      this.providerTimeoutMs = value.planningTimeoutMs;
       this.state.set(res.ok ? value.status : 'unavailable');
     } catch {
       this.state.set('unavailable');
@@ -189,10 +196,27 @@ export class App implements OnInit {
     if (this.pending?.kind === 'resolve') {
       const p = this.pending;
       const answered = (k: (typeof p.missing)[number]): boolean => {
-        const field = k === 'time' ? 'preferredTime' : k;
+        const field =
+          k === 'time'
+            ? 'preferredTime'
+            : k === 'duration'
+              ? 'durationMinutes'
+              : k === 'adults'
+                ? 'adultPlan'
+                : k === 'activities'
+                  ? 'interests'
+                  : k;
+        if (k === 'activities')
+          return (
+            (value.draft.interests.length > 0 || !!value.draft.activityDescription) &&
+            (this.group === 'activities' ||
+              JSON.stringify(this.d.interests) !== JSON.stringify(value.draft.interests) ||
+              this.d.activityDescription?.value !== value.draft.activityDescription?.value)
+          );
         return (
           !!value.draft[field] &&
-          (this.group === k || JSON.stringify(this.d[field]) !== JSON.stringify(value.draft[field]))
+          (this.group === (k === 'duration' ? 'time' : k) ||
+            JSON.stringify(this.d[field]) !== JSON.stringify(value.draft[field]))
         );
       };
       if (answered('budget')) delete p.amount;
@@ -306,6 +330,7 @@ export class App implements OnInit {
             q,
             job.signal,
             (h): number => (radius = Number(h.get('X-Default-Postal-Radius-Km'))),
+            this.providerTimeoutMs,
           ),
         ),
       );
