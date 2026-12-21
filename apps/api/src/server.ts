@@ -1,3 +1,4 @@
+import { diagnostics } from './diagnostics.js';
 import { config } from './config.js';
 import { startTelemetry } from './observability/instrumentation.js';
 
@@ -29,7 +30,11 @@ async function main(): Promise<void> {
     const timer = setTimeout((): never => process.exit(1), 5000);
     timer.unref();
     await app.close();
-    await sdk?.shutdown().catch((): void => console.warn('Telemetry shutdown failed'));
+    await sdk
+      ?.shutdown()
+      .catch((): void =>
+        diagnostics.warn({ event: 'telemetry.shutdown_failed' }, 'telemetry shutdown failed'),
+      );
     process.disconnect?.();
   }
   process.once('SIGINT', close);
@@ -46,10 +51,16 @@ async function main(): Promise<void> {
   }
 }
 main().catch((error): void => {
-  console.error(
-    error.message.startsWith('Invalid configuration:')
-      ? error.message
-      : 'API startup failed. Check PORT for conflicts.',
-  );
+  if (error instanceof Error && error.message.startsWith('Invalid configuration:')) {
+    diagnostics.error(
+      { event: 'api.configuration_invalid' },
+      'invalid api configuration | check environment settings',
+    );
+  } else {
+    diagnostics.error(
+      { event: 'api.startup_failed' },
+      'api startup failed | check PORT for conflicts',
+    );
+  }
   process.exitCode = 1;
 });

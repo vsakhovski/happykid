@@ -1,3 +1,4 @@
+import { diagnostics } from '../diagnostics.js';
 import pg from 'pg';
 import { config } from '../config.js';
 import { migrate, readMigrations } from './migrate.js';
@@ -20,7 +21,9 @@ async function main(): Promise<void> {
         ST_DWithin('SRID=4326;POINT(7 50)'::geography, 'SRID=4326;POINT(7 50.001)'::geography, 150) AS spatial_ok`);
       if (!rows[0].spatial_ok) throw Error('Spatial check failed');
       if (rows[0].similarity !== 1) throw Error('Vector check failed');
-      console.log('Database up to date', rows[0]);
+      console.log(
+        JSON.stringify({ event: 'database.migrated', msg: 'database up to date', ...rows[0] }),
+      );
     } finally {
       client.release(true);
     }
@@ -28,27 +31,27 @@ async function main(): Promise<void> {
     await pool.end();
   }
 }
-main().catch((error): void => {
-  if (error.migration === '0002_pgvector.sql') {
-    console.error(
-      'Ask the database administrator to install pgvector and run CREATE EXTENSION IF NOT EXISTS vector; in the target database, then rerun npm run db:migrate.',
+main().catch((error: unknown): void => {
+  const migration = error instanceof Error && 'migration' in error ? error.migration : undefined;
+  const code = error instanceof Error && 'code' in error ? error.code : undefined;
+  const logger = diagnostics.child({ event: 'database.migration_failed' });
+  if (migration === '0002_pgvector.sql' || migration === '0001_postgis.sql') {
+    const extension = migration === '0002_pgvector.sql' ? 'vector' : 'postgis';
+    logger.error(
+      { migration, extension, command: 'CREATE EXTENSION IF NOT EXISTS ' + extension },
+      'ask the database administrator to install and enable the extension | rerun npm run db:migrate',
     );
-  } else if (error.migration === '0001_postgis.sql') {
-    console.error(
-      'Ask the database administrator to install PostGIS and run CREATE EXTENSION IF NOT EXISTS postgis; in the target database, then rerun npm run db:migrate.',
+  } else if (code === '42501') {
+    logger.error(
+      { code },
+      'check schema privileges for the migration role | rerun npm run db:migrate',
     );
-  } else if (error.code === '42501') {
-    console.error('Check schema privileges for the migration role, then rerun npm run db:migrate.');
-  } else if (
-    error.message.startsWith('Invalid configuration:') ||
-    error.message.startsWith('Applied migration mismatch:')
-  ) {
-    console.error(error.message);
+  } else if (error instanceof Error && error.message.startsWith('Invalid configuration:')) {
+    logger.error('invalid configuration | check environment settings');
+  } else if (error instanceof Error && error.message.startsWith('Applied migration mismatch:')) {
+    logger.error('applied migration mismatch | check migration history');
   } else {
-    console.error(
-      'Migration failed. Check DATABASE_URL, server access and migration history.',
-      error.code ?? '',
-    );
+    logger.error('migration failed | check DATABASE_URL, server access and migration history');
   }
   process.exitCode = 1;
 });

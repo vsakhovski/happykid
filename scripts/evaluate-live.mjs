@@ -1,3 +1,4 @@
+import { diagnostics } from '../apps/api/dist/diagnostics.js';
 import { planningProvider, planningSchema } from '../apps/api/dist/planning/live.js';
 import { planningPrompt } from '../apps/api/dist/planning/prompt.js';
 import { interpret } from '../apps/api/dist/planning.js';
@@ -60,17 +61,24 @@ const cases = [
   ['One child celebrating an eighth birthday.', { childCount: 1, birthdayChildAge: 8 }],
 ];
 const id = process.env.PLANNING_RUN_ID;
-if (process.env.CI || !/^eval-[a-zA-Z0-9-]{1,48}$/.test(id ?? ''))
-  throw Error('Use an authorized PLANNING_RUN_ID starting with eval- outside CI.');
-const db = database(config().DATABASE_URL);
-const provider = planningProvider(db, process.env, fetch, id);
-const { lookup } = createGeography(db, config());
-const version = createHash('sha256')
-  .update(planningPrompt)
-  .update(JSON.stringify(planningSchema))
-  .digest('hex')
-  .slice(0, 12);
+if (process.env.CI || !/^eval-[a-zA-Z0-9-]{1,48}$/.test(id ?? '')) {
+  diagnostics.error(
+    { event: 'evaluation.invalid_run' },
+    'use an authorized PLANNING_RUN_ID starting with eval- outside CI',
+  );
+  process.exit(1);
+}
+let db;
 try {
+  const settings = config();
+  db = database(settings.DATABASE_URL);
+  const provider = planningProvider(db, process.env, fetch, id);
+  const { lookup } = createGeography(db, settings);
+  const version = createHash('sha256')
+    .update(planningPrompt)
+    .update(JSON.stringify(planningSchema))
+    .digest('hex')
+    .slice(0, 12);
   if (provider.mode !== 'live') throw Error('Live settings incomplete');
   for (let pass = 1; pass <= 2; pass++) {
     let correct = 0,
@@ -160,10 +168,11 @@ try {
     if (correct < 27 || hits / facts < 0.95 || p95 >= 5000) process.exitCode = 1;
   }
 } catch {
-  console.error(
-    'Live evaluation incomplete. Check limits, provider configuration and critical failures.',
+  diagnostics.error(
+    { event: 'evaluation.incomplete' },
+    'live evaluation incomplete | check limits, provider configuration and critical failures',
   );
   process.exitCode = 1;
 } finally {
-  await db.end();
+  await db?.end();
 }

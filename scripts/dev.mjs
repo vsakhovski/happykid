@@ -1,3 +1,4 @@
+import { diagnostics } from '../apps/api/dist/diagnostics.js';
 import { fork, spawnSync } from 'node:child_process';
 import { config, testDatabase } from '../apps/api/dist/config.js';
 
@@ -7,18 +8,29 @@ if (testing || process.argv.includes('--offline') || process.env.CI) {
   delete process.env.OPENAI_API_KEY;
 }
 const webPort = testing ? '14200' : '4200';
-if (testing) {
-  process.env.DATABASE_URL = testDatabase();
-  process.env.PORT = '13000';
-  delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  const migration = spawnSync(process.execPath, ['apps/api/dist/db/cli.js'], { stdio: 'inherit' });
-  if (migration.status !== 0) process.exit(1);
-  const loaded = spawnSync(process.execPath, ['apps/api/dist/catalog/cli.js'], {
-    stdio: 'inherit',
-  });
-  if (loaded.status !== 0) process.exit(1);
+let settings;
+try {
+  if (testing) {
+    process.env.DATABASE_URL = testDatabase();
+    process.env.PORT = '13000';
+    delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    const migration = spawnSync(process.execPath, ['apps/api/dist/db/cli.js'], {
+      stdio: 'inherit',
+    });
+    if (migration.status !== 0) process.exit(1);
+    const loaded = spawnSync(process.execPath, ['apps/api/dist/catalog/cli.js'], {
+      stdio: 'inherit',
+    });
+    if (loaded.status !== 0) process.exit(1);
+  }
+  settings = config();
+} catch {
+  diagnostics.error(
+    { event: 'dev.configuration_invalid', testing },
+    'check environment settings and separate test database',
+  );
+  process.exit(1);
 }
-const settings = config();
 const api = fork('apps/api/dist/server.js', [], { execArgv: [] });
 let web;
 let stopping = false;
@@ -37,12 +49,18 @@ function stop(code) {
 
 function monitor(child, label) {
   child.once('error', () => {
-    console.error(label + ' failed to start');
+    diagnostics.error(
+      { event: 'dev.startup_failed', component: label },
+      'component startup failed',
+    );
     stop(1);
   });
   child.once('exit', (code) => {
     if (!stopping) {
-      console.error(label + ' exited. Check for port conflicts.');
+      diagnostics.error(
+        { event: 'dev.unexpected_exit', component: label, code },
+        'component exited | check for port conflicts',
+      );
       stop(code || 1);
     }
   });
@@ -69,7 +87,10 @@ api.once('message', (message) => {
     { cwd: 'apps/web', execArgv: [], env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] },
   );
   monitor(web, 'Angular');
-  console.log('HappyKid: http://127.0.0.1:' + webPort);
+  diagnostics.info(
+    { event: 'dev.starting', address: 'http://127.0.0.1:' + webPort },
+    'starting planner',
+  );
 });
 process.once('SIGINT', () => stop(0));
 process.once('SIGTERM', () => stop(0));

@@ -13,7 +13,11 @@ import { buildApp } from '../../apps/api/src/app.js';
 
 test('liveness survives missing migration, extension, outage and recovery', async (): Promise<void> => {
   let check = async (): Promise<boolean> => false;
-  const app = buildApp({ level: 'silent', check: (): Promise<boolean> => check() });
+  const logs: string[] = [];
+  const app = buildApp({
+    sink: { write: (msg): number => logs.push(msg) },
+    check: (): Promise<boolean> => check(),
+  });
   try {
     expect((await app.inject('/health/live')).json()).toEqual({ status: 'ok' });
     expect((await app.inject('/health/ready')).statusCode).toBe(503);
@@ -21,6 +25,13 @@ test('liveness survives missing migration, extension, outage and recovery', asyn
       throw Error('private database details');
     };
     const failure = await app.inject('/health/ready');
+    expect(JSON.parse(defined(logs.at(-1)))).toMatchObject({
+      event: 'http.completed',
+      level: 50,
+      status: 503,
+      reqId: failure.headers['x-request-id'],
+    });
+    expect(logs.join('')).not.toContain('private database details');
     expect(failure.json()).toEqual({ status: 'unavailable', providerMode: 'fixture' });
     expect((await app.inject('/health/live')).statusCode).toBe(200);
     check = async (): Promise<true> => true;
@@ -79,6 +90,11 @@ test('correlates sanitized telemetry and ignores exporter failure', async (): Pr
     expect(child.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
     expect(logs).toHaveLength(1);
     expect(JSON.parse(defined(logs[0]))).toMatchObject({
+      event: 'http.completed',
+      msg: 'request completed',
+      level: 30,
+      method: 'GET',
+      elapsed: expect.any(Number),
       reqId: res.headers['x-request-id'],
       traceId: parent.spanContext().traceId,
       spanId: parent.spanContext().spanId,

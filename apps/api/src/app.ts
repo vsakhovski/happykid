@@ -13,6 +13,16 @@ import { InvalidLocation } from './geography/candidates.js';
 import { planRequest, planResponse } from '@happykid/shared/planning';
 import { interpret } from './planning.js';
 
+class ApiLogController extends Fastify.LogController {
+  override serverListening(
+    logger: import('fastify').FastifyBaseLogger,
+    _server: import('fastify').FastifyInstance,
+    address: string,
+  ): void {
+    logger.info({ event: 'api.listening', address }, 'api listening');
+  }
+}
+
 type Options = {
   planning?: ReturnType<typeof import('./planning/live.js').planningProvider>;
   radius?: number;
@@ -56,7 +66,7 @@ export function buildApp({
 }: Options): import('fastify').FastifyInstance {
   const app = Fastify({
     logger: { level, stream: sink },
-    logController: new Fastify.LogController({ disableRequestLogging: true }),
+    logController: new ApiLogController({ disableRequestLogging: true }),
     requestIdHeader: false,
     genReqId: (): `${string}-${string}-${string}-${string}-${string}` => randomUUID(),
   });
@@ -91,15 +101,17 @@ export function buildApp({
       'http.request.method': method,
       'http.response.status_code': status,
     });
-    request.log.info(
+    const level = status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info';
+    request.log[level](
       {
+        event: 'http.completed',
         route,
         method,
         status,
         elapsed,
         ...(ids?.traceFlags ? { traceId: ids.traceId, spanId: ids.spanId } : {}),
       },
-      'http.completed',
+      'request completed',
     );
   });
   app.post(

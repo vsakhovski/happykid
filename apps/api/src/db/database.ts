@@ -1,3 +1,4 @@
+import { diagnostics } from '../diagnostics.js';
 import pg from 'pg';
 
 /**
@@ -14,7 +15,12 @@ export function database(connectionString: string): pg.Pool {
     query_timeout: 950,
     lock_timeout: 700,
   });
-  pool.on('error', (): void => console.error('{"event":"database.idle_connection_error"}'));
+  pool.on('error', (): void =>
+    diagnostics.error(
+      { event: 'database.idle_connection_error' },
+      'idle database connection failed',
+    ),
+  );
   return pool;
 }
 

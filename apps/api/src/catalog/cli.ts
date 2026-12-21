@@ -1,3 +1,4 @@
+import { diagnostics } from '../diagnostics.js';
 import pg from 'pg';
 import { config } from '../config.js';
 import { startTelemetry } from '../observability/instrumentation.js';
@@ -8,7 +9,10 @@ async function main(): Promise<void> {
   try {
     sdk = startTelemetry(settings.OTEL_EXPORTER_OTLP_ENDPOINT, 'happykid-catalog');
   } catch {
-    console.warn('{"event":"catalog.telemetry_unavailable"}');
+    diagnostics.warn(
+      { event: 'catalog.telemetry_unavailable', phase: 'startup' },
+      'catalog telemetry unavailable',
+    );
   }
   const pool = new pg.Pool({
     connectionString: settings.DATABASE_URL,
@@ -33,12 +37,18 @@ async function main(): Promise<void> {
     await pool.end();
     await sdk
       ?.shutdown()
-      .catch((): void => console.warn('{"event":"catalog.telemetry_unavailable"}'));
+      .catch((): void =>
+        diagnostics.warn(
+          { event: 'catalog.telemetry_unavailable', phase: 'shutdown' },
+          'telemetry shutdown failed',
+        ),
+      );
   }
 }
 main().catch((): void => {
-  console.error(
-    '{"event":"catalog.startup_failed","hint":"Check DATABASE_URL and PROVIDER_MODE=fixture"}',
+  diagnostics.error(
+    { event: 'catalog.startup_failed' },
+    'catalog startup failed | check DATABASE_URL and PROVIDER_MODE=fixture',
   );
   process.exitCode = 1;
 });

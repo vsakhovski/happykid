@@ -176,3 +176,25 @@ export interface MyConfig {
 - Interface properties MUST have single-line descriptions
 - Interface properties MAY include an optional `@see` link for additional details
 - TSDoc validation enforced by ESLint
+
+### Logging Style Guide
+
+#### Structured application logs
+
+- Use Pino for backend logs. Pass context as the first argument and a concise, lowercase message as the second. Omit terminal punctuation and separate distinct statements with `|`.
+- Use stable dotted event identifiers and native JSON types. Keep variable values in fields. Reuse request, trace, span and job identifiers where available.
+- Use info for routine activity, warn for recoverable degradation and error for failed operations. Keep CLI diagnostics on stderr and preserve command results on stdout.
+- Allow only known, safe fields. Never log credentials, connection strings, family details, raw requests, URL queries, SQL parameters, model content or unfiltered errors.
+
+```typescript
+request.log.info({ event: 'http.completed', route, status }, 'request completed');
+```
+
+#### Plain-text diagnostics
+
+- Where a structured logger is unavailable, use a lowercase message. Prefix any safe context with comma-separated `field=<value>` pairs and a pipe, as in `component=<web> | startup failed`.
+- Preserve the spelling of identifiers, commands and configuration keys.
+
+#### OpenTelemetry
+
+- Keep span names, metric identifiers and semantic attributes independent of log message formatting. Use bounded metric dimensions and keep correlation IDs out of metric labels.
