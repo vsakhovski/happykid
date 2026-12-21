@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "types": [],
     "experimentalDecorators": true,
+    "rootDir": "src",
     "outDir": "dist/ts"
   },
   "angularCompilerOptions": {
