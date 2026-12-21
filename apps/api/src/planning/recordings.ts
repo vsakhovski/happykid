@@ -1,5 +1,5 @@
+import { type PlanRequest, sample } from '@happykid/shared/planning';
 import { z } from 'zod';
-import { sample, type PlanRequest } from '@happykid/shared/planning';
 
 export const fields = [
   'birthday',

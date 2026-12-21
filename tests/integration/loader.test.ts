@@ -1,22 +1,24 @@
-import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
-import type { Attributes } from '@opentelemetry/api';
-import { defined } from '@happykid/shared/defined';
-import type pg from 'pg';
-import { expect, test, vi } from 'vitest';
 import http from 'node:http';
 import https from 'node:https';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+
+import { defined } from '@happykid/shared/defined';
+import type { Attributes } from '@opentelemetry/api';
 import {
   AggregationTemporality,
   InMemoryMetricExporter,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { reportLoad } from '../../apps/api/src/catalog/report.js';
-import { fixtureLock, loadFixtures } from '../../apps/api/src/catalog/load.js';
-import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
-import { withCatalog } from './catalog-db.js';
+import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import type pg from 'pg';
+import { expect, test, vi } from 'vitest';
+
 import { fixtureEmbeddings } from '../../apps/api/src/catalog/embeddings.js';
+import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
+import { fixtureLock, loadFixtures } from '../../apps/api/src/catalog/load.js';
+import { reportLoad } from '../../apps/api/src/catalog/report.js';
+import { withCatalog } from './catalog-db.js';
 
 test('fixture summaries, metrics and traces stay offline and omit rejected values and catalog content', (): Promise<void> =>
   withCatalog(async (db): Promise<void> => {

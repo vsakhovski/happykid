@@ -1,5 +1,6 @@
-import { diagnostics } from '../diagnostics.js';
 import pg from 'pg';
+
+import { diagnostics } from '../diagnostics.js';
 
 /**
  * Create a PostgreSQL pool with bounded query and connection times.

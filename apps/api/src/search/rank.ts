@@ -1,10 +1,10 @@
-import { defined } from '@happykid/shared/defined';
 import type { EventCriteria } from '@happykid/shared/criteria';
+import { defined } from '@happykid/shared/defined';
 import type {
+  AgeGuidance,
+  CriterionMatch,
   OfferingEvaluation,
   OfferingFacts,
-  CriterionMatch,
-  AgeGuidance,
 } from '@happykid/shared/eligibility';
 import { startDistance } from '@happykid/shared/schedule';
 

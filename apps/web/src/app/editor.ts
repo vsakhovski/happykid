@@ -1,22 +1,23 @@
-import { defined } from '@happykid/shared/defined';
-import { Component, input, output, signal, type OnDestroy, type OnInit } from '@angular/core';
+import { Component, input, type OnDestroy, type OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { eventDraft, type EventDraft, type Strength } from '@happykid/shared/criteria';
+import { type EventDraft, eventDraft, type Strength } from '@happykid/shared/criteria';
+import { defined } from '@happykid/shared/defined';
 import {
-  placeResolution,
   type PlaceOption,
   type PlaceResolution,
+  placeResolution,
 } from '@happykid/shared/geography';
+
 import {
+  type Badge,
   badges,
   cents,
   foods,
+  type Group,
   interests,
   plans,
   strengths,
   titles,
-  type Badge,
-  type Group,
 } from './planner';
 
 /**

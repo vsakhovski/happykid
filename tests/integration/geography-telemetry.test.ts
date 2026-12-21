@@ -1,16 +1,18 @@
-import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
-import type { Attributes, AttributeValue, SpanStatus } from '@opentelemetry/api';
-import { defined } from '@happykid/shared/defined';
 import http from 'node:http';
 import https from 'node:https';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+
+import { defined } from '@happykid/shared/defined';
+import type { Attributes, AttributeValue, SpanStatus } from '@opentelemetry/api';
 import {
+  AggregationTemporality,
   InMemoryMetricExporter,
   PeriodicExportingMetricReader,
-  AggregationTemporality,
 } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
+import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { expect, test, vi } from 'vitest';
+
 import { buildApp } from '../../apps/api/src/app.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';

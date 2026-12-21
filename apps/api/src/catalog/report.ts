@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+
 import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
+
 import { FixtureError } from './fixtures.js';
 import type { loadFixtures } from './load.js';
 

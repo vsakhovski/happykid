@@ -1,11 +1,12 @@
 import {
+  type EffectiveSearchArea,
   effectiveSearchArea,
   geographicCriteria,
-  type EffectiveSearchArea,
   type SearchLocation,
 } from '@happykid/shared/geography';
+
 import { fixturePrefix } from '../catalog/fixtures.js';
-import { cityId, market, type Database } from './lookup.js';
+import { cityId, type Database, market } from './lookup.js';
 
 /**
  * Identifies a venue relative to the selected area.

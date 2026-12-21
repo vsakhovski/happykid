@@ -1,13 +1,14 @@
 import { defined } from '@happykid/shared/defined';
-import { expect, test } from 'vitest';
 import {
-  geographicCriteria,
   effectiveSearchArea,
+  geographicCriteria,
   placeQuery,
   placeResolution,
 } from '@happykid/shared/geography';
-import { resolvePlace, type LookupPlace } from '../../apps/api/src/geography/resolve.js';
+import { expect, test } from 'vitest';
+
 import { config } from '../../apps/api/src/config.js';
+import { type LookupPlace, resolvePlace } from '../../apps/api/src/geography/resolve.js';
 
 const places: LookupPlace[] = [
   { kind: 'city', placeId: 'c', label: 'Bonn', postalCode: null, aliases: ['Bundesstadt Bonn'] },

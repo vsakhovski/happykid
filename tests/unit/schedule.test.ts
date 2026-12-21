@@ -1,8 +1,8 @@
-import type { VenueRequirement, CriterionMatch, Eligibility } from '@happykid/shared/eligibility';
-import { expect, test } from 'vitest';
 import { explorationCriteria } from '@happykid/shared/criteria';
+import type { CriterionMatch, Eligibility, VenueRequirement } from '@happykid/shared/eligibility';
 import { classify, type OfferingFacts } from '@happykid/shared/eligibility';
 import { assessSchedule } from '@happykid/shared/schedule';
+import { expect, test } from 'vitest';
 
 const date = '2027-04-18';
 const facts: OfferingFacts = {

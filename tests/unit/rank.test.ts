@@ -1,7 +1,8 @@
-import { test, expect } from 'vitest';
-import { ageFit, budgetFit, timeFit } from '../../apps/api/src/search/rank.js';
-import { estimatePrice } from '@happykid/shared/pricing';
 import { explorationCriteria } from '@happykid/shared/criteria';
+import { estimatePrice } from '@happykid/shared/pricing';
+import { expect, test } from 'vitest';
+
+import { ageFit, budgetFit, timeFit } from '../../apps/api/src/search/rank.js';
 const c = explorationCriteria.parse({
   occasion: 'birthday',
   date: '2027-04-18',

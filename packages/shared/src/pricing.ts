@@ -1,6 +1,6 @@
-import { defined } from './defined.js';
 import type { PriceRule } from './catalog.js';
 import type { EventCriteria } from './criteria.js';
+import { defined } from './defined.js';
 import type { CriterionMatch } from './eligibility.js';
 
 type OpenCharge =

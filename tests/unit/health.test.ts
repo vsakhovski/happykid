@@ -1,14 +1,15 @@
-import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
-import type { Attributes } from '@opentelemetry/api';
 import { defined } from '@happykid/shared/defined';
-import { expect, test } from 'vitest';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import type { Attributes } from '@opentelemetry/api';
 import {
+  AggregationTemporality,
   InMemoryMetricExporter,
   PeriodicExportingMetricReader,
-  AggregationTemporality,
 } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
+import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { expect, test } from 'vitest';
+
 import { buildApp } from '../../apps/api/src/app.js';
 
 test('liveness survives missing migration, extension, outage and recovery', async (): Promise<void> => {

@@ -1,7 +1,8 @@
 import { defined } from '@happykid/shared/defined';
-import { z } from 'zod';
-import { config, type Item } from './rank.js';
 import { metrics } from '@opentelemetry/api';
+import { z } from 'zod';
+
+import { config, type Item } from './rank.js';
 
 const meter = metrics.getMeter('happykid-api');
 export const duration = meter.createHistogram('search.duration', { unit: 's' });

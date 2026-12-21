@@ -1,10 +1,11 @@
+import { eventDraft } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import type { PlaceResolution } from '@happykid/shared/geography';
-import { test, expect } from 'vitest';
 import { planRequest, planResponse, sample } from '@happykid/shared/planning';
-import { eventDraft } from '@happykid/shared/criteria';
+import { expect, test } from 'vitest';
+
 import { interpret } from '../../apps/api/src/planning.js';
-import { badges, clearBadge, cents } from '../../apps/web/src/app/planner.js';
+import { badges, cents, clearBadge } from '../../apps/web/src/app/planner.js';
 test('recorded requests resume once, preserve unrelated values and explicit zero', async (): Promise<void> => {
   const lookup = async (): Promise<PlaceResolution> => ({
     status: 'resolved',

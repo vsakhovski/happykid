@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { explorationCriteria } from './criteria.js';
-import { sessionPolicy, offeringSchema, ageGuidance } from './catalog.js';
-import { effectiveSearchArea, searchLocation } from './geography.js';
+
 import type { Offering } from './catalog.js';
-import type { OfferingEvaluation, ReasonCode, OfferingFacts } from './eligibility.js';
+import { ageGuidance, offeringSchema, sessionPolicy } from './catalog.js';
+import { explorationCriteria } from './criteria.js';
+import type { OfferingEvaluation, OfferingFacts, ReasonCode } from './eligibility.js';
 import type { EffectiveSearchArea, SearchLocation } from './geography.js';
+import { effectiveSearchArea, searchLocation } from './geography.js';
 
 export const searchRequest = z.strictObject({
   criteria: explorationCriteria,

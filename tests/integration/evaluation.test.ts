@@ -1,9 +1,11 @@
-import type { Match } from '@happykid/shared/eligibility';
-import { defined } from '@happykid/shared/defined';
 import http from 'node:http';
 import https from 'node:https';
-import { expect, test, vi } from 'vitest';
+
+import { defined } from '@happykid/shared/defined';
+import type { Match } from '@happykid/shared/eligibility';
 import { evaluateOfferings, type OfferingEvaluation } from '@happykid/shared/eligibility';
+import { expect, test, vi } from 'vitest';
+
 import { prepareOfferings } from '../../apps/api/src/catalog/evidence.js';
 import { fixtureTime, parseFixtures, readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';

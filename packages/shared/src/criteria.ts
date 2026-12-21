@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import { identifier } from './catalog.js';
 import { geographicCriteria, searchLocation } from './geography.js';
 

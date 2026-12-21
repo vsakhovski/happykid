@@ -1,7 +1,7 @@
 import type { Offering, SessionPolicy, Venue } from './catalog.js';
-import { explorationCriteria, type EventCriteria, type Strength } from './criteria.js';
-import { calendarDay, assessSchedule } from './schedule.js';
+import { type EventCriteria, explorationCriteria, type Strength } from './criteria.js';
 import { compareBudget, estimatePrice, type PriceEstimate } from './pricing.js';
+import { assessSchedule, calendarDay } from './schedule.js';
 
 export type Eligibility = 'eligible' | 'alternative' | 'needsConfirmation' | 'excluded';
 export type Match = 'strong' | 'partial' | 'unknown' | 'mismatch';

@@ -1,15 +1,16 @@
-import { defined } from '@happykid/shared/defined';
-import { Component, signal, ViewChild, type ElementRef, type OnInit } from '@angular/core';
+import { Component, type ElementRef, type OnInit, signal, ViewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { readiness, type Readiness } from '@happykid/shared';
+import { type Readiness, readiness } from '@happykid/shared';
 import { eventDraft, explorationCriteria } from '@happykid/shared/criteria';
-import { sample, planResponse, type PlanRequest } from '@happykid/shared/planning';
+import { defined } from '@happykid/shared/defined';
+import { type PlanRequest, planResponse, sample } from '@happykid/shared/planning';
 import type { SearchRequest, SearchResult } from '@happykid/shared/search';
+
+import { Card, labels, priceText, slotText } from './cards';
 import { messages } from './content';
 import { Editor, type Selection } from './editor';
-import { Card, labels, priceText, slotText } from './cards';
-import { strengths, badges, clearBadge, type Group, type Badge } from './planner';
-import { search, post } from './search-client';
+import { type Badge, badges, clearBadge, type Group, strengths } from './planner';
+import { post, search } from './search-client';
 
 interface Turn {
   /** Text displayed in the conversation. */

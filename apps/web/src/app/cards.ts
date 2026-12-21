@@ -1,8 +1,9 @@
-import type { VenueRequirement } from '@happykid/shared/eligibility';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input } from '@angular/core';
-import type { SearchCard } from '@happykid/shared/search';
+import type { VenueRequirement } from '@happykid/shared/eligibility';
 import { calendarDay } from '@happykid/shared/schedule';
+import type { SearchCard } from '@happykid/shared/search';
+
 import { day, foods, money, range } from './planner';
 
 const translations: Record<string, string> = {

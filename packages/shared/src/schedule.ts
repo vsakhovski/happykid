@@ -1,5 +1,5 @@
-import { defined } from './defined.js';
 import type { EventCriteria } from './criteria.js';
+import { defined } from './defined.js';
 import type { CriterionMatch, Match, OfferingFacts, VenueRequirement } from './eligibility.js';
 
 const weekdays = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;

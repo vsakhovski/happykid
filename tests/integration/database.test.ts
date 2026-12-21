@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from 'vitest';
+
 import pg from 'pg';
+import { expect, test } from 'vitest';
+
 import { testDatabase } from '../../apps/api/src/config.js';
-import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 import { probe } from '../../apps/api/src/db/database.js';
+import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 import { withCatalog } from './catalog-db.js';
 
 test('a fresh catalog enforces keys, bounds, subject and description checks', (): Promise<void> =>

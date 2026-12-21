@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import { identifier, placeSchema } from './catalog.js';
 
 export const placeKind = placeSchema.shape.kind;

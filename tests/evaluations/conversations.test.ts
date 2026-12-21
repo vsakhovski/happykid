@@ -1,13 +1,14 @@
+import { type EventDraft, eventDraft } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
-import { test, expect } from 'vitest';
-import { eventDraft, type EventDraft } from '@happykid/shared/criteria';
-import { sample, planResponse, type PlanRequest } from '@happykid/shared/planning';
-import { withCatalog } from '../integration/catalog-db.js';
+import { type PlanRequest, planResponse, sample } from '@happykid/shared/planning';
+import { expect, test } from 'vitest';
+
+import { buildApp } from '../../apps/api/src/app.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
-import { createSearch } from '../../apps/api/src/search/index.js';
 import { createGeography } from '../../apps/api/src/geography/index.js';
-import { buildApp } from '../../apps/api/src/app.js';
+import { createSearch } from '../../apps/api/src/search/index.js';
+import { withCatalog } from '../integration/catalog-db.js';
 
 type Step = [string, object, boolean?, object?];
 const beuel = { location: { placeId: 'fixture:bonn:beuel' } },

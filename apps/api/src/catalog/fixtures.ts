@@ -1,8 +1,7 @@
-import { defined } from '@happykid/shared/defined';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { z } from 'zod';
+
 import {
   ageGuidance,
   identifier,
@@ -13,6 +12,8 @@ import {
   sessionPolicy,
   venueSchema,
 } from '@happykid/shared/catalog';
+import { defined } from '@happykid/shared/defined';
+import { z } from 'zod';
 
 export const fixturePrefix = 'fixture:bonn:';
 export const fixtureTime = '2027-04-01T10:00:00+02:00';

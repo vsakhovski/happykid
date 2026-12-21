@@ -1,8 +1,9 @@
 import { defined } from '@happykid/shared/defined';
-import { test, expect, vi } from 'vitest';
-import type { Pool } from 'pg';
-import { planningProvider } from '../../apps/api/src/planning/live.js';
 import { planRequest } from '@happykid/shared/planning';
+import type { Pool } from 'pg';
+import { expect, test, vi } from 'vitest';
+
+import { planningProvider } from '../../apps/api/src/planning/live.js';
 import { withCatalog } from './catalog-db.js';
 
 const env = {

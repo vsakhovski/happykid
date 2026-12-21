@@ -1,6 +1,8 @@
-import { defined } from '@happykid/shared/defined';
 import { isDeepStrictEqual } from 'node:util';
+
+import { defined } from '@happykid/shared/defined';
 import type { OfferingFacts } from '@happykid/shared/eligibility';
+
 import type { Catalog } from './fixtures.js';
 
 type Observation = Catalog['evidence'][number];

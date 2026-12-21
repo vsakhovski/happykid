@@ -1,5 +1,6 @@
-import { expect, test, vi } from 'vitest';
 import { placeResolution } from '@happykid/shared/geography';
+import { expect, test, vi } from 'vitest';
+
 import { buildApp } from '../../apps/api/src/app.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';

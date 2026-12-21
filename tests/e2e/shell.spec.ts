@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 let unexpected: string[];
 test.beforeEach(async ({ page, baseURL }): Promise<void> => {

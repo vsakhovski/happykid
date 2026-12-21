@@ -1,8 +1,9 @@
 import type pg from 'pg';
+
 import { probe } from '../db/database.js';
+import { backfill, fixtureEmbeddings } from './embeddings.js';
 import { FixtureError, parseFixtures, readFixtures } from './fixtures.js';
 import { restoreCatalog } from './persist.js';
-import { backfill, fixtureEmbeddings } from './embeddings.js';
 
 // Session-level lock spans catalog publication and backfill without holding a long transaction.
 // As for migrations, the dedicated session must be destroyed after use.

@@ -2,8 +2,12 @@ import js from '@eslint/js';
 import angular from 'angular-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import prettier from 'eslint-config-prettier/flat';
+import jsonc from 'eslint-plugin-jsonc';
+import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import globals from 'globals';
+import * as jsoncParser from 'jsonc-eslint-parser';
 import tseslint from 'typescript-eslint';
+
 import tsdoc from './scripts/eslint-tsdoc.mjs';
 
 export default defineConfig(
@@ -11,6 +15,25 @@ export default defineConfig(
     '**/{dist,build,out-tsc,.angular,.cache,coverage}/**',
     '**/{test-results,playwright-report,blob-report,tmp,temp}/**',
   ]),
+  {
+    files: ['**/*.{js,mjs,cjs,ts}'],
+    plugins: { 'simple-import-sort': simpleImportSort },
+    rules: { 'simple-import-sort/imports': 'error' },
+  },
+  {
+    files: ['**/package.json'],
+    languageOptions: { parser: jsoncParser },
+    plugins: { jsonc },
+    rules: {
+      'jsonc/sort-keys': [
+        'error',
+        {
+          pathPattern: '^(dependencies|devDependencies|peerDependencies|optionalDependencies)$',
+          order: { type: 'asc' },
+        },
+      ],
+    },
+  },
   {
     files: ['**/*.{js,mjs,cjs}'],
     extends: [js.configs.recommended],

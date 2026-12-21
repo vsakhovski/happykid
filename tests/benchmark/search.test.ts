@@ -1,15 +1,17 @@
-import { defined } from '@happykid/shared/defined';
-import { test, expect } from 'vitest';
 import os from 'node:os';
+
+import { defined } from '@happykid/shared/defined';
+import { searchRequest } from '@happykid/shared/search';
 import type pg from 'pg';
-import { withCatalog } from '../integration/catalog-db.js';
+import { expect, test } from 'vitest';
+
+import { backfill, fixtureEmbeddings } from '../../apps/api/src/catalog/embeddings.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
-import { fixtureEmbeddings, backfill } from '../../apps/api/src/catalog/embeddings.js';
-import { createSearch } from '../../apps/api/src/search/index.js';
-import { load } from '../../apps/api/src/search/catalog.js';
 import { geographicCandidates } from '../../apps/api/src/geography/candidates.js';
-import { searchRequest } from '@happykid/shared/search';
+import { load } from '../../apps/api/src/search/catalog.js';
+import { createSearch } from '../../apps/api/src/search/index.js';
+import { withCatalog } from '../integration/catalog-db.js';
 
 test(
   '10k isolated birthday packages',

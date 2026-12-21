@@ -1,10 +1,11 @@
-import { defined } from '@happykid/shared/defined';
-import { test, expect } from 'vitest';
-import { readFixtures, fixtureTime } from '../../apps/api/src/catalog/fixtures.js';
-import { prepareOfferings } from '../../apps/api/src/catalog/evidence.js';
 import { explorationCriteria } from '@happykid/shared/criteria';
+import { defined } from '@happykid/shared/defined';
 import { evaluateOffering, type OfferingFacts } from '@happykid/shared/eligibility';
-import { score, order, type Item } from '../../apps/api/src/search/rank.js';
+import { expect, test } from 'vitest';
+
+import { prepareOfferings } from '../../apps/api/src/catalog/evidence.js';
+import { fixtureTime, readFixtures } from '../../apps/api/src/catalog/fixtures.js';
+import { type Item, order, score } from '../../apps/api/src/search/rank.js';
 
 const base = {
   occasion: 'birthday',

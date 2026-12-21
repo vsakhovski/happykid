@@ -1,10 +1,11 @@
-import type { Match } from '@happykid/shared/eligibility';
+import { explorationCriteria } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
+import type { Match } from '@happykid/shared/eligibility';
+import { assessPreferences, classify, type OfferingFacts } from '@happykid/shared/eligibility';
 import { expect, test } from 'vitest';
+
 import { prepareOfferings } from '../../apps/api/src/catalog/evidence.js';
 import { fixtureTime, parseFixtures, readFixtures } from '../../apps/api/src/catalog/fixtures.js';
-import { explorationCriteria } from '@happykid/shared/criteria';
-import { assessPreferences, classify, type OfferingFacts } from '@happykid/shared/eligibility';
 
 const base = { occasion: 'birthday', date: '2027-04-18', location: { kind: 'city', placeId: 'c' } };
 const find = (all: OfferingFacts[], key: string): OfferingFacts =>

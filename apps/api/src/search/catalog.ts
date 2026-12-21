@@ -1,10 +1,11 @@
-import { defined } from '@happykid/shared/defined';
-import type { Database } from '../geography/lookup.js';
-import { fixtureTime, fixturePrefix, type Catalog } from '../catalog/fixtures.js';
-import { prepareOfferings } from '../catalog/evidence.js';
-import { evaluateOfferings } from '@happykid/shared/eligibility';
 import type { EventCriteria } from '@happykid/shared/criteria';
+import { defined } from '@happykid/shared/defined';
+import { evaluateOfferings } from '@happykid/shared/eligibility';
 import type { SearchCard } from '@happykid/shared/search';
+
+import { prepareOfferings } from '../catalog/evidence.js';
+import { type Catalog, fixturePrefix, fixtureTime } from '../catalog/fixtures.js';
+import type { Database } from '../geography/lookup.js';
 import type { Item } from './rank.js';
 
 type Venue = Catalog['venues'][number] & { district: string };

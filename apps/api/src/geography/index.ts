@@ -1,8 +1,9 @@
-import { context, metrics, SpanStatusCode, trace, type Span } from '@opentelemetry/api';
 import type { PlaceResolution } from '@happykid/shared/geography';
+import { context, metrics, type Span, SpanStatusCode, trace } from '@opentelemetry/api';
+
 import type { config } from '../config.js';
-import { geographicCandidates, InvalidLocation, type GeographicResult } from './candidates.js';
-import { databaseUnavailable, lookupPlaces, type Database } from './lookup.js';
+import { geographicCandidates, type GeographicResult, InvalidLocation } from './candidates.js';
+import { type Database, databaseUnavailable, lookupPlaces } from './lookup.js';
 
 /**
  * Bind place resolution and candidate queries to a database.

@@ -1,6 +1,7 @@
 import { defined } from '@happykid/shared/defined';
 import { expect, test } from 'vitest';
-import { readFixtures, parseFixtures, fixtureTime } from '../../apps/api/src/catalog/fixtures.js';
+
+import { fixtureTime, parseFixtures, readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 
 test('Bonn baseline covers the demo, named categories and deliberate unknowns', async (): Promise<void> => {
   const data = await readFixtures();

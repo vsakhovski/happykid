@@ -1,5 +1,6 @@
 import { defined } from '@happykid/shared/defined';
-import { test, expect } from 'vitest';
+import { expect, test } from 'vitest';
+
 import { backfill, fixtureEmbeddings } from '../../apps/api/src/catalog/embeddings.js';
 import { descriptionHash, readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';

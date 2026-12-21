@@ -1,7 +1,8 @@
-import type pg from 'pg';
 import { placeResolution } from '@happykid/shared/geography';
+import type pg from 'pg';
+
 import { fixturePrefix } from '../catalog/fixtures.js';
-import { resolvePlace, type LookupPlace } from './resolve.js';
+import { type LookupPlace, resolvePlace } from './resolve.js';
 
 export const market = 'de-bonn';
 export const cityId = fixturePrefix + 'city';

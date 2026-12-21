@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
 import { eventDraft, explorationCriteria } from '@happykid/shared/criteria';
+import { expect, test } from 'vitest';
 
 const essentials = {
   occasion: 'birthday',

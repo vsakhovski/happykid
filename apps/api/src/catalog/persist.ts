@@ -1,5 +1,6 @@
 import type pg from 'pg';
-import { descriptionHash, fixturePrefix, normalizeDescription, type Catalog } from './fixtures.js';
+
+import { type Catalog, descriptionHash, fixturePrefix, normalizeDescription } from './fixtures.js';
 
 // SQL identifiers come exclusively from this list. Each payload is bound as a single parameter.
 const columns = {

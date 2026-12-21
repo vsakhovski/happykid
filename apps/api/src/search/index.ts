@@ -1,17 +1,19 @@
-import type { SearchCard } from '@happykid/shared/search';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+
 import { defined } from '@happykid/shared/defined';
-import { createHmac, randomBytes, createHash } from 'node:crypto';
-import type { Span } from '@opentelemetry/api';
-import type { SearchRequest, SearchResult } from '@happykid/shared/search';
 import type { ReasonCode } from '@happykid/shared/eligibility';
-import type { Database } from '../geography/lookup.js';
-import { createGeography } from '../geography/index.js';
+import { startDistance } from '@happykid/shared/schedule';
+import type { SearchCard } from '@happykid/shared/search';
+import type { SearchRequest, SearchResult } from '@happykid/shared/search';
+import type { Span } from '@opentelemetry/api';
+
 import { fixtureEmbeddings, validVector } from '../catalog/embeddings.js';
 import { normalizeDescription } from '../catalog/fixtures.js';
-import { bounded, curate, duration, outcomes, type Curator } from './curate.js';
-import { startDistance } from '@happykid/shared/schedule';
-import { timeFit, order, score, config, type Item } from './rank.js';
+import { createGeography } from '../geography/index.js';
+import type { Database } from '../geography/lookup.js';
 import { load } from './catalog.js';
+import { bounded, curate, type Curator, duration, outcomes } from './curate.js';
+import { config, type Item, order, score, timeFit } from './rank.js';
 
 /**
  * Signals that pagination must restart with fresh results.

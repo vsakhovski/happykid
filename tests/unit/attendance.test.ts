@@ -1,9 +1,10 @@
-import type { Eligibility, VenueRequirement, ReasonCode } from '@happykid/shared/eligibility';
-import { defined } from '@happykid/shared/defined';
-import { expect, test } from 'vitest';
 import type { Offering } from '@happykid/shared/catalog';
 import { explorationCriteria } from '@happykid/shared/criteria';
+import { defined } from '@happykid/shared/defined';
+import type { Eligibility, ReasonCode, VenueRequirement } from '@happykid/shared/eligibility';
 import { assessAttendance, classify, type CriterionMatch } from '@happykid/shared/eligibility';
+import { expect, test } from 'vitest';
+
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 
 const base = {

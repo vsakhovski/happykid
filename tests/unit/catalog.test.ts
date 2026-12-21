@@ -1,6 +1,7 @@
+import { offeringSchema, placeSchema, priceRules, venueSchema } from '@happykid/shared/catalog';
 import { expect, test } from 'vitest';
-import { offeringSchema, placeSchema, venueSchema, priceRules } from '@happykid/shared/catalog';
-import { normalizeDescription, descriptionHash } from '../../apps/api/src/catalog/fixtures.js';
+
+import { descriptionHash, normalizeDescription } from '../../apps/api/src/catalog/fixtures.js';
 
 const offer = {
   id: 'o',

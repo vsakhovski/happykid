@@ -1,4 +1,4 @@
-import { eventDraft, type EventDraft, type Strength } from '@happykid/shared/criteria';
+import { type EventDraft, eventDraft, type Strength } from '@happykid/shared/criteria';
 export const foods = {
   bringOwnFood: 'Bring food',
   outsideCake: 'Bring cake',

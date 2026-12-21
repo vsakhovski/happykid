@@ -1,10 +1,10 @@
-import type { PriceEstimate } from '@happykid/shared/pricing';
-import type { CriterionMatch, Eligibility } from '@happykid/shared/eligibility';
-import { expect, test } from 'vitest';
-import { priceRules, type PriceRule } from '@happykid/shared/catalog';
+import { type PriceRule, priceRules } from '@happykid/shared/catalog';
 import { explorationCriteria } from '@happykid/shared/criteria';
+import type { CriterionMatch, Eligibility } from '@happykid/shared/eligibility';
 import { classify } from '@happykid/shared/eligibility';
+import type { PriceEstimate } from '@happykid/shared/pricing';
 import { compareBudget, estimatePrice } from '@happykid/shared/pricing';
+import { expect, test } from 'vitest';
 
 const clay: PriceRule = { basis: 'package', amount: 22000, includedChildren: 10, extraAdult: 800 };
 const base = {

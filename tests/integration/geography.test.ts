@@ -1,14 +1,15 @@
 import type { PlaceKind } from '@happykid/shared/geography';
 import { expect, test, vi } from 'vitest';
+
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
 import {
   geographicCandidates,
-  InvalidLocation,
   type GeographicResult,
+  InvalidLocation,
 } from '../../apps/api/src/geography/candidates.js';
-import { withCatalog } from './catalog-db.js';
 import { createGeography } from '../../apps/api/src/geography/index.js';
+import { withCatalog } from './catalog-db.js';
 
 const area = (
   id: string,

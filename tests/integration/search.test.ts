@@ -1,11 +1,12 @@
-import { test, expect, vi } from 'vitest';
-import { withCatalog } from './catalog-db.js';
+import { resultFields, searchRequest } from '@happykid/shared/search';
+import { expect, test, vi } from 'vitest';
+
+import { buildApp } from '../../apps/api/src/app.js';
+import { backfill, fixtureEmbeddings } from '../../apps/api/src/catalog/embeddings.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
-import { fixtureEmbeddings, backfill } from '../../apps/api/src/catalog/embeddings.js';
 import { createSearch, Restart } from '../../apps/api/src/search/index.js';
-import { buildApp } from '../../apps/api/src/app.js';
-import { resultFields, searchRequest } from '@happykid/shared/search';
+import { withCatalog } from './catalog-db.js';
 
 const base = {
   occasion: 'birthday',

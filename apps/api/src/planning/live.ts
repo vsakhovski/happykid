@@ -1,9 +1,10 @@
 import { defined } from '@happykid/shared/defined';
-import { planningPrompt } from './prompt.js';
+import { metrics } from '@opentelemetry/api';
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { observations, normalize, type Observations, type Interpreter } from './recordings.js';
-import { metrics } from '@opentelemetry/api';
+
+import { planningPrompt } from './prompt.js';
+import { type Interpreter, normalize, type Observations, observations } from './recordings.js';
 
 // An observed quote is necessary but insufficient for numerical or binding edits.
 function supported({ quote, field, value, strength }: Observations[number]): boolean {

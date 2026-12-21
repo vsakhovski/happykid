@@ -1,6 +1,7 @@
-import { diagnostics } from '../apps/api/dist/diagnostics.js';
 import { fork, spawnSync } from 'node:child_process';
+
 import { config, testDatabase } from '../apps/api/dist/config.js';
+import { diagnostics } from '../apps/api/dist/diagnostics.js';
 
 const testing = process.argv.includes('--test');
 if (testing || process.argv.includes('--offline') || process.env.CI) {

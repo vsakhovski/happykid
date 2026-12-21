@@ -1,7 +1,9 @@
-import { defined } from '@happykid/shared/defined';
 import { readFile } from 'node:fs/promises';
+
+import { defined } from '@happykid/shared/defined';
 import type pg from 'pg';
 import { z } from 'zod';
+
 import { fixturePrefix, fixtureTime, normalizeDescription } from './fixtures.js';
 
 const dimensions = 1536;

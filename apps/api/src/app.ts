@@ -1,17 +1,17 @@
-import { defined } from '@happykid/shared/defined';
 import { randomUUID } from 'node:crypto';
-import { metrics, trace, context, SpanKind, SpanStatusCode, type Span } from '@opentelemetry/api';
-import Fastify, { type FastifyRequest } from 'fastify';
+
 import { live, readiness } from '@happykid/shared';
+import { defined } from '@happykid/shared/defined';
 import { placeQuery, type PlaceResolution } from '@happykid/shared/geography';
-import { databaseUnavailable } from './geography/lookup.js';
-
-import { searchRequest } from '@happykid/shared/search';
-import { Restart, type createSearch } from './search/index.js';
-import { InvalidLocation } from './geography/candidates.js';
-
 import { planRequest, planResponse } from '@happykid/shared/planning';
+import { searchRequest } from '@happykid/shared/search';
+import { context, metrics, type Span, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
+import Fastify, { type FastifyRequest } from 'fastify';
+
+import { InvalidLocation } from './geography/candidates.js';
+import { databaseUnavailable } from './geography/lookup.js';
 import { interpret } from './planning.js';
+import { type createSearch, Restart } from './search/index.js';
 
 class ApiLogController extends Fastify.LogController {
   override serverListening(

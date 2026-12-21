@@ -1,6 +1,7 @@
-import { diagnostics } from '../diagnostics.js';
 import pg from 'pg';
+
 import { config } from '../config.js';
+import { diagnostics } from '../diagnostics.js';
 import { migrate, readMigrations } from './migrate.js';
 
 async function main(): Promise<void> {
