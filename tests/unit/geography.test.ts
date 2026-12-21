@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { expect, test } from 'vitest';
 import {
   geographicCriteria,
@@ -27,7 +28,7 @@ const places: LookupPlace[] = [
   { kind: 'postalCode', placeId: 'p', label: '01234 Bonn', postalCode: '01234', aliases: [] },
 ];
 
-test('whole names, canonical Unicode, aliases, whitespace and leading zeroes resolve exactly', () => {
+test('whole names, canonical Unicode, aliases, whitespace and leading zeroes resolve exactly', (): void => {
   for (const [q, id] of [
     ['  BONN ', 'c'],
     ['Bundesstadt Bonn', 'c'],
@@ -49,16 +50,29 @@ test('whole names, canonical Unicode, aliases, whitespace and leading zeroes res
     expect(resolvePlace(key, places).status).toBe('unknown');
 });
 
-test('deduplicates matches by ID, sorts labels and ties and checks ambiguity before limiting', () => {
-  expect(resolvePlace('bon', [...places, ...places]).places.map((p) => p.placeId)).toEqual([
+test('deduplicates matches by ID, sorts labels and ties and checks ambiguity before limiting', (): void => {
+  expect(resolvePlace('bon', [...places, ...places]).places.map((p): string => p.placeId)).toEqual([
     'c',
     'b',
   ]);
   expect(resolvePlace('inner city', places).status).toBe('ambiguous');
-  const many = Array.from({ length: 14 }, (_, index) => ({
-    ...places[1]!,
-    placeId: String(index).padStart(2, '0'),
-  })).reverse();
+  const many = Array.from(
+    { length: 14 },
+    (
+      _,
+      index,
+    ): {
+      placeId: string;
+      kind: 'city' | 'district' | 'postalCode';
+      label: string;
+      parentLabel?: string | undefined;
+      aliases: string[];
+      postalCode: string | null;
+    } => ({
+      ...defined(places[1]),
+      placeId: String(index).padStart(2, '0'),
+    }),
+  ).reverse();
   const result = resolvePlace('Mitte', many);
   expect(result.status).toBe('ambiguous');
   expect(result.places).toHaveLength(10);
@@ -66,7 +80,7 @@ test('deduplicates matches by ID, sorts labels and ties and checks ambiguity bef
   expect(resolvePlace('mitt', many).places).toEqual(result.places);
 });
 
-test('criteria keep unspecified intent, reject overrides and validate effective area kinds', () => {
+test('criteria keep unspecified intent, reject overrides and validate effective area kinds', (): void => {
   const location = { kind: 'city', placeId: 'c' };
   expect(geographicCriteria.parse({ location })).toEqual({ location, locationPreference: null });
   for (const input of [
@@ -86,12 +100,12 @@ test('criteria keep unspecified intent, reject overrides and validate effective 
     expect(placeQuery.safeParse({ q }).success).toBe(false);
 });
 
-test('postal default is configurable, positive and finite in metres', () => {
+test('postal default is configurable, positive and finite in metres', (): void => {
   const env = { DATABASE_URL: 'postgres://localhost/demo' };
   expect(config(env).DEFAULT_POSTAL_RADIUS_KM).toBe(10);
   expect(config({ ...env, DEFAULT_POSTAL_RADIUS_KM: '2.5' }).DEFAULT_POSTAL_RADIUS_KM).toBe(2.5);
   for (const value of ['', '0', '-1', 'abc', 'Infinity', '1e308']) {
-    expect(() => config({ ...env, DEFAULT_POSTAL_RADIUS_KM: value })).toThrow(
+    expect((): unknown => config({ ...env, DEFAULT_POSTAL_RADIUS_KM: value })).toThrow(
       'DEFAULT_POSTAL_RADIUS_KM',
     );
   }

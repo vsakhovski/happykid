@@ -8,16 +8,18 @@ const instant = z.iso.datetime({ offset: true });
 const count = z.int32().nonnegative();
 const ids = z
   .array(identifier)
-  .refine((values) => new Set(values).size === values.length, 'Duplicate identifier');
+  .refine((values): boolean => new Set(values).size === values.length, 'Duplicate identifier');
 const point = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 const day = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
 const time = z.iso.time({ precision: -1 });
 const intervals = z.array(
-  z.tuple([time, time]).refine(([start, end]) => start < end, 'Invalid opening interval'),
+  z.tuple([time, time]).refine(([start, end]): boolean => start < end, 'Invalid opening interval'),
 );
 
 // Optional typed observations stored in evidence.normalized_value.
-export const ageGuidance = z.strictObject({ min: count, max: count }).refine((g) => g.min <= g.max);
+export const ageGuidance = z
+  .strictObject({ min: count, max: count })
+  .refine((g): boolean => g.min <= g.max);
 export const sessionPolicy = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('fixed'), starts: z.partialRecord(day, z.array(time)) }),
   z.strictObject({ mode: z.literal('flexible'), windows: z.partialRecord(day, intervals) }),
@@ -37,11 +39,11 @@ export const placeSchema = z
     reference_point: point,
   })
   .refine(
-    (p) => (p.kind === 'district') === (p.parent_id !== undefined) && p.parent_id !== p.id,
+    (p): boolean => (p.kind === 'district') === (p.parent_id !== undefined) && p.parent_id !== p.id,
     'Districts require a parent area. Cities and postal centers are roots.',
   )
   .refine(
-    (p) => (p.kind === 'postalCode') === (p.postal_code !== undefined),
+    (p): boolean => (p.kind === 'postalCode') === (p.postal_code !== undefined),
     'Postal center requires a code',
   );
 
@@ -63,12 +65,12 @@ export const venueSchema = z
     archived_at: instant.optional(),
   })
   .refine(
-    (v) => Boolean(v.description) === Boolean(v.description_language),
+    (v): boolean => Boolean(v.description) === Boolean(v.description_language),
     'Incomplete description',
   );
 
 const validity = { valid_from: z.iso.date().optional(), valid_until: z.iso.date().optional() };
-function orderedDates(value: { valid_from?: string; valid_until?: string }) {
+function orderedDates(value: { valid_from?: string; valid_until?: string }): boolean {
   return !value.valid_from || !value.valid_until || value.valid_from <= value.valid_until;
 }
 
@@ -85,7 +87,7 @@ const services = z
     }),
   )
   .refine(
-    (items) => new Set(items.map((item) => item.id)).size === items.length,
+    (items): boolean => new Set(items.map((item): string => item.id)).size === items.length,
     'Repeated service',
   );
 const charges = {
@@ -123,7 +125,7 @@ export const priceRules = z
         z.strictObject({ basis: z.literal('range'), amount: count, maximum: count, ...charges }),
       ])
       .refine(orderedDates, 'Invalid price dates')
-      .refine((p) => p.basis !== 'range' || p.maximum >= p.amount, 'Invalid price range'),
+      .refine((p): boolean => p.basis !== 'range' || p.maximum >= p.amount, 'Invalid price range'),
   )
   .min(1);
 
@@ -133,7 +135,7 @@ export const offeringSchema = z
     venue_id: identifier,
     title: text,
     format_id: identifier,
-    occasion_ids: ids.refine((values) => values.length > 0),
+    occasion_ids: ids.refine((values): boolean => values.length > 0),
     interest_ids: ids.optional(),
     min_age: count.max(32767).optional(),
     max_age: count.max(32767).optional(),
@@ -169,13 +171,13 @@ export const offeringSchema = z
   })
   .refine(orderedDates, 'Invalid offering dates')
   .refine(
-    (o) =>
+    (o): boolean =>
       [
         [o.min_age, o.max_age],
         [o.min_children, o.max_children],
         [o.min_participants, o.max_participants],
         [o.min_children, o.max_participants],
-      ].every(([low, high]) => low === undefined || high === undefined || low <= high),
+      ].every(([low, high]): boolean => low === undefined || high === undefined || low <= high),
     'Invalid age or capacity bounds',
   );
 

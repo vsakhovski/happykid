@@ -38,7 +38,13 @@ export const observations = z
   .max(25);
 export type Observations = z.infer<typeof observations>;
 export type Interpreter = (q: PlanRequest) => Promise<Observations>;
-export const normalize = (s: string) =>
+/**
+ * Normalize punctuation and spacing for recorded messages.
+ *
+ * @param s - Original message.
+ * @returns Comparable message text.
+ */
+export const normalize = (s: string): string =>
   s
     .normalize('NFC')
     .toLowerCase()
@@ -48,7 +54,7 @@ export const normalize = (s: string) =>
     .replace(/[.?!]+$/, '')
     .trim();
 const examples = new Map<string, string>();
-function record(message: string, edits: string) {
+function record(message: string, edits: string): void {
   examples.set(normalize(message), edits);
 }
 const party = 'birthday|friends:5|ages:7-10|food:bringOwnFood|food:outsideCake';
@@ -119,7 +125,13 @@ for (const [msg, edits] of Object.entries({
 }))
   record(msg, edits);
 
-export const recorded: Interpreter = async (q) => {
+/**
+ * Replay supported synthetic conversation turns.
+ *
+ * @param q - Current planner request.
+ * @returns Observations grounded in the message.
+ */
+export const recorded: Interpreter = async (q): Promise<Observations> => {
   const key = normalize(q.message);
   let edits = examples.get(key);
   const count = key.match(/^(\d+) (children|adults)$/);
@@ -152,9 +164,11 @@ export const recorded: Interpreter = async (q) => {
   )
     edits = 'location:' + key;
   return observations.parse(
-    edits?.split('|').map((x) => {
-      const [field, value = '', strength = 'preferred'] = x.split(':');
-      return { field, value, strength, quote: q.message };
-    }) ?? [],
+    edits
+      ?.split('|')
+      .map((x): { field: string | undefined; value: string; strength: string; quote: string } => {
+        const [field, value = '', strength = 'preferred'] = x.split(':');
+        return { field, value, strength, quote: q.message };
+      }) ?? [],
   );
 };

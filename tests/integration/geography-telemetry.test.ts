@@ -1,3 +1,6 @@
+import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
+import type { Attributes, AttributeValue, SpanStatus } from '@opentelemetry/api';
+import { defined } from '@happykid/shared/defined';
 import http from 'node:http';
 import https from 'node:https';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
@@ -14,8 +17,8 @@ import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
 import { createGeography } from '../../apps/api/src/geography/index.js';
 import { withCatalog } from './catalog-db.js';
 
-test('geography is offline, reports only bounded outcomes and survives exporter failure', () =>
-  withCatalog(async (db) => {
+test('geography is offline, reports only bounded outcomes and survives exporter failure', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     const logs: string[] = [];
     const traces = new InMemorySpanExporter();
@@ -31,10 +34,10 @@ test('geography is offline, reports only bounded outcomes and survives exporter 
     const { lookup, candidates } = createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: 10 });
     const app = buildApp({
       lookup,
-      check: async () => true,
-      sink: { write: (msg) => logs.push(msg) },
+      check: async (): Promise<true> => true,
+      sink: { write: (msg): number => logs.push(msg) },
     });
-    const forbid = () => {
+    const forbid = (): never => {
       throw Error('unexpected network request');
     };
     const requests = [
@@ -47,7 +50,7 @@ test('geography is offline, reports only bounded outcomes and survives exporter 
       expect((await app.inject('/api/places?q=53111')).statusCode).toBe(200);
       expect((await app.inject('/api/places?q=SECRET_LOCATION')).json().status).toBe('unknown');
       await candidates(criteria);
-      const timeout = () => {
+      const timeout = (): never => {
         throw Object.assign(Error('SECRET_SQL 50.73'), { code: 'ETIMEDOUT' });
       };
       vi.spyOn(db, 'query').mockImplementationOnce(timeout).mockImplementationOnce(timeout);
@@ -55,30 +58,40 @@ test('geography is offline, reports only bounded outcomes and survives exporter 
       await expect(candidates(criteria)).rejects.toMatchObject({ code: 'ETIMEDOUT' });
       await reader.forceFlush();
       const spans = traces.getFinishedSpans();
-      const parent = spans.find((s) => s.name === 'GET /api/places')!;
-      const lookups = spans.filter((s) => s.name === 'geography.lookup');
-      expect(lookups[0]!.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
-      expect(lookups.map((s) => s.attributes.outcome)).toEqual([
+      const parent = defined(spans.find((s): boolean => s.name === 'GET /api/places'));
+      const lookups = spans.filter((s): boolean => s.name === 'geography.lookup');
+      expect(defined(lookups[0]).parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
+      expect(lookups.map((s): AttributeValue | undefined => s.attributes.outcome)).toEqual([
         'resolved',
         'unknown',
         'unavailable',
       ]);
-      const queries = spans.filter((s) => s.name === 'geography.candidates');
-      expect(queries[0]!.attributes).toMatchObject({ area: 'postalCode', 'candidate.count': 21 });
-      expect(queries[1]!.attributes.outcome).toBe('unavailable');
+      const queries = spans.filter((s): boolean => s.name === 'geography.candidates');
+      expect(defined(queries[0]).attributes).toMatchObject({
+        area: 'postalCode',
+        'candidate.count': 21,
+      });
+      expect(defined(queries[1]).attributes.outcome).toBe('unavailable');
       const data = metrics.getMetrics();
       expect(JSON.stringify(data)).toContain('geography.duration');
       expect(JSON.stringify(data)).toContain('geography.candidates');
-      const events = spans.map((s) => [s.name, s.attributes, s.events, s.status]);
+      const events = spans.map((s): (string | Attributes | TimedEvent[] | SpanStatus)[] => [
+        s.name,
+        s.attributes,
+        s.events,
+        s.status,
+      ]);
       // Check textual fields without matching random trace IDs or numeric timestamps.
-      const dimensions = data.flatMap((batch) =>
-        batch.scopeMetrics.flatMap((scope) =>
-          scope.metrics.flatMap((metric) => metric.dataPoints.map((point) => point.attributes)),
+      const dimensions = data.flatMap((batch): Attributes[] =>
+        batch.scopeMetrics.flatMap((scope): Attributes[] =>
+          scope.metrics.flatMap((metric): Attributes[] =>
+            metric.dataPoints.map((point): Attributes => point.attributes),
+          ),
         ),
       );
       expect(JSON.stringify([events, dimensions])).not.toMatch(/SECRET|53111|fixture:bonn|50\.73/);
       expect(logs.join('')).not.toMatch(/SECRET|fixture:bonn|\?q=|"53111"/);
-      traces.export = (_, cb) => cb({ code: 1, error: Error('offline') });
+      traces.export = (_, cb): void => cb({ code: 1, error: Error('offline') });
       expect((await app.inject('/api/places?q=53111')).statusCode).toBe(200);
       expect((await candidates(criteria)).candidates).toHaveLength(21);
       for (const request of requests) expect(request).not.toHaveBeenCalled();

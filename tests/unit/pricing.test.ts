@@ -1,3 +1,5 @@
+import type { PriceEstimate } from '@happykid/shared/pricing';
+import type { CriterionMatch, Eligibility } from '@happykid/shared/eligibility';
 import { expect, test } from 'vitest';
 import { priceRules, type PriceRule } from '@happykid/shared/catalog';
 import { explorationCriteria } from '@happykid/shared/criteria';
@@ -11,19 +13,26 @@ const base = {
   location: { kind: 'city', placeId: 'c' },
   childCount: 10,
 };
-function quote(rule: PriceRule, changes: object = {}, minimum: number | null = 1) {
+function quote(
+  rule: PriceRule,
+  changes: object = {},
+  minimum: number | null = 1,
+): { price: PriceEstimate; match: CriterionMatch | undefined; status: Eligibility } {
   const criteria = explorationCriteria.parse({ ...base, ...changes });
   const price = estimatePrice(criteria, priceRules.parse([rule]), minimum, ['source']);
   const match = compareBudget(criteria, price);
   return { price, match, status: classify([], match ? [match] : []) };
 }
-const cap = (amountMinor: number, basis = 'total') => ({
+const cap = (
+  amountMinor: number,
+  basis = 'total',
+): { basis: string; amountMinor: number; strength: string } => ({
   basis,
   amountMinor,
   strength: 'required',
 });
 
-test('a child package keeps the published rate and a separate proven minimum', () => {
+test('a child package keeps the published rate and a separate proven minimum', (): void => {
   const { price, match } = quote(clay, { childCount: 6 });
   expect(match).toBeUndefined();
   expect(price).toMatchObject({
@@ -61,7 +70,7 @@ test('a child package keeps the published rate and a separate proven minimum', (
   expect(quote(clay, { adultCount: 4, budget: cap(25199) }).status).toBe('alternative');
 });
 
-test('included quantities, extra children and adults, missing rates and optional attendance', () => {
+test('included quantities, extra children and adults, missing rates and optional attendance', (): void => {
   const included: PriceRule = {
     basis: 'package',
     amount: 16000,
@@ -98,7 +107,7 @@ test('included quantities, extra children and adults, missing rates and optional
   });
 });
 
-test('a per-participant price includes mandatory fees once, with distinct budget denominators', () => {
+test('a per-participant price includes mandatory fees once, with distinct budget denominators', (): void => {
   const rate: PriceRule = { basis: 'perParticipant', amount: 1400, mandatoryFee: 1200 };
   expect(quote(rate, { budget: cap(17500) }, 2)).toMatchObject({
     status: 'alternative',
@@ -131,7 +140,7 @@ test('a per-participant price includes mandatory fees once, with distinct budget
   expect(quote(floor).price.maximumMinor).toBe(12500);
 });
 
-test('minimum, range and free prices remain distinct, including zero and inclusive limits', () => {
+test('minimum, range and free prices remain distinct, including zero and inclusive limits', (): void => {
   const range: PriceRule = { basis: 'range', amount: 12000, maximum: 19000 };
   expect(quote(range).price.status).toBe('range');
   expect(quote(range, { budget: cap(11999) }).status).toBe('alternative');
@@ -148,7 +157,7 @@ test('minimum, range and free prices remain distinct, including zero and inclusi
   expect(quote(range, { budget: { basis: 'flexible' } }).match).toBeUndefined();
 });
 
-test('charge only triggered services and keep unavailable rates open', () => {
+test('charge only triggered services and keep unavailable rates open', (): void => {
   const rule: PriceRule = {
     basis: 'free',
     services: [
@@ -172,7 +181,7 @@ test('charge only triggered services and keep unavailable rates open', () => {
   );
 });
 
-test('uses event dates, rejects ambiguous terms and never compares rounded unsafe money', () => {
+test('uses event dates, rejects ambiguous terms and never compares rounded unsafe money', (): void => {
   const criteria = explorationCriteria.parse({ ...base, budget: cap(1) });
   const dated = { ...clay, valid_from: base.date, valid_until: base.date };
   expect(estimatePrice(criteria, [dated], 1, []).minimumMinor).toBe(22800);

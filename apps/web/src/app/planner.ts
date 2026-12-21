@@ -34,7 +34,7 @@ export const strengths = {
   important: 'Important',
   required: 'Must have',
 };
-const euro = (digits: number) =>
+const euro = (digits: number): Intl.NumberFormat =>
   new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: 'EUR',
@@ -46,25 +46,64 @@ const calendar = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeZone: 'Europe/Berlin',
 });
-export const money = (n: number) => (n % 100 ? fraction : whole).format(n / 100);
-export const day = (date: string) => calendar.format(new Date(date));
-export function cents(value: string) {
+/**
+ * Format euro cents for display.
+ *
+ * @param n - Amount in cents.
+ * @returns Localized price.
+ */
+export const money = (n: number): string => (n % 100 ? fraction : whole).format(n / 100);
+/**
+ * Format a calendar date for the planner.
+ *
+ * @param date - Local calendar date.
+ * @returns Readable date.
+ */
+export const day = (date: string): string => calendar.format(new Date(date));
+/**
+ * Parse a decimal euro amount.
+ *
+ * @param value - Input value to process.
+ * @returns Amount in cents when valid.
+ */
+export function cents(value: string): number {
   if (!/^\d+([.,]\d{1,2})?$/.test(value)) throw Error('Use euros with up to two decimal places.');
   const [euros, fraction = ''] = value.split(/[.,]/);
   return Number(euros) * 100 + Number(fraction.padEnd(2, '0'));
 }
-export function range(a?: number | string, b?: number | string) {
+/**
+ * Format inclusive bounds for display.
+ *
+ * @param a - Lower bound.
+ * @param b - Upper bound.
+ * @returns Readable range.
+ */
+export function range(a?: number | string, b?: number | string): string {
   return a === b ? String(a) : a == null ? 'Up to ' + b : b == null ? 'From ' + a : a + '–' + b;
 }
+/**
+ * Describes an editable preference chip.
+ */
 export interface Badge {
+  /** Stable preference identifier. */
   key: string;
+  /** Human-readable preference value. */
   label: string;
+  /** Group used for ordering or editing. */
   group: Group;
+  /** Priority assigned by the parent. */
   strength?: Strength;
 }
-export function badges(d: EventDraft, area: string) {
+/**
+ * Project active criteria into editable labels.
+ *
+ * @param d - Current event draft.
+ * @param area - Display name of the selected area.
+ * @returns Visible preferences before layout limits.
+ */
+export function badges(d: EventDraft, area: string): Badge[] {
   const list: Badge[] = [];
-  function add(key: string, label: string, group: Group, strength?: Strength) {
+  function add(key: string, label: string, group: Group, strength?: Strength): void {
     list.push({ key, label, group, strength });
   }
   if (d.occasion)
@@ -115,10 +154,18 @@ export function badges(d: EventDraft, area: string) {
   if (l) add('durationMinutes', range(l.value.min, l.value.max) + ' min', 'time', l.strength);
   return list;
 }
-export function clearBadge(current: EventDraft, b: Badge) {
+/**
+ * Remove a preference and dependent values.
+ *
+ * @param current - Draft before removal.
+ * @param b - Preference to remove.
+ * @returns Updated draft.
+ */
+export function clearBadge(current: EventDraft, b: Badge): EventDraft {
   const d = structuredClone(current);
   if (b.key in foods && d.food) delete d.food[b.key as keyof typeof foods];
-  else if (interests.includes(b.key)) d.interests = d.interests.filter((i) => i.value !== b.key);
+  else if (interests.includes(b.key))
+    d.interests = d.interests.filter((i): boolean => i.value !== b.key);
   else {
     Reflect.set(d, b.key, null);
     if (b.key === 'location') d.locationPreference = null;

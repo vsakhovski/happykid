@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -16,10 +17,22 @@ import {
 export const fixturePrefix = 'fixture:bonn:';
 export const fixtureTime = '2027-04-01T10:00:00+02:00';
 
-export function normalizeDescription(value: string) {
+/**
+ * Canonicalize description text for embedding reuse.
+ *
+ * @param value - Input value to process.
+ * @returns Normalized text.
+ */
+export function normalizeDescription(value: string): string {
   return value.normalize('NFC').trim().replace(/\s+/gu, ' ');
 }
-export function descriptionHash(value: string) {
+/**
+ * Fingerprint the description used for an embedding.
+ *
+ * @param value - Input value to process.
+ * @returns Description digest.
+ */
+export function descriptionHash(value: string): string {
   return createHash('sha256').update(normalizeDescription(value)).digest('hex');
 }
 
@@ -40,7 +53,7 @@ const source = z
       .optional(),
   })
   .refine(
-    (s) =>
+    (s): boolean | '' | undefined =>
       !s.last_success_at ||
       (s.last_checked_at && Date.parse(s.last_success_at) <= Date.parse(s.last_checked_at)),
     'Invalid check times',
@@ -103,10 +116,10 @@ const evidence = z
     }),
   ])
   .refine(
-    (e) => Boolean(e.venue_id) !== Boolean(e.offering_id),
+    (e): boolean => Boolean(e.venue_id) !== Boolean(e.offering_id),
     'Exactly one evidence subject is required',
   )
-  .refine((e) => Date.parse(e.expires_at) > Date.parse(e.observed_at), 'Invalid expiry');
+  .refine((e): boolean => Date.parse(e.expires_at) > Date.parse(e.observed_at), 'Invalid expiry');
 
 const catalog = z.strictObject({
   places: z.array(placeSchema).min(1),
@@ -118,6 +131,12 @@ const catalog = z.strictObject({
 export type Catalog = z.infer<typeof catalog>;
 
 // Only bounded reason codes and field names may reach logs. Omit rejected values.
+/**
+ * Reports a safe catalog validation or loading failure.
+ *
+ * @example
+ * `throw new FixtureError('schema_not_ready');`
+ */
 export class FixtureError extends Error {
   constructor(
     public readonly reason: string,
@@ -127,7 +146,7 @@ export class FixtureError extends Error {
   }
 }
 
-function index<T extends { id: string }>(records: T[], table: string) {
+function index<T extends { id: string }>(records: T[], table: string): Map<string, T> {
   const entries = new Map<string, T>();
   for (const [i, row] of records.entries()) {
     if (!row.id.startsWith(fixturePrefix) || row.id === fixturePrefix)
@@ -138,15 +157,21 @@ function index<T extends { id: string }>(records: T[], table: string) {
   return entries;
 }
 
+/**
+ * Validate catalog records and cross-record references.
+ *
+ * @param input - Input to validate.
+ * @returns Consistent fixture catalog.
+ */
 export function parseFixtures(input: unknown): Catalog {
   const parsed = catalog.safeParse(input);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0]!;
+    const issue = defined(parsed.error.issues[0]);
     // Dynamic record keys (such as dates) are untrusted. Report only table and row.
     const [table, row, field] = issue.path;
     throw new FixtureError(
       'invalid_field',
-      [table, row, field].filter((v) => v !== undefined).join('.') || 'catalog',
+      [table, row, field].filter((v): boolean => v !== undefined).join('.') || 'catalog',
     );
   }
   const data = parsed.data;
@@ -161,7 +186,7 @@ export function parseFixtures(input: unknown): Catalog {
     const chain = new Set<string>();
     let node = p;
     while (node.kind === 'district' && !rooted.has(node.id)) {
-      const parent = places.get(node.parent_id!);
+      const parent = places.get(defined(node.parent_id));
       if (
         !parent ||
         parent.kind === 'postalCode' ||
@@ -180,7 +205,7 @@ export function parseFixtures(input: unknown): Catalog {
       postcodes.add(key);
     }
   }
-  if (new Set(data.sources.map((s) => s.canonical_url)).size !== sources.size)
+  if (new Set(data.sources.map((s): string => s.canonical_url)).size !== sources.size)
     throw new FixtureError('duplicate_url');
   for (const [i, o] of data.offerings.entries()) {
     if (!venues.has(o.venue_id)) throw new FixtureError('missing_venue', 'offerings.' + i);
@@ -202,8 +227,7 @@ export function parseFixtures(input: unknown): Catalog {
     if (e.superseded_by_id) {
       const next = facts.get(e.superseded_by_id);
       if (
-        !next ||
-        next.source_id !== e.source_id ||
+        next?.source_id !== e.source_id ||
         next.venue_id !== e.venue_id ||
         next.offering_id !== e.offering_id ||
         next.fact_key !== e.fact_key ||
@@ -240,7 +264,12 @@ export function parseFixtures(input: unknown): Catalog {
   return data;
 }
 
-export async function readFixtures() {
+/**
+ * Read and validate the bundled Bonn catalog.
+ *
+ * @returns Parsed fixtures.
+ */
+export async function readFixtures(): Promise<Catalog> {
   const text = await readFile('database/fixtures/bonn.json', 'utf8');
   return parseFixtures(JSON.parse(text));
 }

@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import type { EventCriteria } from '@happykid/shared/criteria';
 import type {
   OfferingEvaluation,
@@ -7,6 +8,11 @@ import type {
 } from '@happykid/shared/eligibility';
 import { startDistance } from '@happykid/shared/schedule';
 
+/**
+ * Validate server settings at startup.
+ *
+ * @returns Parsed runtime settings.
+ */
 export const config = {
   version: '7.1',
   gap: 0.05,
@@ -27,11 +33,19 @@ export const config = {
 };
 type Dimension = keyof typeof config.weights;
 
-export function ageFit(ages: EventCriteria['childAges'], guide?: AgeGuidance) {
+/**
+ * Compare group ages with the recommended range.
+ *
+ * @param ages - Requested child ages.
+ * @param guide - Suggested age interval.
+ * @returns Age fit when guidance is available.
+ */
+export function ageFit(ages: EventCriteria['childAges'], guide?: AgeGuidance): number | undefined {
   if (!ages || !guide) return;
-  const band = (n: number) => config.bands.filter((x) => x <= n).length;
-  function fit(n: number) {
-    const edge = Math.max(guide!.min, Math.min(n, guide!.max));
+  const band = (n: number): number => config.bands.filter((x): boolean => x <= n).length;
+  const { min: lower, max: upper } = guide;
+  function fit(n: number): number {
+    const edge = Math.max(lower, Math.min(n, upper));
     if (n === edge) return 1;
     return (
       ((n < edge ? config.younger : config.older)[Math.abs(n - edge) - 1] ?? 0) *
@@ -40,7 +54,7 @@ export function ageFit(ages: EventCriteria['childAges'], guide?: AgeGuidance) {
   }
   let sum = 0,
     min = 1;
-  function add(n: number) {
+  function add(n: number): void {
     const v = fit(n);
     sum += v;
     min = Math.min(min, v);
@@ -57,33 +71,68 @@ export function ageFit(ages: EventCriteria['childAges'], guide?: AgeGuidance) {
   }
   return (0.8 * sum) / (Array.isArray(ages) ? ages.length : ages.max - ages.min + 1) + 0.2 * min;
 }
-export function timeFit(distance: number) {
+/**
+ * Interpolate schedule fit from the distance in minutes.
+ *
+ * @param distance - Distance in minutes.
+ * @returns Timing score.
+ */
+export function timeFit(distance: number): number {
   for (let i = 1; i < config.timing.length; i++) {
-    const [x, y] = config.timing[i - 1]!,
-      [a, b] = config.timing[i]!;
+    const [x, y] = defined(config.timing[i - 1]),
+      [a, b] = defined(config.timing[i]);
     if (distance <= a) return y + ((b - y) * (distance - x)) / (a - x);
   }
   return 0;
 }
-export function budgetFit(target: number | undefined, price: OfferingEvaluation['price']) {
+/**
+ * Compare the estimated cost with the spending target.
+ *
+ * @param target - Group budget in cents.
+ * @param price - Estimated charges.
+ * @returns Budget score when comparable.
+ */
+export function budgetFit(
+  target: number | undefined,
+  price: OfferingEvaluation['price'],
+): number | undefined {
   const { minimumMinor: min, maximumMinor: max } = price;
   if (target === undefined || min === null || (max === null && min <= target)) return;
-  const credit = (n: number) =>
+  const credit = (n: number): number =>
     n <= target ? 1 : target === 0 ? 0 : Math.max(0, 1 - (n - target) / (config.overrun * target));
   return (credit(min) + credit(max ?? min)) / 2;
 }
+/**
+ * Carries offer facts and evaluation through ranking.
+ */
 export interface Item {
+  /** Evaluation used to rank the offer. */
   result: OfferingEvaluation;
+  /** Verified inputs for the evaluation. */
   facts: OfferingFacts;
+  /** Activity category used for diversity. */
   format: string;
+  /** Public offer title. */
   title: string;
+  /** Supported venue description. */
   description?: string;
+  /** Evidence record supporting the description. */
   descriptionId?: string;
+  /** Weighted preference fit. */
   score?: number;
+  /** Evidence confidence for ordering similar offers. */
   confidence?: number;
+  /** Group used for ordering or editing. */
   group?: number;
 }
-export function score(item: Item, c: EventCriteria, similarity?: number) {
+/**
+ * Update an item with weighted fit and confidence.
+ *
+ * @param item - Offer to score.
+ * @param c - Applied criteria.
+ * @param similarity - Optional semantic similarity.
+ */
+export function score(item: Item, c: EventCriteria, similarity?: number): void {
   const { result: r, facts: f } = item;
   const wishes: { d: Dimension; value?: number; factor: number }[] = [];
   function assess(m: CriterionMatch): [Dimension, number | undefined] {
@@ -116,7 +165,7 @@ export function score(item: Item, c: EventCriteria, similarity?: number) {
         return ['time', m.match === 'mismatch' ? timeFit(startDistance(c, f)) : v];
       case 'duration': {
         const n = f.offer.duration_minutes,
-          w = c.durationMinutes!.value;
+          w = defined(c.durationMinutes).value;
         return ['time', n ? timeFit(Math.max(0, (w.min ?? n) - n, n - (w.max ?? n))) : undefined];
       }
       default:
@@ -129,7 +178,10 @@ export function score(item: Item, c: EventCriteria, similarity?: number) {
       wishes.push({ d, value, factor: m.strength === 'important' ? 2 : 1 });
     }
   const phrase = c.activityDescription;
-  if (phrase && !c.interests.some((i) => i.value.toLowerCase() === phrase.value.toLowerCase()))
+  if (
+    phrase &&
+    !c.interests.some((i): boolean => i.value.toLowerCase() === phrase.value.toLowerCase())
+  )
     wishes.push({
       d: 'interest',
       value: similarity,
@@ -141,7 +193,7 @@ export function score(item: Item, c: EventCriteria, similarity?: number) {
   const counts = new Map<Dimension, number>();
   for (const { d } of wishes) counts.set(d, (counts.get(d) ?? 0) + 1);
   for (const { d, value, factor } of wishes) {
-    const w = (config.weights[d] * factor) / counts.get(d)!;
+    const w = (config.weights[d] * factor) / defined(counts.get(d));
     total += w;
     if (value !== undefined) {
       points += w * value;
@@ -152,9 +204,15 @@ export function score(item: Item, c: EventCriteria, similarity?: number) {
   item.confidence = total ? known / total : 0;
 }
 
-export function order(items: Item[]) {
-  const value = (i: Item) => i.score ?? -1;
-  const compare = (a: Item, b: Item) => value(b) - value(a);
+/**
+ * Order scored offers with stable tie breaking.
+ *
+ * @param items - Scored candidates.
+ * @returns Ranked items.
+ */
+export function order(items: Item[]): Item[] {
+  const value = (i: Item): number => i.score ?? -1;
+  const compare = (a: Item, b: Item): number => value(b) - value(a);
   items.sort(compare);
   let top = -2,
     group = 0;
@@ -166,9 +224,9 @@ export function order(items: Item[]) {
     i.group = group;
   }
   items.sort(
-    (a, b) =>
-      a.group! - b.group! ||
-      b.confidence! - a.confidence! ||
+    (a, b): number =>
+      defined(a.group) - defined(b.group) ||
+      defined(b.confidence) - defined(a.confidence) ||
       compare(a, b) ||
       Number(!!b.description) - Number(!!a.description) ||
       a.result.venueId.localeCompare(b.result.venueId) ||

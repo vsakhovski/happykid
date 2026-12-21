@@ -3,27 +3,42 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type pg from 'pg';
 
-export async function readMigrations(dir = 'database/migrations') {
-  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
+/**
+ * Read versioned SQL files in application order.
+ *
+ * @param dir - Directory containing SQL migrations.
+ * @returns Ordered migration scripts.
+ */
+export async function readMigrations(
+  dir = 'database/migrations',
+): Promise<{ version: string; sql: string }[]> {
+  const files = (await readdir(dir)).filter((f): boolean => f.endsWith('.sql')).sort();
   if (
     !files.length ||
     files.some(
-      (f, i) => !/^\d{4}_[a-z0-9_]+\.sql$/.test(f) || f.slice(0, 4) === files[i - 1]?.slice(0, 4),
+      (f, i): boolean =>
+        !/^\d{4}_[a-z0-9_]+\.sql$/.test(f) || f.slice(0, 4) === files[i - 1]?.slice(0, 4),
     )
   )
     throw Error('Invalid migration sequence');
   return Promise.all(
-    files.map(async (version) => ({
+    files.map(async (version): Promise<{ version: string; sql: string }> => ({
       version,
       sql: (await readFile(join(dir, version), 'utf8')).replaceAll('\r\n', '\n'),
     })),
   );
 }
 
+/**
+ * Apply outstanding schema changes on one database session.
+ *
+ * @param client - Database session.
+ * @param migrations - Ordered migration scripts.
+ */
 export async function migrate(
   client: pg.PoolClient,
   migrations: { version: string; sql: string }[],
-) {
+): Promise<void> {
   // The caller must destroy the dedicated session even if unlock fails.
   await client.query('SELECT pg_advisory_lock(456127001)');
   try {

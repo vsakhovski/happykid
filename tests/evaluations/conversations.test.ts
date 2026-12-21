@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { test, expect } from 'vitest';
 import { eventDraft, type EventDraft } from '@happykid/shared/criteria';
 import { sample, planResponse, type PlanRequest } from '@happykid/shared/planning';
@@ -210,13 +211,13 @@ const cases: Step[][] = [
 
 test(
   '38 independent conversations through the planning and catalog routes',
-  () =>
-    withCatalog(async (db) => {
+  (): Promise<void> =>
+    withCatalog(async (db): Promise<void> => {
       expect(cases).toHaveLength(38);
       await restoreCatalog(db, await readFixtures());
       const app = buildApp({
         level: 'silent',
-        check: async () => true,
+        check: async (): Promise<true> => true,
         lookup: createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: 10 }).lookup,
         search: createSearch(db, 10),
         radius: 10,
@@ -261,12 +262,12 @@ test(
               payload: { criteria, revision: ++revision },
             });
             expect(page.statusCode, message).toBe(200);
-            const data = JSON.parse(page.body.split('\n')[0]!);
+            const data = JSON.parse(defined(page.body.split('\n')[0]));
             if (index === 30) {
               expect(data.eligibleVenueCount).toBeGreaterThanOrEqual(3);
               expect(
                 data.recommendations.find(
-                  (r: { title: string }) => r.title === 'Family pottery session',
+                  (r: { title: string }): boolean => r.title === 'Family pottery session',
                 )?.price.maximumMinor,
               ).toBe(3500);
             }

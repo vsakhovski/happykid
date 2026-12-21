@@ -1,3 +1,4 @@
+import { defined } from './defined.js';
 import type { PriceRule } from './catalog.js';
 import type { EventCriteria } from './criteria.js';
 import type { CriterionMatch } from './eligibility.js';
@@ -13,29 +14,55 @@ type OpenCharge =
   | 'service_rate'
   | 'overflow';
 
+/**
+ * Explains one charge in a price estimate.
+ */
 export interface PriceComponent {
+  /** Category of price component. */
   kind: 'base' | 'extraChildren' | 'extraAdults' | 'minimumSpend' | 'mandatoryFee' | 'service';
+  /** Published charge rule. */
   charge: 'mandatory' | 'conditional' | 'optional';
+  /** Whether the estimate includes this component. */
   applied: boolean;
+  /** Unit used to calculate the charge. */
   basis: PriceRule['basis'] | 'flat' | 'perAdult';
+  /** Amount in currency minor units. */
   amountMinor: number | null;
+  /** Upper cost bound in cents when known. */
   maximumMinor?: number;
+  /** Children covered by the base charge. */
   includedChildren?: number;
+  /** Adults covered by the base charge. */
   includedAdults?: number;
+  /** Optional service identifier. */
   serviceId?: string;
+  /** Number of billable units. */
   quantity: number | null;
+  /** Minimum billable units with current information. */
   minimumQuantity?: number;
+  /** Component subtotal in cents. */
   subtotalMinor: number | null;
+  /** Supporting catalog evidence identifiers. */
   evidenceIds: string[];
 }
 
+/**
+ * Describes known costs and unresolved charges in minor units.
+ */
 export interface PriceEstimate {
+  /** Outcome of the assessment. */
   status: 'free' | 'exact' | 'minimum' | 'range' | 'partial' | 'unknown';
+  /** Lower cost bound in cents when known. */
   minimumMinor: number | null;
+  /** Upper cost bound in cents when known. */
   maximumMinor: number | null;
+  /** Currency code for every component. */
   currency: 'EUR';
+  /** Individual charges considered. */
   components: PriceComponent[];
+  /** Missing inputs that affect the total. */
   unresolvedCharges: OpenCharge[];
+  /** Supporting catalog evidence identifiers. */
   evidenceIds: string[];
 }
 
@@ -51,12 +78,22 @@ function unknown(reason: OpenCharge, evidenceIds: string[]): PriceEstimate {
   };
 }
 
-function cents(value: number) {
+function cents(value: number): number {
   if (!Number.isSafeInteger(value) || value < 0)
     throw new RangeError('Price outside safe integer range');
   return value;
 }
 
+/**
+ * Apply supported charges using known attendance.
+ *
+ * @param criteria - Requested event criteria.
+ * @param rules - Published charge rules.
+ * @param adultMinimum - Minimum adults to include.
+ * @param evidenceIds - Evidence supporting the input.
+ * @param minimumParticipants - Minimum billable attendance.
+ * @returns Price bounds and component breakdown.
+ */
 export function estimatePrice(
   criteria: EventCriteria,
   rules: PriceRule[] | undefined,
@@ -65,14 +102,14 @@ export function estimatePrice(
   minimumParticipants = 0,
 ): PriceEstimate {
   const active = rules?.filter(
-    (rule) =>
+    (rule): boolean =>
       (!rule.valid_from || rule.valid_from <= criteria.date) &&
       (!rule.valid_until || rule.valid_until >= criteria.date),
   );
   if (!active?.length) return unknown('price', evidenceIds);
   if (active.length > 1) return unknown('overlapping_rules', evidenceIds);
   try {
-    return calculate(criteria, active[0]!, adultMinimum, evidenceIds, minimumParticipants);
+    return calculate(criteria, defined(active[0]), adultMinimum, evidenceIds, minimumParticipants);
   } catch (error) {
     if (error instanceof RangeError) return unknown('overflow', evidenceIds);
     throw error;
@@ -100,7 +137,7 @@ function calculate(
     component: Omit<PriceComponent, 'evidenceIds' | 'subtotalMinor' | 'applied' | 'charge'>,
     charge: PriceComponent['charge'] = 'mandatory',
     applied = true,
-  ) {
+  ): void {
     const { amountMinor, quantity, minimumQuantity, basis } = component;
     const subtotalMinor =
       basis === 'minimum' || basis === 'range'
@@ -262,6 +299,13 @@ function calculate(
   };
 }
 
+/**
+ * Convert the requested budget to a comparable group limit.
+ *
+ * @param criteria - Requested event criteria.
+ * @param price - Estimated charges.
+ * @returns Budget comparison when requested.
+ */
 export function compareBudget(
   criteria: EventCriteria,
   price: PriceEstimate,
@@ -283,8 +327,8 @@ export function compareBudget(
     budget.basis === 'total'
       ? 1
       : budget.basis === 'perChild'
-        ? childCount!
-        : childCount! + adultCount!;
+        ? defined(childCount)
+        : defined(childCount) + defined(adultCount);
   const limit = count * budget.amountMinor;
   if (!Number.isSafeInteger(limit)) return result;
   result.amountMinor = limit;

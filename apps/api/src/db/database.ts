@@ -1,6 +1,12 @@
 import pg from 'pg';
 
-export function database(connectionString: string) {
+/**
+ * Create a PostgreSQL pool with bounded query and connection times.
+ *
+ * @param connectionString - PostgreSQL connection string.
+ * @returns Configured connection pool.
+ */
+export function database(connectionString: string): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
     connectionTimeoutMillis: 900,
@@ -8,10 +14,16 @@ export function database(connectionString: string) {
     query_timeout: 950,
     lock_timeout: 700,
   });
-  pool.on('error', () => console.error('{"event":"database.idle_connection_error"}'));
+  pool.on('error', (): void => console.error('{"event":"database.idle_connection_error"}'));
   return pool;
 }
 
+/**
+ * Check required catalog tables, migrations and extensions.
+ *
+ * @param pool - Database connection or pool.
+ * @returns Whether the database is ready.
+ */
 export async function probe(pool: pg.Pool | pg.PoolClient): Promise<boolean> {
   const { rows } = await pool.query(`
     SELECT (SELECT count(*) FROM happykid_migrations WHERE version IN

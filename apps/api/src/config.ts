@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const database = z.string().refine((value) => {
+const database = z.string().refine((value): boolean => {
   try {
     const url = new URL(value);
     return (
@@ -30,20 +30,33 @@ const settings = z.object({
   BROWSER_DIAGNOSTICS_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
-export function config(env = process.env) {
+/**
+ * Validate server settings at startup.
+ *
+ * @param env - Server environment settings.
+ * @returns Parsed runtime settings.
+ */
+export function config(env = process.env): z.infer<typeof settings> {
   const result = settings.safeParse(env);
   if (!result.success) {
     throw new Error(
-      'Invalid configuration: ' + result.error.issues.map((i) => i.path[0]).join(', '),
+      'Invalid configuration: ' +
+        result.error.issues.map((i): PropertyKey | undefined => i.path[0]).join(', '),
     );
   }
   return result.data;
 }
 
-export function testDatabase(env = process.env) {
+/**
+ * Reject test targets that identify the development database.
+ *
+ * @param env - Server environment settings.
+ * @returns Isolated database connection string.
+ */
+export function testDatabase(env = process.env): string {
   const dev = config(env).DATABASE_URL;
   const test = database.safeParse(env.TEST_DATABASE_URL);
-  const target = (value: string) => {
+  const target = (value: string): string => {
     const { hostname, port, pathname } = new URL(value);
     const host = ['localhost', '127.0.0.1', '[::1]'].includes(hostname.toLowerCase())
       ? 'local'

@@ -10,15 +10,18 @@ import {
 import { withCatalog } from './catalog-db.js';
 import { createGeography } from '../../apps/api/src/geography/index.js';
 
-const area = (id: string, kind: PlaceKind = 'district') => ({
+const area = (
+  id: string,
+  kind: PlaceKind = 'district',
+): { kind: 'city' | 'district' | 'postalCode'; placeId: string } => ({
   kind,
   placeId: 'fixture:bonn:' + id,
 });
-const local = (result: GeographicResult) =>
-  result.candidates.filter((c) => c.withinSelectedArea).map((c) => c.venueId);
+const local = (result: GeographicResult): string[] =>
+  result.candidates.filter((c): boolean => c.withinSelectedArea).map((c): string => c.venueId);
 
-test('only flexible local searches offer the verified city and never change the selected area', () =>
-  withCatalog(async (db) => {
+test('only flexible local searches offer the verified city and never change the selected area', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     const { lookup, candidates } = createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: 5 });
     const location = area('beuel');
@@ -33,7 +36,7 @@ test('only flexible local searches offer the verified city and never change the 
       expect(result.area).toEqual(strict.area);
       expect(result.wideningTarget).toEqual(city);
       expect(local(result)).toEqual(local(strict));
-      expect(result.candidates.map((c) => c.venueId)).toEqual(local(metro));
+      expect(result.candidates.map((c): string => c.venueId)).toEqual(local(metro));
     }
     const postal = area('53111', 'postalCode');
     const zip = await candidates({ location: postal });
@@ -56,8 +59,8 @@ test('only flexible local searches offer the verified city and never change the 
     expect(flexible.wideningTarget).toEqual(city);
   }));
 
-test('one candidate query partitions active venues across all supported areas without embeddings', () =>
-  withCatalog(async (db) => {
+test('one candidate query partitions active venues across all supported areas without embeddings', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     const spy = vi.spyOn(db, 'query');
     try {
@@ -77,8 +80,8 @@ test('one candidate query partitions active venues across all supported areas wi
         expect(spy).toHaveBeenCalledTimes(1);
         expect(local(result), location.placeId).toHaveLength(total);
         expect(result.candidates).toHaveLength(21);
-        expect(new Set(result.candidates.map((c) => c.venueId)).size).toBe(21);
-        expect(result.candidates.some((c) => c.venueId.endsWith(':retired'))).toBe(false);
+        expect(new Set(result.candidates.map((c): string => c.venueId)).size).toBe(21);
+        expect(result.candidates.some((c): boolean => c.venueId.endsWith(':retired'))).toBe(false);
         for (const c of result.candidates)
           expect(Object.keys(c).sort()).toEqual(['venueId', 'withinSelectedArea']);
       }
@@ -96,8 +99,8 @@ test('one candidate query partitions active venues across all supported areas wi
     );
   }));
 
-test('ZIP cutoff includes the boundary, keeps near misses separate and honors only the server setting', () =>
-  withCatalog(async (db) => {
+test('ZIP cutoff includes the boundary, keeps near misses separate and honors only the server setting', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     await db.query(`UPDATE venues SET location=ST_Project(
       (SELECT reference_point FROM places WHERE id='fixture:bonn:53111'),10010,0)
@@ -107,12 +110,11 @@ test('ZIP cutoff includes the boundary, keeps near misses separate and honors on
     expect(result.area).toMatchObject({ mode: 'postalCode', defaultRadiusKm: 10, place: location });
     expect(local(result)).toContain('fixture:bonn:maze');
     expect(local(result)).toContain('fixture:bonn:edge');
-    expect(result.candidates.filter((c) => !c.withinSelectedArea).map((c) => c.venueId)).toEqual([
-      'fixture:bonn:far',
-      'fixture:bonn:kite',
-    ]);
+    expect(
+      result.candidates.filter((c): boolean => !c.withinSelectedArea).map((c): string => c.venueId),
+    ).toEqual(['fixture:bonn:far', 'fixture:bonn:kite']);
     const strict = await geographicCandidates(db, { location, locationPreference: 'required' }, 10);
-    expect(strict.candidates.map((c) => c.venueId)).toEqual(local(result));
+    expect(strict.candidates.map((c): string => c.venueId)).toEqual(local(result));
     expect(local(await geographicCandidates(db, { location }, 10.009999))).toHaveLength(20);
     expect(local(await geographicCandidates(db, { location }, 10.01))).toHaveLength(21);
     expect(local(await geographicCandidates(db, { location }, 5))).toHaveLength(15);
@@ -122,8 +124,8 @@ test('ZIP cutoff includes the boundary, keeps near misses separate and honors on
     ).toHaveLength(21);
   }));
 
-test('nested districts include descendants but exclude siblings, ancestors and unrelated markets', () =>
-  withCatalog(async (db) => {
+test('nested districts include descendants but exclude siblings, ancestors and unrelated markets', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     await db.query(`INSERT INTO places (id,kind,market,parent_id,canonical_name,reference_point) VALUES
       ('fixture:bonn:leaf','district','de-bonn','fixture:bonn:beuel-mitte','Leaf','POINT(7 50)'),

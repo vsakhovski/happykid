@@ -17,18 +17,20 @@ const family = {
   childAges: { min: 7, max: 10 },
   food: { outsideMeals: 'preferred', outsideCake: 'preferred' },
 };
-const request = (more = {}) => searchRequest.parse({ revision: 1, criteria: { ...base, ...more } });
+const request = (more = {}): import('@happykid/shared/search').SearchRequest =>
+  searchRequest.parse({ revision: 1, criteria: { ...base, ...more } });
 test(
   'search route and family journey',
-  () =>
-    withCatalog(async (db) => {
+  (): Promise<void> =>
+    withCatalog(async (db): Promise<void> => {
       await restoreCatalog(db, await readFixtures());
       await backfill(db, fixtureEmbeddings());
       const provider = fixtureEmbeddings(),
         embed = vi.spyOn(provider, 'embed');
       const search = createSearch(db, 10, provider);
-      const app = buildApp({ search, check: async () => true, level: 'silent' });
-      const post = (payload: object) => app.inject({ method: 'POST', url: '/api/search', payload });
+      const app = buildApp({ search, check: async (): Promise<true> => true, level: 'silent' });
+      const post = (payload: object): Promise<import('fastify').LightMyRequestResponse> =>
+        app.inject({ method: 'POST', url: '/api/search', payload });
       expect((await post({})).statusCode).toBe(400);
       expect((await post({ revision: 1, criteria: {} })).statusCode).toBe(422);
       const reply = await post(request());
@@ -36,10 +38,11 @@ test(
       const [first, end] = reply.body
         .trim()
         .split('\n')
-        .map((s) => JSON.parse(s));
+        .map((s): import('@happykid/shared/search').SearchFrame => JSON.parse(s));
+      if (first?.kind !== 'results' || !end) throw Error('Missing search response');
       expect(end.kind).toBe('done');
       expect(first.eligibleOfferingCount).toBe(31);
-      expect(first.recommendations[0].explanation).toContain('Create a pottery');
+      expect(first.recommendations[0]?.explanation).toContain('Create a pottery');
       expect(reply.body).not.toMatch(/score|demo.invalid|confidence/);
       const initial = await search(request(family));
       resultFields.parse(initial);
@@ -84,7 +87,7 @@ test(
       let page = await search(q);
       const ids: string[] = [];
       for (;;) {
-        ids.push(...page.recommendations.map((x) => x.offeringId));
+        ids.push(...page.recommendations.map((x): string => x.offeringId));
         if (!page.nextCursor) break;
         await expect(search({ ...q, revision: 2, cursor: page.nextCursor })).rejects.toThrow(
           Restart,
@@ -97,8 +100,8 @@ test(
         ids.indexOf('fixture:bonn:climb:party'),
       );
       expect(embed).toHaveBeenCalledTimes(1);
-      const unit = (axis: number, sign = 1) =>
-        JSON.stringify(Array.from({ length: 1536 }, (_, n) => (n === axis ? sign : 0)));
+      const unit = (axis: number, sign = 1): string =>
+        JSON.stringify(Array.from({ length: 1536 }, (_, n): number => (n === axis ? sign : 0)));
       const cos = await db.query(
         'SELECT 1-($1::vector <=> $2::vector) eq,1-($1::vector <=> $3::vector) orth,1-($1::vector <=> $4::vector) opposite',
         [unit(0), unit(0), unit(1), unit(0, -1)],
@@ -106,26 +109,26 @@ test(
       expect(cos.rows[0]).toEqual({ eq: 1, orth: 0, opposite: -1 });
       const corrupt = await createSearch(db, 10, {
         modelId: 'fixture-v1',
-        embed: async () => [[0]],
+        embed: async (): Promise<number[][]> => [[0]],
       })(q);
-      expect(corrupt.recommendations.map((x) => x.offeringId)).toEqual(
-        first.recommendations.map((x: { offeringId: string }) => x.offeringId),
+      expect(corrupt.recommendations.map((x): string => x.offeringId)).toEqual(
+        first.recommendations.map((x: { offeringId: string }): string => x.offeringId),
       );
       const stale = await search(q);
       await db.query(
         "UPDATE venue_embeddings SET description_hash=repeat('0',64) WHERE venue_id='fixture:bonn:clay'",
       );
       await expect(search({ ...q, cursor: stale.nextCursor })).rejects.toThrow(Restart);
-      expect((await search(q)).recommendations.some((x) => x.venueId.endsWith(':clay'))).toBe(
-        false,
-      );
-      const broken = vi.fn(async () => ({ picks: [] }));
+      expect(
+        (await search(q)).recommendations.some((x): boolean => x.venueId.endsWith(':clay')),
+      ).toBe(false);
+      const broken = vi.fn(async (): Promise<{ picks: never[] }> => ({ picks: [] }));
       const fallback = createSearch(
         db,
         10,
         {
           modelId: 'fixture-v1',
-          embed: async () => {
+          embed: async (): Promise<never> => {
             throw Error();
           },
         },
@@ -150,14 +153,14 @@ test(
         }),
       );
       expect(zip.widening?.additionalVenueCount).toBe(20 - zip.eligibleVenueCount);
-      expect(zip.recommendations.some((x) => x.venueId.endsWith(':kite'))).toBe(false);
+      expect(zip.recommendations.some((x): boolean => x.venueId.endsWith(':kite'))).toBe(false);
       await app.close();
     }),
   20000,
 );
 
-test('count distinct venues, handle important wishes and preserve strong picks', () =>
-  withCatalog(async (db) => {
+test('count distinct venues, handle important wishes and preserve strong picks', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     const search = createSearch(db, 10);
     await db.query("UPDATE venues SET admin_place_id='fixture:bonn:bad'");
@@ -184,8 +187,8 @@ test('count distinct venues, handle important wishes and preserve strong picks',
     );
     expect(important.widening?.unmet).toEqual(['astronomy']);
     const pair = await search(request({ ...family, location }));
-    expect(new Set(pair.recommendations.slice(0, 3).map((r) => r.venueId))).toEqual(
-      new Set(offers.slice(0, 3).map((x) => prefix + x)),
+    expect(new Set(pair.recommendations.slice(0, 3).map((r): string => r.venueId))).toEqual(
+      new Set(offers.slice(0, 3).map((x): string => prefix + x)),
     );
     // Five packages at Clay and two outside packages at Paper House.
     await db.query(`INSERT INTO offerings SELECT (jsonb_populate_record(o,jsonb_build_object('id',id||n))).*

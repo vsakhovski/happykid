@@ -1,8 +1,10 @@
+import { defined } from '@happykid/shared/defined';
 import { isDeepStrictEqual } from 'node:util';
 import type { OfferingFacts } from '@happykid/shared/eligibility';
 import type { Catalog } from './fixtures.js';
 
 type Observation = Catalog['evidence'][number];
+type EvidenceMatch = { present: boolean; ids: string[]; row: Observation | undefined };
 type Key = Observation['fact_key'];
 
 // The fixture identity excerpts bundle these fields. Cake and price always need dedicated evidence.
@@ -27,14 +29,17 @@ function covered<T, K extends keyof T>(source: T, keys: readonly K[]): Partial<P
   return values;
 }
 
-function indexEvidence(rows: Observation[], now: number) {
+function indexEvidence(
+  rows: Observation[],
+  now: number,
+): (kind: 'venue' | 'offer', subject: string, fact: Key) => EvidenceMatch {
   const index = new Map<string, Observation[]>();
-  const key = (kind: 'venue' | 'offer', subject: string, fact: Key) =>
+  const key = (kind: 'venue' | 'offer', subject: string, fact: Key): string =>
     kind + ':' + subject + ':' + fact;
   for (const row of rows) {
     const id = row.offering_id
       ? key('offer', row.offering_id, row.fact_key)
-      : key('venue', row.venue_id!, row.fact_key);
+      : key('venue', defined(row.venue_id), row.fact_key);
     // Keep an empty entry for stale dedicated evidence to prevent fallback to a bundled field.
     let group = index.get(id);
     if (!group) index.set(id, (group = []));
@@ -45,20 +50,27 @@ function indexEvidence(rows: Observation[], now: number) {
     )
       group.push(row);
   }
-  return (kind: 'venue' | 'offer', subject: string, fact: Key) => {
+  return (kind: 'venue' | 'offer', subject: string, fact: Key): EvidenceMatch => {
     const group = index.get(key(kind, subject, fact));
     const first = group?.[0];
     const conflict = group?.some(
-      (row) => !isDeepStrictEqual(row.normalized_value, first?.normalized_value),
+      (row): boolean => !isDeepStrictEqual(row.normalized_value, first?.normalized_value),
     );
     return {
       present: group !== undefined,
-      ids: group?.map((row) => row.id).sort() ?? [],
+      ids: group?.map((row): string => row.id).sort() ?? [],
       row: conflict ? undefined : first,
     };
   };
 }
 
+/**
+ * Resolve current evidence for each catalog offer.
+ *
+ * @param catalog - Catalog records to evaluate.
+ * @param asOf - Evidence validity instant.
+ * @returns Supported facts in input order.
+ */
 export function prepareOfferings(
   catalog: Pick<Catalog, 'venues' | 'offerings' | 'evidence'>,
   asOf: string,
@@ -67,7 +79,7 @@ export function prepareOfferings(
   if (!Number.isFinite(now)) throw new RangeError('Invalid evidence clock');
   const lookup = indexEvidence(catalog.evidence, now);
   const venues = new Map(
-    catalog.venues.map((v) => {
+    catalog.venues.map((v): readonly [string, { venue: OfferingFacts['venue']; ids: string[] }] => {
       const identity = lookup('venue', v.id, 'identity');
       const supported =
         identity.row?.normalized_value === v.name && identity.ids.includes(v.id + ':identity');
@@ -79,10 +91,10 @@ export function prepareOfferings(
       return [v.id, { venue, ids: identity.ids }] as const;
     }),
   );
-  return catalog.offerings.map((o) => {
+  return catalog.offerings.map((o): OfferingFacts => {
     const parent = venues.get(o.venue_id);
     if (!parent) throw new Error('Missing offering venue');
-    const get = (fact: Key) => lookup('offer', o.id, fact);
+    const get = (fact: Key): EvidenceMatch => lookup('offer', o.id, fact);
     const identity = get('identity');
     const supported =
       identity.row?.normalized_value === o.title && identity.ids.includes(o.id + ':identity');
@@ -96,7 +108,7 @@ export function prepareOfferings(
     const supervision = get('supervision');
     const schedule = get('schedule');
     const guidance = get('ageGuidance');
-    const bundled = (fact: typeof identity) => (fact.present ? fact.ids : identity.ids);
+    const bundled = (fact: typeof identity): string[] => (fact.present ? fact.ids : identity.ids);
     const supervisionValue =
       supervision.row?.fact_key === 'supervision'
         ? supervision.row.normalized_value

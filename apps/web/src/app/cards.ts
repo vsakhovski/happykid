@@ -1,3 +1,4 @@
+import type { VenueRequirement } from '@happykid/shared/eligibility';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input } from '@angular/core';
 import type { SearchCard } from '@happykid/shared/search';
@@ -54,15 +55,22 @@ const shapes: Record<string, string> = {
   'indoor-play':
     'M118 77V39H159V77Z M159 77V39H199V77Z M137 39L158 7L180 39Z M128 59a10 10 0 1 0 20 0a10 10 0 1 0-20 0',
 };
-export function priceText(p: SearchCard['price']) {
+type Policy = { key: keyof typeof foods; value: boolean | undefined; text: string; show: boolean };
+/**
+ * Format a cost estimate with its uncertainty.
+ *
+ * @param p - Estimated cost.
+ * @returns Display price.
+ */
+export function priceText(p: SearchCard['price']): string {
   if (p.status === 'free') return 'Free';
   if (p.minimumMinor === null) return 'Ask venue for pricing';
   const amount = money(p.minimumMinor);
   if (p.status === 'exact') return amount + ' estimated total';
   if (p.status === 'range' && p.maximumMinor !== null)
     return amount + '–' + money(p.maximumMinor) + ' estimated';
-  if (p.unresolvedCharges.some((k) => !['adult_count', 'child_count'].includes(k))) {
-    const base = p.components.find((c) => c.kind === 'base');
+  if (p.unresolvedCharges.some((k): boolean => !['adult_count', 'child_count'].includes(k))) {
+    const base = p.components.find((c): boolean => c.kind === 'base');
     return base?.subtotalMinor != null && base.basis === 'perChild'
       ? money(base.subtotalMinor) + ' for ' + base.quantity + ' children'
       : p.minimumMinor
@@ -71,8 +79,15 @@ export function priceText(p: SearchCard['price']) {
   }
   return p.minimumMinor ? 'From ' + amount : 'Ask venue for pricing';
 }
-export function slotText(card: SearchCard, date: string) {
-  const req = card.requirements.find((r) => r.reasonCode === 'schedule'),
+/**
+ * Describe start options and duration on the selected date.
+ *
+ * @param card - Displayed offer.
+ * @param date - Local calendar date.
+ * @returns Schedule summary.
+ */
+export function slotText(card: SearchCard, date: string): string {
+  const req = card.requirements.find((r): boolean => r.reasonCode === 'schedule'),
     s = req?.sessions;
   const weekday = calendarDay(date).weekday;
   const length = req?.durationMinutes;
@@ -80,16 +95,17 @@ export function slotText(card: SearchCard, date: string) {
     s?.mode === 'fixed'
       ? s.starts[weekday]
           ?.filter(
-            (time) =>
+            (time): boolean =>
               !req?.hours ||
-              req.hours.some(([start, end]) => {
-                const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+              req.hours.some(([start, end]): boolean => {
+                const minutes = (t: string): number =>
+                  Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
                 return start <= time && time < end && minutes(end) - minutes(time) >= (length ?? 0);
               }),
           )
           .join(' or ')
       : s?.mode === 'flexible'
-        ? 'Flexible window · ' + s.windows[weekday]?.map((x) => x.join('–')).join(', ')
+        ? 'Flexible window · ' + s.windows[weekday]?.map((x): string => x.join('–')).join(', ')
         : s?.mode === 'byArrangement'
           ? 'By arrangement'
           : 'Ask about timing';
@@ -97,6 +113,12 @@ export function slotText(card: SearchCard, date: string) {
     .filter(Boolean)
     .join(' · ');
 }
+/**
+ * Presents an offer and its supporting facts.
+ *
+ * @example
+ * `<hk-card [card]="offer" [date]="date" />`
+ */
 @Component({ selector: 'hk-card', imports: [NgTemplateOutlet], templateUrl: './cards.html' })
 export class Card {
   card = input.required<SearchCard>();
@@ -106,35 +128,37 @@ export class Card {
   price = priceText;
   day = day;
   range = range;
-  get c() {
+  get c(): SearchCard {
     return this.card();
   }
-  get art() {
+  get art(): string {
     return this.c.title === 'Paint a tote bag' ? 'tote' : this.c.format;
   }
-  get shape() {
+  get shape(): string | undefined {
     return shapes[this.art] ?? shapes['science'];
   }
-  get description() {
+  get description(): string | undefined {
     if (this.c.offeringId.endsWith(':visit')) return;
     const s = this.c.description;
-    return s && this.c.evidence.some((e) => e.excerpt === s) ? (translations[s] ?? s) : undefined;
+    return s && this.c.evidence.some((e): boolean => e.excerpt === s)
+      ? (translations[s] ?? s)
+      : undefined;
   }
-  excess(amount: number, required: boolean) {
+  excess(amount: number, required: boolean): string {
     return (
       (this.c.price.status === 'exact' ? '' : 'At least ') +
       money(amount) +
       (required ? ' above your maximum' : ' above target')
     );
   }
-  get warning() {
+  get warning(): string {
     const miss = this.c.unmetCriteria?.[0];
     if (miss?.excessMinor) return this.excess(miss.excessMinor, true);
     if (miss) return (labels[miss.criterion] ?? miss.criterion) + ' differs from your requirement';
-    const denied = this.policies.find((p) => p.show && p.value === false);
+    const denied = this.policies.find((p): boolean => p.show && p.value === false);
     return denied ? foods[denied.key] + ' · No' : '';
   }
-  get teaser() {
+  get teaser(): string {
     if (this.c.offeringId.endsWith(':visit'))
       return this.allowed || 'Enjoy a smaller session in ' + this.c.district + '.';
     if (this.c.title === 'Paint a pottery keepsake')
@@ -142,49 +166,51 @@ export class Card {
     if (this.art === 'tote') return 'Design a tote bag to take home.';
     if (this.c.title === 'Little concert') return 'Try instruments and play a concert together.';
     if (this.description) return this.description;
-    const interest = this.c.matches.find((m) => m.criterion === 'interest' && m.match === 'strong');
+    const interest = this.c.matches.find(
+      (m): boolean => m.criterion === 'interest' && m.match === 'strong',
+    );
     return interest
       ? 'A chance to explore ' + interest.value + ' together.'
       : 'A group activity in ' + this.c.district + '.';
   }
-  get total() {
+  get total(): string {
     const p = this.c.price;
     if (p.status === 'unknown' || p.minimumMinor === null) return 'Ask venue';
     if (p.status === 'free') return 'Free';
     if (p.status === 'range' || !p.minimumMinor) return priceText(p);
     if (p.status === 'exact') return money(p.minimumMinor);
-    if (p.unresolvedCharges.some((k) => !['adult_count', 'child_count'].includes(k)))
+    if (p.unresolvedCharges.some((k): boolean => !['adult_count', 'child_count'].includes(k)))
       return money(p.minimumMinor);
     return 'From ' + money(p.minimumMinor);
   }
-  get qualifier() {
+  get qualifier(): '' | 'Estimate' | 'Adult fee unknown' | 'Subtotal' {
     const p = this.c.price;
     if (p.status === 'exact') return 'Estimate';
     if (p.unresolvedCharges.includes('adult_rate')) return 'Adult fee unknown';
     if (p.status === 'partial' && !this.total.startsWith('From')) return 'Subtotal';
     return '';
   }
-  get slot() {
+  get slot(): string {
     return slotText(this.c, this.date());
   }
-  get rules() {
+  get rules(): VenueRequirement[] {
     return this.c.requirements.filter(
-      (r) =>
+      (r): boolean =>
         ['child_capacity', 'admission_age', 'total_capacity'].includes(r.reasonCode) &&
         (r.min != null || r.max != null),
     );
   }
-  get supervision() {
-    const r = this.c.requirements.find((x) => x.reasonCode === 'supervision'),
+  get supervision(): string {
+    const r = this.c.requirements.find((x): boolean => x.reasonCode === 'supervision'),
       n = this.c.requiredAdults;
     if (n) return n === 1 ? 'One adult must stay' : n + ' adults must stay';
     if (r?.childrenPerAdult) return 'One adult per ' + r.childrenPerAdult + ' children';
     if (r?.adultsMayLeave === false) return 'Adults must stay';
     return n === 0 ? 'No adult required' : 'Confirm supervision';
   }
-  get amenities() {
+  get amenities(): string | undefined {
     return this.c.amenities
-      ?.map((a) =>
+      ?.map((a): string =>
         a === 'parentLounge'
           ? 'Parents’ lounge'
           : a === 'cafe'
@@ -195,8 +221,8 @@ export class Card {
       )
       .join(' · ');
   }
-  get adultRules() {
-    const rule = this.c.requirements.find((r) => r.reasonCode === 'supervision');
+  get adultRules(): string {
+    const rule = this.c.requirements.find((r): boolean => r.reasonCode === 'supervision');
     return [
       rule?.childrenPerAdult ? 'One supervisor per ' + rule.childrenPerAdult + ' children' : '',
       rule?.adultsMayLeave === undefined
@@ -208,39 +234,45 @@ export class Card {
       .filter(Boolean)
       .join(' · ');
   }
-  get policies() {
+  get policies(): Policy[] {
     return (Object.keys(foods) as (keyof typeof foods)[])
-      .filter((k) => k !== 'bringOwnFood')
-      .map((k) => {
+      .filter((k): k is Exclude<typeof k, 'bringOwnFood'> => k !== 'bringOwnFood')
+      .map((k): Policy => {
         const value = this.c.food?.[k];
         return {
           key: k,
           value,
           text: foods[k] + ' · ' + (value === undefined ? 'Ask venue' : value ? 'Yes' : 'No'),
           show: this.c.matches.some(
-            (m) =>
+            (m): boolean =>
               m.criterion === k ||
               (m.criterion === 'bringOwnFood' && ['outsideMeals', 'outsideSnacks'].includes(k)),
           ),
         };
       });
   }
-  get allowed() {
+  get allowed(): string {
     return this.policies
-      .filter((p) => p.show && p.value)
-      .map((p) => foods[p.key])
+      .filter((p): boolean | undefined => p.show && p.value)
+      .map((p): string => foods[p.key])
       .join(' · ');
   }
-  get provided() {
+  get provided(): string {
     return Object.entries(this.c.food?.venueProvides ?? {})
-      .map(([k, v]) => k + ' ' + (v ? 'yes' : 'no'))
+      .map(([k, v]): string => k + ' ' + (v ? 'yes' : 'no'))
       .join(', ');
   }
-  get preview() {
-    return this.c.evidence.filter((e) => e.source_id === this.c.source?.previewId);
+  get preview(): {
+    id: string;
+    source_id: string;
+    excerpt: string;
+    observed_at: string;
+    expires_at: string;
+  }[] {
+    return this.c.evidence.filter((e): boolean => e.source_id === this.c.source?.previewId);
   }
-  get rates() {
-    return this.c.price.components.map((c) => {
+  get rates(): { visible: boolean; text: string; detail: string }[] {
+    return this.c.price.components.map((c): { visible: boolean; text: string; detail: string } => {
       const unit = {
         perChild: ' per child',
         perAdult: ' per adult',
@@ -274,7 +306,7 @@ export class Card {
           c.amountMinor === null ? 'price unknown' : money(c.amountMinor) + unit,
           c.includedChildren &&
           c.includedChildren <=
-            (this.rules.find((r) => r.reasonCode === 'child_capacity')?.max ?? Infinity)
+            (this.rules.find((r): boolean => r.reasonCode === 'child_capacity')?.max ?? Infinity)
             ? 'for up to ' + c.includedChildren + ' children'
             : '',
           c.includedAdults ? 'including ' + c.includedAdults + ' adults' : '',
@@ -287,7 +319,7 @@ export class Card {
             : '') +
           (c.includedChildren &&
           c.includedChildren >
-            (this.rules.find((r) => r.reasonCode === 'child_capacity')?.max ?? Infinity)
+            (this.rules.find((r): boolean => r.reasonCode === 'child_capacity')?.max ?? Infinity)
             ? ' · Tariff covers ' + c.includedChildren + ' children, subject to group limits'
             : ''),
       };

@@ -1,21 +1,21 @@
 import { test, expect } from '@playwright/test';
 
 let unexpected: string[];
-test.beforeEach(async ({ page, baseURL }) => {
+test.beforeEach(async ({ page, baseURL }): Promise<void> => {
   unexpected = [];
-  await page.route('**/*', (route) => {
+  await page.route('**/*', (route): Promise<void> => {
     if (new URL(route.request().url()).origin === baseURL) return route.continue();
     unexpected.push(route.request().resourceType());
     return route.abort();
   });
 });
-test.afterEach(() => {
+test.afterEach((): void => {
   expect(unexpected).toEqual([]);
 });
 
-test('shell reaches real test database through proxy', async ({ page }) => {
+test('shell reaches real test database through proxy', async ({ page }): Promise<void> => {
   const calls: string[] = [];
-  page.on('request', (r) => {
+  page.on('request', (r): void => {
     if (r.url().endsWith('/health/ready')) calls.push(r.method());
   });
   await page.goto('/');
@@ -23,16 +23,18 @@ test('shell reaches real test database through proxy', async ({ page }) => {
   await expect(page.getByText('Recorded chat · Demo')).toBeVisible();
   await expect(page.getByRole('status')).toContainText('System ready');
   expect(calls).toEqual(['GET']);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(
+    await page.evaluate((): boolean => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
 });
 
-test('loading, failed responses and explicit retry', async ({ page }) => {
+test('loading, failed responses and explicit retry', async ({ page }): Promise<void> => {
   let count = 0;
   let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
+  const gate = new Promise<void>((resolve): void => {
     release = resolve;
   });
-  await page.route('**/health/ready', async (route) => {
+  await page.route('**/health/ready', async (route): Promise<void> => {
     count++;
     if (count === 1) {
       await gate;
@@ -53,22 +55,23 @@ test('loading, failed responses and explicit retry', async ({ page }) => {
     await expect(page.getByRole('status')).toContainText('Connection unavailable');
     expect(count).toBe(i);
     await page.getByRole('button', { name: 'Retry' }).click();
-    await expect.poll(() => count).toBe(i + 1);
+    await expect.poll((): number => count).toBe(i + 1);
   }
   await expect(page.getByRole('status')).toContainText('System ready');
 });
 
-test('family chat, details, refinement and budget', async ({ page }) => {
+test('family chat, details, refinement and budget', async ({ page }): Promise<void> => {
   const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e): number => errors.push(e.message));
   let searches = 0;
-  page.on('request', (r) => {
+  page.on('request', (r): void => {
     if (r.url().endsWith('/api/search')) searches++;
   });
   await page.goto('/');
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+  const click = (name: string): Promise<void> =>
+    page.getByRole('button', { name, exact: true }).first().click();
   const input = page.getByLabel('Your message');
-  const send = async (s: string) => {
+  const send = async (s: string): Promise<void> => {
     await input.fill(s);
     await click('Send');
   };
@@ -82,20 +85,22 @@ test('family chat, details, refinement and budget', async ({ page }) => {
   await expect(current).toContainText('17 venues');
   expect(searches).toBe(1);
   await expect(current.locator('article').first()).toBeInViewport({ ratio: 0.35 });
-  expect(await page.locator('footer').evaluate((f) => f.clientHeight)).toBeLessThanOrEqual(162);
-  if (page.viewportSize()!.width === 375) {
+  expect(await page.locator('footer').evaluate((f): number => f.clientHeight)).toBeLessThanOrEqual(
+    162,
+  );
+  if (page.viewportSize()?.width === 375) {
     await expect(current.locator('article').nth(2)).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 320, height: 640 });
-    await current.evaluate((el) => el.scrollIntoView());
+    await current.evaluate((el): void => el.scrollIntoView());
     await expect(current.locator('article').nth(2)).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 375, height: 720 });
-    await current.evaluate((el) => el.scrollIntoView());
+    await current.evaluate((el): void => el.scrollIntoView());
   }
   await page.screenshot({ path: test.info().outputPath('results.png') });
   const clay = current.locator('article').filter({ hasText: 'Demo Clay Studio' }).first();
   await expect(clay).toContainText('From €228');
   await expect(clay).toContainText('One adult must stay');
-  if (page.viewportSize()!.width === 375)
+  if (page.viewportSize()?.width === 375)
     await expect(current.locator('article').nth(2)).toBeInViewport({ ratio: 1 });
   await click('View details');
   await expect(page.getByRole('dialog')).toContainText('Supporting sources');
@@ -106,10 +111,12 @@ test('family chat, details, refinement and budget', async ({ page }) => {
   await click('Close');
   const more = page.getByRole('button', { name: 'Show more' });
   await more.scrollIntoViewIfNeeded();
-  const scroll = await page.locator('main').evaluate((el) => el.scrollTop);
+  const scroll = await page.locator('main').evaluate((el): number => el.scrollTop);
   await more.click();
   await expect(current.locator('article')).toHaveCount(11);
-  await expect.poll(() => page.locator('main').evaluate((el) => el.scrollTop)).toBe(scroll);
+  await expect
+    .poll((): Promise<number> => page.locator('main').evaluate((el): number => el.scrollTop))
+    .toBe(scroll);
   await click('Show more');
   await expect(current).toContainText('Demo Paper House');
   const paper = current.locator('article').filter({ hasText: 'Demo Paper House' }).first();
@@ -140,10 +147,11 @@ test('family chat, details, refinement and budget', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('manual path, ambiguity, undo and widening', async ({ page }) => {
-  await page.route('**/api/plan', (route) => route.abort());
+test('manual path, ambiguity, undo and widening', async ({ page }): Promise<void> => {
+  await page.route('**/api/plan', (route): Promise<void> => route.abort());
   await page.goto('/');
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+  const click = (name: string): Promise<void> =>
+    page.getByRole('button', { name, exact: true }).first().click();
   await click('Birthday');
   await click('Choose date');
   await page.getByLabel('Celebration date').fill('2027-04-18');
@@ -190,16 +198,17 @@ test('manual path, ambiguity, undo and widening', async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     expect(
       await page.evaluate(
-        () =>
+        (): boolean =>
           document.documentElement.scrollWidth <= innerWidth &&
-          document.querySelector('main')!.scrollWidth <= innerWidth,
+          (document.querySelector('main')?.scrollWidth ?? Infinity) <= innerWidth,
       ),
     ).toBe(true);
   }
 });
 
-test('advisory food, manual priorities and stale responses', async ({ page }) => {
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+test('advisory food, manual priorities and stale responses', async ({ page }): Promise<void> => {
+  const click = (name: string): Promise<void> =>
+    page.getByRole('button', { name, exact: true }).first().click();
   await page.goto('/');
   await click('Try an example');
   await click('Send');
@@ -221,21 +230,25 @@ test('advisory food, manual priorities and stale responses', async ({ page }) =>
   await click('Add or edit preferences');
   await click('Review priorities');
   await page.getByLabel('Bring snacks priority').selectOption('preferred');
-  await page.route('**/api/search', (route) => route.fulfill({ body: '{}' }), { times: 1 });
+  await page.route('**/api/search', (route): Promise<void> => route.fulfill({ body: '{}' }), {
+    times: 1,
+  });
   await click('Save priorities');
   await expect(page.locator('footer')).toContainText('Search unavailable');
   await expect(current.locator('article')).toHaveCount(11);
   await click('Retry');
   await expect(current).toContainText('17 venues');
-  await page.route('**/api/search', (route) => route.fulfill({ status: 409 }), { times: 1 });
+  await page.route('**/api/search', (route): Promise<void> => route.fulfill({ status: 409 }), {
+    times: 1,
+  });
   await click('Show more');
   await expect(page.locator('footer')).toContainText('Restart');
   await click('Retry');
   await expect(page.getByText('Restart', { exact: false })).toHaveCount(0);
-  await page.route('**/api/plan', async (route) => {
+  await page.route('**/api/plan', async (route): Promise<void> => {
     const result = await route.fetch();
-    await new Promise((r) => setTimeout(r, 600));
-    await route.fulfill({ response: result }).catch(() => {});
+    await new Promise((r): NodeJS.Timeout => setTimeout(r, 600));
+    await route.fulfill({ response: result }).catch((): void => {});
   });
   await page.getByLabel('Your message').fill('Actually, eight children');
   await click('Send');
@@ -245,13 +258,22 @@ test('advisory food, manual priorities and stale responses', async ({ page }) =>
   await expect(page.locator('footer')).not.toContainText('children');
 });
 
-test('measure local edits and real search rendering', async ({ page }) => {
+test('measure local edits and real search rendering', async ({ page }): Promise<void> => {
   await page.goto('/');
-  const measures = await page.evaluate(async () => {
-    const btn = (name: string) =>
-      [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    const wait = async (fn: () => boolean) => {
+  const measures = await page.evaluate(async (): Promise<{ edit: number; visible: number }> => {
+    function element<T>(value: T | null | undefined): T {
+      if (value == null) throw Error('Missing planner element');
+      return value;
+    }
+    const btn = (name: string): HTMLButtonElement =>
+      element(
+        [...document.querySelectorAll('button')].find(
+          (b): boolean => b.textContent?.trim() === name,
+        ),
+      );
+    const frame = (): Promise<unknown> =>
+      new Promise((resolve): number => requestAnimationFrame(resolve));
+    const wait = async (fn: () => boolean): Promise<void> => {
       while (!fn()) await frame();
       await frame();
     };
@@ -260,17 +282,17 @@ test('measure local edits and real search rendering', async ({ page }) => {
     for (let i = 0; i < 11; i++) {
       const start = performance.now();
       btn('Birthday').click();
-      await wait(() => !!document.querySelector('.chip'));
+      await wait((): boolean => !!document.querySelector('.chip'));
       if (i) edits.push(performance.now() - start);
-      const area = document.querySelector('textarea')!;
+      const area = element(document.querySelector('textarea'));
       area.value = 'Bonn, 18 April 2027';
       area.dispatchEvent(new Event('input', { bubbles: true }));
       const search = performance.now();
-      document.querySelector<HTMLButtonElement>('[aria-label="Send"]')!.click();
-      await wait(() => !!document.querySelector('article'));
+      element(document.querySelector<HTMLButtonElement>('[aria-label="Send"]')).click();
+      await wait((): boolean => !!document.querySelector('article'));
       if (i) results.push(performance.now() - search);
       btn('Reset').click();
-      await wait(() => !document.querySelector('article'));
+      await wait((): boolean => !document.querySelector('article'));
     }
     return { edit: Math.max(...edits), visible: Math.max(...results) };
   });
@@ -279,8 +301,11 @@ test('measure local edits and real search rendering', async ({ page }) => {
   expect(measures.visible).toBeLessThan(2000);
 });
 
-test('contextual pickers, correction, time, location scope and keyboard', async ({ page }) => {
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+test('contextual pickers, correction, time, location scope and keyboard', async ({
+  page,
+}): Promise<void> => {
+  const click = (name: string): Promise<void> =>
+    page.getByRole('button', { name, exact: true }).first().click();
   await page.goto('/');
   await click('Try an example');
   await page.keyboard.press('Enter');
@@ -329,11 +354,13 @@ test('contextual pickers, correction, time, location scope and keyboard', async 
   await expect(current.locator('article').first()).toBeVisible();
 });
 
-test('keyboard search, card artwork, larger text and a delayed replacement', async ({ page }) => {
+test('keyboard search, card artwork, larger text and a delayed replacement', async ({
+  page,
+}): Promise<void> => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
-  const activate = async (name: string) => {
+  const activate = async (name: string): Promise<void> => {
     const button = page.getByRole('button', { name, exact: true }).first();
     await button.focus();
     await page.keyboard.press('Enter');
@@ -345,29 +372,33 @@ test('keyboard search, card artwork, larger text and a delayed replacement', asy
   await page.keyboard.press('Enter');
   const current = page.locator('#current');
   await expect(current.locator('article').first()).toBeInViewport();
-  expect(await page.locator('footer').evaluate((f) => f.clientHeight)).toBeLessThanOrEqual(162);
+  expect(await page.locator('footer').evaluate((f): number => f.clientHeight)).toBeLessThanOrEqual(
+    162,
+  );
   for (let i = 1; i <= 3; i++) {
     await activate('Show more');
     await expect(current.locator('article')).toHaveCount(Math.min(20, (i + 1) * 5) + 1);
   }
   const art = await page
     .locator('article svg')
-    .evaluateAll((nodes) => Array.from(new Set(nodes.map((n) => n.outerHTML))));
+    .evaluateAll((nodes): string[] => Array.from(new Set(nodes.map((n): string => n.outerHTML))));
   expect(art.length).toBeGreaterThanOrEqual(7);
   const gallery = await page.context().newPage();
   await gallery.setContent('<style>svg{width:300px}</style>' + art.join(''));
   await gallery.screenshot({ path: test.info().outputPath('activities.png'), fullPage: true });
   await gallery.close();
-  await page.evaluate(() => (document.body.style.fontSize = '24px'));
+  await page.evaluate((): string => (document.body.style.fontSize = '24px'));
   await page.setViewportSize({ width: 320, height: 480 });
-  expect(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(
+    await page.locator('main').evaluate((el): boolean => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
   await page.setViewportSize({ width: 375, height: 812 });
   await activate('Bonn and surroundings');
   await activate('Cancel');
-  await page.route('**/api/search', async (route) => {
+  await page.route('**/api/search', async (route): Promise<void> => {
     const response = await route.fetch();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await route.fulfill({ response }).catch(() => {});
+    await new Promise((resolve): NodeJS.Timeout => setTimeout(resolve, 500));
+    await route.fulfill({ response }).catch((): void => {});
   });
   await page.getByLabel('Your message').fill('We must bring our own meals');
   const request = page.waitForRequest('**/api/search');
@@ -379,12 +410,15 @@ test('keyboard search, card artwork, larger text and a delayed replacement', asy
   await expect(current).toContainText('previous search');
 });
 
-test('calendar and outside cancellation leave applied criteria unchanged', async ({ page }) => {
+test('calendar and outside cancellation leave applied criteria unchanged', async ({
+  page,
+}): Promise<void> => {
   let calls = 0;
-  page.on('request', (r) => {
+  page.on('request', (r): void => {
     if (r.url().endsWith('/api/search')) calls++;
   });
-  const click = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
+  const click = (name: string): Promise<void> =>
+    page.getByRole('button', { name, exact: true }).first().click();
   await page.goto('/');
   await click('Birthday');
   await click('Choose date');
@@ -411,14 +445,16 @@ test('calendar and outside cancellation leave applied criteria unchanged', async
   await expect(page.getByRole('button', { name: '18 Apr 2027', exact: true })).toBeVisible();
 });
 
-test('family discovery, card facts, held edits and a single resume', async ({ page }) => {
+test('family discovery, card facts, held edits and a single resume', async ({
+  page,
+}): Promise<void> => {
   let searches = 0;
-  page.on('request', (req) => {
+  page.on('request', (req): void => {
     if (req.url().endsWith('/api/search')) searches++;
   });
   await page.goto('/');
   const input = page.getByLabel('Your message');
-  const send = async (message: string) => {
+  const send = async (message: string): Promise<void> => {
     await input.fill(message);
     await input.press('Enter');
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();

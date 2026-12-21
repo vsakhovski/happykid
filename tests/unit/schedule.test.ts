@@ -1,3 +1,4 @@
+import type { VenueRequirement, CriterionMatch, Eligibility } from '@happykid/shared/eligibility';
 import { expect, test } from 'vitest';
 import { explorationCriteria } from '@happykid/shared/criteria';
 import { classify, type OfferingFacts } from '@happykid/shared/eligibility';
@@ -28,10 +29,17 @@ const facts: OfferingFacts = {
     catering: [],
   },
 };
-const start = (earliest: string, latest = earliest, strength = 'required') => ({
+const start = (
+  earliest: string,
+  latest = earliest,
+  strength = 'required',
+): { preferredTime: { value: { earliest: string; latest: string }; strength: string } } => ({
   preferredTime: { value: { earliest, latest }, strength },
 });
-function result(terms: Partial<OfferingFacts>, wishes: object = {}) {
+function result(
+  terms: Partial<OfferingFacts>,
+  wishes: object = {},
+): { requirements: VenueRequirement[]; matches: CriterionMatch[]; status: Eligibility } {
   const criteria = explorationCriteria.parse({
     occasion: 'birthday',
     date,
@@ -42,7 +50,7 @@ function result(terms: Partial<OfferingFacts>, wishes: object = {}) {
   return { status: classify(checks.requirements, checks.matches), ...checks };
 }
 
-test('date overrides, exact closes, split hours and fixed timetable', () => {
+test('date overrides, exact closes, split hours and fixed timetable', (): void => {
   for (const time of ['10:00', '14:00']) expect(result({}, start(time)).status).toBe('eligible');
   expect(result({}, start('11:00')).status).toBe('alternative');
   expect(result({}, start('11:00', '14:00')).status).toBe('eligible');
@@ -67,7 +75,7 @@ test('date overrides, exact closes, split hours and fixed timetable', () => {
     expect(result({}, { date: day }).status).toBe('excluded');
 });
 
-test('flexible starts must fit both confirmed windows, arrangements cannot guarantee a requested start', () => {
+test('flexible starts must fit both confirmed windows, arrangements cannot guarantee a requested start', (): void => {
   const flexible: Partial<OfferingFacts> = {
     sessions: { mode: 'flexible', windows: { sun: [['11:00', '15:30']] } },
   };
@@ -92,7 +100,7 @@ test('flexible starts must fit both confirmed windows, arrangements cannot guara
   ).toBe('eligible');
 });
 
-test('Europe/Berlin skips nonexistent starts, flags repeated starts and counts elapsed time', () => {
+test('Europe/Berlin skips nonexistent starts, flags repeated starts and counts elapsed time', (): void => {
   const night: OfferingFacts = {
     ...facts,
     offer: { id: 'o', venue_id: 'v', duration_minutes: 120 },

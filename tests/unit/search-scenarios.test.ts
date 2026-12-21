@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { test, expect } from 'vitest';
 import { readFixtures, fixtureTime } from '../../apps/api/src/catalog/fixtures.js';
 import { prepareOfferings } from '../../apps/api/src/catalog/evidence.js';
@@ -11,8 +12,8 @@ const base = {
   location: { kind: 'city', placeId: 'fixture:bonn:city' },
 };
 const facts = prepareOfferings(await readFixtures(), fixtureTime);
-const clay = facts.find((f) => f.offer.id.endsWith('clay:party'))!;
-function item(input: object, f: OfferingFacts = clay) {
+const clay = defined(facts.find((f): boolean => f.offer.id.endsWith('clay:party')));
+function item(input: object, f: OfferingFacts = clay): Item {
   const c = explorationCriteria.parse({ ...base, ...input });
   const row: Item = {
     facts: f,
@@ -25,7 +26,10 @@ function item(input: object, f: OfferingFacts = clay) {
 }
 const count = { childCount: 6, adultCount: 4 };
 const cap = { basis: 'total', strength: 'required', amountMinor: 25000 };
-const time = (at: string, strength = 'preferred') => ({
+const time = (
+  at: string,
+  strength = 'preferred',
+): { preferredTime: { strength: string; value: { earliest: string; latest: string } } } => ({
   preferredTime: { strength, value: { earliest: at, latest: at } },
 });
 const cases: [string, object, string, number?][] = [
@@ -62,19 +66,19 @@ const cases: [string, object, string, number?][] = [
     'needsConfirmation',
   ],
 ];
-test.each(cases)('%s', (_, input, status, value) => {
+test.each(cases)('%s', (_, input, status, value): void => {
   const row = item(input);
   expect(row.result.eligibility).toBe(status);
   if (value !== undefined) expect(row.score).toBeCloseTo(value);
 });
-test('importance changes the trade-off and legacy food requirements remain advisory', () => {
+test('importance changes the trade-off and legacy food requirements remain advisory', (): void => {
   const alternative = structuredClone(clay);
   alternative.offer.food_policy = { outsideMeals: false };
   alternative.offer.price_rules = [{ basis: 'package', amount: 27000 }];
   const expensive = structuredClone(clay);
   expensive.offer.price_rules = [{ basis: 'package', amount: 30000 }];
-  const search = (strength: string) =>
-    [expensive, alternative].map((f) =>
+  const search = (strength: string): Item[] =>
+    [expensive, alternative].map((f): Item =>
       item(
         {
           ...count,
@@ -88,7 +92,7 @@ test('importance changes the trade-off and legacy food requirements remain advis
   expect(order(search('important'))[0]?.facts).toBe(expensive);
   expect(search('required')[1]?.result.eligibility).toBe('eligible');
 });
-test('overlapping guidance, different group composition and flexible hours', () => {
+test('overlapping guidance, different group composition and flexible hours', (): void => {
   const f = {
     ...clay,
     guidance: { min: 9, max: 12 },
@@ -97,8 +101,8 @@ test('overlapping guidance, different group composition and flexible hours', () 
       windows: { sun: [['11:00', '14:00'] as [string, string]] },
     },
   };
-  expect(item({ childAges: [7, 10, 10] }, f).score!).toBeGreaterThan(
-    item({ childAges: [7, 7, 10] }, f).score!,
+  expect(defined(item({ childAges: [7, 10, 10] }, f).score)).toBeGreaterThan(
+    defined(item({ childAges: [7, 7, 10] }, f).score),
   );
   expect(item(time('11:15'), f).score).toBe(1);
 });

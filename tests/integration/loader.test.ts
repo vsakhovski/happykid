@@ -1,3 +1,6 @@
+import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
+import type { Attributes } from '@opentelemetry/api';
+import { defined } from '@happykid/shared/defined';
 import type pg from 'pg';
 import { expect, test, vi } from 'vitest';
 import http from 'node:http';
@@ -15,8 +18,8 @@ import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { withCatalog } from './catalog-db.js';
 import { fixtureEmbeddings } from '../../apps/api/src/catalog/embeddings.js';
 
-test('fixture summaries, metrics and traces stay offline and omit rejected values and catalog content', () =>
-  withCatalog(async (db) => {
+test('fixture summaries, metrics and traces stay offline and omit rejected values and catalog content', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const traces = new InMemorySpanExporter();
     const metrics = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
     const reader = new PeriodicExportingMetricReader({ exporter: metrics });
@@ -27,7 +30,7 @@ test('fixture summaries, metrics and traces stay offline and omit rejected value
       spanProcessors: [new SimpleSpanProcessor(traces)],
     });
     sdk.start();
-    const forbid = () => {
+    const forbid = (): never => {
       throw Error('unexpected network request');
     };
     const requests = [
@@ -37,14 +40,16 @@ test('fixture summaries, metrics and traces stay offline and omit rejected value
     ];
     try {
       const data = await readFixtures();
-      const success = await reportLoad(() => loadFixtures(db, data));
+      const success = await reportLoad((): ReturnType<typeof loadFixtures> =>
+        loadFixtures(db, data),
+      );
       expect(success).toMatchObject({
         outcome: 'success',
         costEurCents: 0,
         externalProviderCalls: 0,
         embeddings: { generated: 20, covered: 20, pending: 0 },
       });
-      const invalid = await reportLoad(() =>
+      const invalid = await reportLoad((): ReturnType<typeof loadFixtures> =>
         loadFixtures(db, { ...data, venues: [{ ...data.venues[0], location: ['SECRET', 51] }] }),
       );
       expect(invalid).toMatchObject({
@@ -52,18 +57,18 @@ test('fixture summaries, metrics and traces stay offline and omit rejected value
         reason: 'invalid_field',
         field: 'venues.0.location',
       });
-      const databaseError = await reportLoad(async () => {
+      const databaseError = await reportLoad(async (): Promise<never> => {
         throw Error('postgresql://SECRET');
       });
       await reader.forceFlush();
       const spans = traces.getFinishedSpans();
-      expect(spans[0]!.attributes['job.id']).toBe(success.runId);
+      expect(defined(spans[0]).attributes['job.id']).toBe(success.runId);
       const exported = JSON.stringify([
         success,
         invalid,
         databaseError,
         metrics.getMetrics(),
-        spans.map((s) => [s.attributes, s.events]),
+        spans.map((s): (Attributes | TimedEvent[])[] => [s.attributes, s.events]),
       ]);
       for (const name of [
         'catalog.load.duration',
@@ -75,15 +80,17 @@ test('fixture summaries, metrics and traces stay offline and omit rejected value
       }
       for (const value of [
         'SECRET',
-        data.venues[0]!.description!,
-        data.venues[0]!.name,
-        JSON.stringify(data.venues[0]!.location),
+        defined(defined(data.venues[0]).description),
+        defined(data.venues[0]).name,
+        JSON.stringify(defined(data.venues[0]).location),
         '[0.95,0.2',
         'demo.invalid',
       ])
         expect(exported).not.toContain(value);
-      traces.export = (_, cb) => cb({ code: 1, error: Error('offline') });
-      expect((await reportLoad(() => loadFixtures(db))).outcome).toBe('success');
+      traces.export = (_, cb): void => cb({ code: 1, error: Error('offline') });
+      expect(
+        (await reportLoad((): ReturnType<typeof loadFixtures> => loadFixtures(db))).outcome,
+      ).toBe('success');
       for (const request of requests) expect(request).not.toHaveBeenCalled();
     } finally {
       vi.restoreAllMocks();
@@ -91,14 +98,14 @@ test('fixture summaries, metrics and traces stay offline and omit rejected value
     }
   }));
 
-test('a failed batch and invalid vector preserve publication and are retried on the next load', () =>
-  withCatalog(async (db) => {
+test('a failed batch and invalid vector preserve publication and are retried on the next load', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const provider = fixtureEmbeddings();
     let batch = 0;
-    const summary = await reportLoad(() =>
+    const summary = await reportLoad((): ReturnType<typeof loadFixtures> =>
       loadFixtures(db, undefined, {
         ...provider,
-        embed: async (texts) => {
+        embed: async (texts): Promise<(number[] | undefined)[]> => {
           if (++batch === 1) throw Error('provider offline');
           const result = await provider.embed(texts);
           result[0] = [1];
@@ -117,7 +124,7 @@ test('a failed batch and invalid vector preserve publication and are retried on 
     expect((await loadFixtures(db)).embeddings).toMatchObject({ generated: 0, reused: 20 });
   }));
 
-async function snapshot(db: pg.PoolClient) {
+async function snapshot(db: pg.PoolClient): Promise<unknown[]> {
   const result = [];
   for (const name of ['places', 'venues', 'offerings', 'sources', 'evidence', 'venue_embeddings']) {
     const { rows } = await db.query(
@@ -128,8 +135,8 @@ async function snapshot(db: pg.PoolClient) {
   return result;
 }
 
-test('replays the baseline, repairs edits, drops obsolete fixtures and preserves unrelated data', () =>
-  withCatalog(async (db) => {
+test('replays the baseline, repairs edits, drops obsolete fixtures and preserves unrelated data', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await db.query(
       `INSERT INTO sources (id,canonical_url,language) VALUES ('outside','https://outside.invalid/','en')`,
     );
@@ -153,28 +160,28 @@ test('replays the baseline, repairs edits, drops obsolete fixtures and preserves
     ]);
   }));
 
-test('bad input and a mid-import collision leave the entire prior state intact', () =>
-  withCatalog(async (db) => {
+test('bad input and a mid-import collision leave the entire prior state intact', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const data = await readFixtures();
     await loadFixtures(db, data);
     await db.query(
       "INSERT INTO sources (id,canonical_url,language) VALUES ('outside','https://outside.invalid/','en')",
     );
     const initial = await snapshot(db);
-    const original = data.venues[0]!.id;
-    data.venues[0]!.id = 'outside';
+    const original = defined(data.venues[0]).id;
+    defined(data.venues[0]).id = 'outside';
     await expect(loadFixtures(db, data)).rejects.toThrow('ownership');
-    data.venues[0]!.id = original;
-    data.venues[0]!.street_address = 'Edited address';
-    data.sources[0]!.canonical_url = 'https://outside.invalid/';
+    defined(data.venues[0]).id = original;
+    defined(data.venues[0]).street_address = 'Edited address';
+    defined(data.sources[0]).canonical_url = 'https://outside.invalid/';
     await expect(loadFixtures(db, data)).rejects.toMatchObject({ code: '23505' });
     expect(await snapshot(db)).toEqual(initial);
     await loadFixtures(db);
     expect(await snapshot(db)).toEqual(initial);
   }));
 
-test('overlap fails before writes, releases the lock and refuses an incomplete schema', () =>
-  withCatalog(async (db, other) => {
+test('overlap fails before writes, releases the lock and refuses an incomplete schema', (): Promise<void> =>
+  withCatalog(async (db, other): Promise<void> => {
     await other.query('SELECT pg_advisory_lock($1)', [fixtureLock]);
     try {
       await expect(loadFixtures(db)).rejects.toThrow('busy');

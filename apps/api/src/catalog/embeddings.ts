@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { readFile } from 'node:fs/promises';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -5,7 +6,11 @@ import { fixturePrefix, fixtureTime, normalizeDescription } from './fixtures.js'
 
 const dimensions = 1536;
 const batchSize = 16;
+/**
+ * Supplies compatible description and query vectors.
+ */
 export interface EmbeddingProvider {
+  /** Stable identifier of the vector model. */
   modelId: string;
   embed(texts: string[]): Promise<(number[] | undefined)[]>;
 }
@@ -14,30 +19,41 @@ const vectors = z.record(z.string(), z.array(z.number()).min(1).max(dimensions))
 const responses = z.strictObject({ descriptions: vectors, queries: vectors });
 
 // The JSON stores leading components only. Every remaining component is zero.
+/**
+ * Read deterministic vectors without contacting a provider.
+ *
+ * @returns Fixture embedding provider.
+ */
 export function fixtureEmbeddings(): EmbeddingProvider {
   let matches: Map<string, number[]> | undefined;
   return {
     modelId: 'fixture-v1',
-    async embed(texts) {
+    async embed(texts): Promise<(number[] | undefined)[]> {
       if (!matches) {
         const input = JSON.parse(await readFile('database/fixtures/embeddings.json', 'utf8'));
         const { descriptions, queries } = responses.parse(input);
         matches = new Map(Object.entries({ ...descriptions, ...queries }));
       }
-      return texts.map((text) => {
-        const prefix = matches!.get(normalizeDescription(text));
-        return prefix && prefix.concat(Array(dimensions - prefix.length).fill(0));
+      return texts.map((text): number[] | undefined => {
+        const prefix = defined(matches).get(normalizeDescription(text));
+        return prefix?.concat(Array(dimensions - prefix.length).fill(0));
       });
     },
   };
 }
 
+/**
+ * Check vector dimensions and numeric validity.
+ *
+ * @param value - Input value to process.
+ * @returns Whether the vector can be stored.
+ */
 export function validVector(value: unknown): value is number[] {
   return (
     Array.isArray(value) &&
     value.length === dimensions &&
-    value.every((n) => typeof n === 'number' && Number.isFinite(Math.fround(n))) &&
-    value.some((n) => Math.fround(n) !== 0)
+    value.every((n): boolean => typeof n === 'number' && Number.isFinite(Math.fround(n))) &&
+    value.some((n): boolean => Math.fround(n) !== 0)
   );
 }
 
@@ -45,7 +61,24 @@ type Candidate = { id: string; description: string; description_hash: string };
 
 // Keep provider calls outside transactions. One statement locks and rechecks just the
 // matching venues, so a concurrent edit or archival wins over a delayed response.
-export async function backfill(client: pg.PoolClient, provider: EmbeddingProvider) {
+/**
+ * Refresh missing vectors while checking for concurrent changes.
+ *
+ * @param client - Database session.
+ * @param provider - Provider for this operation.
+ * @returns Embedding coverage and write counts.
+ */
+export async function backfill(
+  client: pg.PoolClient,
+  provider: EmbeddingProvider,
+): Promise<{
+  generated: number;
+  failed: number;
+  discarded: number;
+  covered: number;
+  pending: number;
+  reused: number;
+}> {
   let cursor = '';
   let generated = 0;
   let failed = 0;
@@ -61,10 +94,10 @@ export async function backfill(client: pg.PoolClient, provider: EmbeddingProvide
       [fixturePrefix, cursor, provider.modelId, batchSize],
     );
     if (!rows.length) break;
-    cursor = rows.at(-1)!.id;
+    cursor = defined(rows.at(-1)).id;
     let results;
     try {
-      results = await provider.embed(rows.map((row) => row.description));
+      results = await provider.embed(rows.map((row): string => row.description));
     } catch {
       failed += rows.length;
       continue;
@@ -73,11 +106,16 @@ export async function backfill(client: pg.PoolClient, provider: EmbeddingProvide
       failed += rows.length;
       continue;
     }
-    const ready = rows.flatMap(({ id, description_hash }, i) => {
-      const vector = results[i];
-      if (!validVector(vector)) return [];
-      return [{ id, description_hash, embedding: JSON.stringify(vector.map(Math.fround)) }];
-    });
+    const ready = rows.flatMap(
+      (
+        { id, description_hash },
+        i,
+      ): { id: string; description_hash: string; embedding: string }[] => {
+        const vector = results[i];
+        if (!validVector(vector)) return [];
+        return [{ id, description_hash, embedding: JSON.stringify(vector.map(Math.fround)) }];
+      },
+    );
     failed += rows.length - ready.length;
     if (!ready.length) continue;
     const saved = await client.query(
@@ -95,8 +133,8 @@ export async function backfill(client: pg.PoolClient, provider: EmbeddingProvide
       WHERE venue_embeddings.description_hash IS DISTINCT FROM EXCLUDED.description_hash`,
       [JSON.stringify(ready), provider.modelId, fixtureTime],
     );
-    generated += saved.rowCount!;
-    discarded += ready.length - saved.rowCount!;
+    generated += defined(saved.rowCount);
+    discarded += ready.length - defined(saved.rowCount);
   }
 
   const {

@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { randomUUID } from 'node:crypto';
 import { metrics, trace, context, SpanKind, SpanStatusCode, type Span } from '@opentelemetry/api';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -22,13 +23,13 @@ type Options = {
   sink?: { write: (message: string) => void };
 };
 
-async function boundedCheck(check: Options['check']) {
+async function boundedCheck(check: Options['check']): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
       Promise.resolve().then(check),
-      new Promise<false>((resolve) => {
-        timer = setTimeout(() => resolve(false), 2000);
+      new Promise<false>((resolve): void => {
+        timer = setTimeout((): void => resolve(false), 2000);
       }),
     ]);
   } catch {
@@ -38,6 +39,12 @@ async function boundedCheck(check: Options['check']) {
   }
 }
 
+/**
+ * Register planner routes with injected services and telemetry.
+ *
+ * @param options - Injected services and logging options.
+ * @returns Configured Fastify application.
+ */
 export function buildApp({
   planning,
   radius,
@@ -46,19 +53,19 @@ export function buildApp({
   lookup,
   level = 'info',
   sink,
-}: Options) {
+}: Options): import('fastify').FastifyInstance {
   const app = Fastify({
     logger: { level, stream: sink },
     logController: new Fastify.LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
-    genReqId: () => randomUUID(),
+    genReqId: (): `${string}-${string}-${string}-${string}-${string}` => randomUUID(),
   });
   const spans = new WeakMap<FastifyRequest, Span>();
   const tracer = trace.getTracer('happykid-api');
   const duration = metrics
     .getMeter('happykid-api')
     .createHistogram('http.server.request.duration', { unit: 's' });
-  app.addHook('onRequest', async (request, reply) => {
+  app.addHook('onRequest', async (request, reply): Promise<void> => {
     reply.header('X-Request-Id', request.id).header('Cache-Control', 'no-store');
     const route = request.routeOptions.url ?? 'unmatched';
     spans.set(
@@ -69,7 +76,7 @@ export function buildApp({
       }),
     );
   });
-  app.addHook('onResponse', async (request, reply) => {
+  app.addHook('onResponse', async (request, reply): Promise<void> => {
     const span = spans.get(request);
     const ids = span?.spanContext();
     const route = request.routeOptions.url ?? 'unmatched';
@@ -95,36 +102,42 @@ export function buildApp({
       'http.completed',
     );
   });
-  app.post('/api/plan', async (request, reply) => {
-    const parsed = planRequest.safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ code: 'invalid_plan' });
-    try {
-      if (
-        planning?.mode === 'live' &&
-        !['http://127.0.0.1:4200', 'http://localhost:4200'].includes(request.headers.origin ?? '')
-      )
-        return reply.code(403).send({ code: 'invalid_origin' });
-      if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
-      return planResponse.parse(
-        await interpret(
-          parsed.data,
-          (query) =>
-            lookup
-              ? lookup(query, spans.get(request))
-              : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
-          planning?.interpret,
-        ),
-      );
-    } catch {
-      return reply.code(503).send({ code: 'planning_unavailable' });
-    }
-  });
-  app.post('/api/search', async (request, reply) => {
+  app.post(
+    '/api/plan',
+    async (request, reply): Promise<import('@happykid/shared/planning').PlanResponse> => {
+      const parsed = planRequest.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ code: 'invalid_plan' });
+      try {
+        if (
+          planning?.mode === 'live' &&
+          !['http://127.0.0.1:4200', 'http://localhost:4200'].includes(request.headers.origin ?? '')
+        )
+          return reply.code(403).send({ code: 'invalid_origin' });
+        if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
+        return planResponse.parse(
+          await interpret(
+            parsed.data,
+            (query): Promise<import('@happykid/shared/geography').PlaceResolution> =>
+              lookup
+                ? lookup(query, spans.get(request))
+                : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
+            planning?.interpret,
+          ),
+        );
+      } catch {
+        return reply.code(503).send({ code: 'planning_unavailable' });
+      }
+    },
+  );
+  app.post('/api/search', async (request, reply): Promise<never> => {
     const parsed = searchRequest.safeParse(request.body);
     if (!parsed.success) {
-      const issues = parsed.error.issues.map((i) => ({ field: i.path.join('.'), code: i.code }));
+      const issues = parsed.error.issues.map((i): { field: string; code: string } => ({
+        field: i.path.join('.'),
+        code: i.code,
+      }));
       return reply
-        .code(issues.every((i) => i.field.startsWith('criteria.')) ? 422 : 400)
+        .code(issues.every((i): boolean => i.field.startsWith('criteria.')) ? 422 : 400)
         .send({ code: 'invalid_search', issues });
     }
     try {
@@ -147,23 +160,26 @@ export function buildApp({
     }
     return reply.code(503).send({ code: 'search_unavailable' });
   });
-  app.get('/health/live', async () => live.parse({ status: 'ok' }));
-  app.get('/api/places', async (request, reply) => {
-    const parsed = placeQuery.safeParse(request.query);
-    if (!parsed.success) return reply.code(400).send({ code: 'invalid_query', field: 'q' });
-    try {
-      if (lookup) {
-        const result = await lookup(parsed.data.q, spans.get(request));
-        if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
-        return result;
+  app.get('/health/live', async (): Promise<{ status: 'ok' }> => live.parse({ status: 'ok' }));
+  app.get(
+    '/api/places',
+    async (request, reply): Promise<import('@happykid/shared/geography').PlaceResolution> => {
+      const parsed = placeQuery.safeParse(request.query);
+      if (!parsed.success) return reply.code(400).send({ code: 'invalid_query', field: 'q' });
+      try {
+        if (lookup) {
+          const result = await lookup(parsed.data.q, spans.get(request));
+          if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
+          return result;
+        }
+      } catch (error) {
+        if (!databaseUnavailable(error)) throw error;
       }
-    } catch (error) {
-      if (!databaseUnavailable(error)) throw error;
-    }
-    return reply.code(503).send({ code: 'places_unavailable' });
-  });
-  app.get('/health/ready', async (req, reply) => {
-    const parent = spans.get(req)!;
+      return reply.code(503).send({ code: 'places_unavailable' });
+    },
+  );
+  app.get('/health/ready', async (req, reply): Promise<import('@happykid/shared').Readiness> => {
+    const parent = defined(spans.get(req));
     const span = tracer.startSpan(
       'database.readiness',
       {},
@@ -181,7 +197,7 @@ export function buildApp({
       planningMode: planning?.mode,
     });
   });
-  app.setErrorHandler((error, req, reply) => {
+  app.setErrorHandler((error, req, reply): import('fastify').FastifyReply => {
     if (
       req.url === '/api/search' &&
       error instanceof Error &&

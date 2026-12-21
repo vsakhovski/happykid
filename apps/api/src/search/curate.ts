@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { z } from 'zod';
 import { config, type Item } from './rank.js';
 import { metrics } from '@opentelemetry/api';
@@ -5,15 +6,22 @@ import { metrics } from '@opentelemetry/api';
 const meter = metrics.getMeter('happykid-api');
 export const duration = meter.createHistogram('search.duration', { unit: 's' });
 export const outcomes = meter.createHistogram('search.count');
-export async function bounded<T>(operation: string, fn: () => Promise<T>) {
+/**
+ * Limit optional provider work and measure its outcome.
+ *
+ * @param operation - Telemetry operation name.
+ * @param fn - Asynchronous provider call.
+ * @returns Provider value or undefined on failure.
+ */
+export async function bounded<T>(operation: string, fn: () => Promise<T>): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const start = performance.now();
   let outcome = 'fallback';
   try {
     const value = await Promise.race([
       fn(),
-      new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), config.timeout);
+      new Promise<undefined>((resolve): void => {
+        timer = setTimeout((): void => resolve(undefined), config.timeout);
       }),
     ]);
     if (value !== undefined) outcome = 'success';
@@ -38,8 +46,13 @@ const selection = z.strictObject({
     )
     .length(3),
 });
-type Candidate = ReturnType<typeof candidate>;
-function candidate(i: Item) {
+type Candidate = Pick<Item, 'description' | 'title' | 'format'> &
+  Pick<Item['result'], 'matches' | 'requirements' | 'price'> & {
+    offeringId: string;
+    evidenceId?: string;
+    food: Item['facts']['offer']['food_policy'];
+  };
+function candidate(i: Item): Candidate {
   return {
     offeringId: i.result.offeringId,
     description: i.description,
@@ -61,7 +74,7 @@ const angles = new Map(
     ['music', 'Perform a concert together'],
     ['orbit', 'Explore the planets'],
     ['edge', 'Paint a personal tote bag'],
-  ].map(([id, label]) => ['fixture:bonn:' + id + ':party', label!]),
+  ].map(([id, label]): [string, string] => ['fixture:bonn:' + id + ':party', defined(label)]),
 );
 const titles = new Map([
   ['fixture:bonn:clay:party', 'Paint a pottery keepsake'],
@@ -69,19 +82,36 @@ const titles = new Map([
   ['fixture:bonn:orbit:party', 'Planet explorers'],
   ['fixture:bonn:edge:party', 'Paint a tote bag'],
 ]);
-const recorded: Curator = async (input) => ({
+const recorded: Curator = async (input): Promise<unknown> => ({
   picks: [...angles]
-    .filter(([id]) => input.some((c) => c.offeringId === id))
+    .filter(([id]): boolean => input.some((c): boolean => c.offeringId === id))
     .slice(0, 3)
-    .map(([offeringId, angle]) => ({
-      offeringId,
-      angle,
-      reasonCodes: ['description'],
-      evidenceIds: [input.find((c) => c.offeringId === offeringId)!.evidenceId],
-    })),
+    .map(
+      ([offeringId, angle]): {
+        offeringId: string;
+        angle: string;
+        reasonCodes: string[];
+        evidenceIds: (string | undefined)[];
+      } => ({
+        offeringId,
+        angle,
+        reasonCodes: ['description'],
+        evidenceIds: [defined(input.find((c): boolean => c.offeringId === offeringId)).evidenceId],
+      }),
+    ),
 });
 
-export async function curate(rows: Item[], provider = recorded) {
+/**
+ * Validate featured choices against close candidates.
+ *
+ * @param rows - Ranked offers.
+ * @param provider - Provider for this operation.
+ * @returns Approved picks or an empty list.
+ */
+export async function curate(
+  rows: Item[],
+  provider = recorded,
+): Promise<z.infer<typeof selection>['picks']> {
   const seen = new Set<string>();
   const list: Item[] = [];
   for (const row of rows) {
@@ -90,30 +120,33 @@ export async function curate(rows: Item[], provider = recorded) {
     list.push(row);
     if (list.length === config.limit) break;
   }
-  if (list.length < 4 || list[2]!.group !== list[3]!.group) return [];
+  if (list.length < 4 || defined(list[2]).group !== defined(list[3]).group) return [];
   return (
-    (await bounded('curation', async () => {
-      const parsed = selection.safeParse(await provider(list.map(candidate)));
-      if (parsed.success) {
-        const picks = parsed.data.picks;
-        if (
-          new Set(picks.map((p) => p.offeringId)).size === 3 &&
-          picks.every((p, n) => {
-            const i = list.find((x) => x.result.offeringId === p.offeringId);
-            return (
-              i &&
-              i.group === list[n]!.group &&
-              i.descriptionId === p.evidenceIds[0] &&
-              titles.get(p.offeringId) === i.title &&
-              angles.get(p.offeringId) === p.angle &&
-              i.confidence! >= list[n]!.confidence!
-            );
-          })
-        )
-          return picks;
-      }
-      outcomes.record(1, { kind: 'invalid_selection' });
-      return undefined;
-    })) ?? []
+    (await bounded(
+      'curation',
+      async (): Promise<z.infer<typeof selection>['picks'] | undefined> => {
+        const parsed = selection.safeParse(await provider(list.map(candidate)));
+        if (parsed.success) {
+          const picks = parsed.data.picks;
+          if (
+            new Set(picks.map((p): string => p.offeringId)).size === 3 &&
+            picks.every((p, n): boolean | undefined => {
+              const i = list.find((x): boolean => x.result.offeringId === p.offeringId);
+              return (
+                i &&
+                i.group === defined(list[n]).group &&
+                i.descriptionId === p.evidenceIds[0] &&
+                titles.get(p.offeringId) === i.title &&
+                angles.get(p.offeringId) === p.angle &&
+                defined(i.confidence) >= defined(defined(list[n]).confidence)
+              );
+            })
+          )
+            return picks;
+        }
+        outcomes.record(1, { kind: 'invalid_selection' });
+        return undefined;
+      },
+    )) ?? []
   );
 }

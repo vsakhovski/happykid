@@ -5,7 +5,9 @@ import type { loadFixtures } from './load.js';
 
 type Summary = Awaited<ReturnType<typeof loadFixtures>>;
 
-function failure(error: unknown) {
+function failure(
+  error: unknown,
+): { reason: string; field: string | undefined } | { reason: string; field?: undefined } {
   if (error instanceof FixtureError) return { reason: error.reason, field: error.field };
   if (error instanceof SyntaxError) return { reason: 'invalid_json' };
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
@@ -16,7 +18,25 @@ function failure(error: unknown) {
 }
 
 // Return one bounded event. Never serialize exception messages, input records or SQL parameters.
-export async function reportLoad(run: () => Promise<Summary>) {
+/**
+ * Measure a catalog load without recording raw input.
+ *
+ * @param run - Operation to execute.
+ * @returns Bounded operational summary.
+ */
+export async function reportLoad(run: () => Promise<Summary>): Promise<
+  Partial<Summary> & {
+    event: string;
+    runId: string;
+    providerMode: string;
+    outcome: string;
+    elapsedMs: number;
+    externalProviderCalls: number;
+    costEurCents: number;
+    reason?: string;
+    field?: string;
+  }
+> {
   const started = performance.now();
   const runId = randomUUID();
   const span = trace.getTracer('happykid-catalog').startSpan('catalog.fixtures.load', {

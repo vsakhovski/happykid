@@ -1,9 +1,10 @@
+import { defined } from '@happykid/shared/defined';
 import { type PlanRequest, type PlanResponse } from '@happykid/shared/planning';
 import { eventDraft, type EventDraft } from '@happykid/shared/criteria';
 import type { PlaceResolution } from '@happykid/shared/geography';
 import { recorded, normalize, observations, type Interpreter } from './planning/recordings.js';
 
-function localDate(value: string, today: string) {
+function localDate(value: string, today: string): string | undefined {
   const key = normalize(value);
   const start = new Date(today + 'T12:00Z');
   if (['today', 'tomorrow', 'this sunday'].includes(key)) {
@@ -19,7 +20,7 @@ function localDate(value: string, today: string) {
       .split(' ')
       .indexOf(parts?.[2] ?? '') + 1;
   const iso = parts
-    ? parts[3] + '-' + String(month).padStart(2, '0') + '-' + parts[1]!.padStart(2, '0')
+    ? parts[3] + '-' + String(month).padStart(2, '0') + '-' + defined(parts[1]).padStart(2, '0')
     : key;
   return /^\d{4}-\d\d-\d\d$/.test(iso) &&
     iso >= today &&
@@ -42,6 +43,15 @@ const interests =
   );
 const bases = ['total', 'perChild', 'perParticipant'] as const;
 type Basis = (typeof bases)[number];
+/**
+ * Apply supported observations to a planner draft.
+ *
+ * @param q - Current planner request.
+ * @param lookup - Destination resolver.
+ * @param provider - Provider for this operation.
+ * @param today - Local reference date.
+ * @returns Sparse edits and the next search decision.
+ */
 export async function interpret(
   q: PlanRequest,
   lookup: (query: string) => Promise<PlaceResolution>,
@@ -78,9 +88,9 @@ export async function interpret(
         ? 'I couldn’t apply that. Try a recorded example or edit preferences below.'
         : 'Please rephrase or edit preferences below.',
     );
-  if (obs.some((x) => x.field === 'action') && obs.length > 1)
+  if (obs.some((x): boolean => x.field === 'action') && obs.length > 1)
     return unchanged('Please change the area separately.');
-  if (obs.some((x) => x.field === 'question') && obs.length > 1)
+  if (obs.some((x): boolean => x.field === 'question') && obs.length > 1)
     return unchanged('Please ask about an activity before changing the search.');
   let basis: Basis | undefined;
   let force = false;
@@ -94,7 +104,7 @@ export async function interpret(
         issues.delete('occasion');
         break;
       case 'friends':
-        if (d.occasion !== 'birthday' && !obs.some((x) => x.field === 'birthday')) break;
+        if (d.occasion !== 'birthday' && !obs.some((x): boolean => x.field === 'birthday')) break;
         d.childCount = n + 1;
         notes.push(
           'I’ve counted ' +
@@ -120,7 +130,7 @@ export async function interpret(
         break;
       case 'ages': {
         const ages = v.split(/[-,]/).map(Number);
-        d.childAges = v.includes(',') ? ages : { min: ages[0]!, max: ages.at(-1)! };
+        d.childAges = v.includes(',') ? ages : { min: defined(ages[0]), max: defined(ages.at(-1)) };
         break;
       }
       case 'date': {
@@ -152,7 +162,7 @@ export async function interpret(
           pending.places = loc.places;
           notes.push(
             loc.places.length
-              ? 'Choose ' + loc.places.map((p) => p.label).join(' or ') + '.'
+              ? 'Choose ' + loc.places.map((p): string => p.label).join(' or ') + '.'
               : 'Use a supported Bonn district, city or ZIP with its default distance.',
           );
           break;
@@ -182,7 +192,7 @@ export async function interpret(
       case 'interest': {
         if (!interests.includes(v) || /\b(no|not|avoid|never|hate)\b/i.test(quote))
           return unchanged('I can’t enforce that exclusion. Review activities below.');
-        const prev = d.interests.find((i) => i.value === v);
+        const prev = d.interests.find((i): boolean => i.value === v);
         if (!prev) d.interests.push({ value: v, strength });
         else if (strength !== 'preferred') prev.strength = strength;
         break;
@@ -198,11 +208,12 @@ export async function interpret(
         break;
       case 'budget': {
         const [amount, unit] = v.split('@');
-        if (!/^\d+([.,]\d{1,2})?$/.test(amount!)) return unchanged('Please check the amount.');
-        pending.amount = Math.round(Number(amount!.replace(',', '.')) * 100);
+        if (!/^\d+([.,]\d{1,2})?$/.test(defined(amount)))
+          return unchanged('Please check the amount.');
+        pending.amount = Math.round(Number(defined(amount).replace(',', '.')) * 100);
         pending.cap = strength === 'required';
         basis =
-          bases.find((x) => x === unit) ??
+          bases.find((x): boolean => x === unit) ??
           (q.pendingQuestion?.kind === 'groupBudget'
             ? 'total'
             : c.budget?.basis === 'flexible'
@@ -211,7 +222,7 @@ export async function interpret(
         break;
       }
       case 'basis':
-        basis = bases.find((x) => x === v);
+        basis = bases.find((x): boolean => x === v);
         break;
       case 'start': {
         if (!/^([01]\d|2[0-3])[0-5]\d$/.test(v)) {
@@ -232,7 +243,8 @@ export async function interpret(
           break;
         }
         if (foods.includes(v) && d.food) Reflect.deleteProperty(d.food, v);
-        else if (interests.includes(v)) d.interests = d.interests.filter((i) => i.value !== v);
+        else if (interests.includes(v))
+          d.interests = d.interests.filter((i): boolean => i.value !== v);
         else if (v === 'budget') {
           d.budget = null;
           delete pending.amount;
@@ -245,7 +257,7 @@ export async function interpret(
         break;
       case 'question': {
         const [field, reference = ''] = v.split('@');
-        if (['cake', 'food', 'price', 'supervision', 'time'].includes(field!))
+        if (['cake', 'food', 'price', 'supervision', 'time'].includes(defined(field)))
           r.question = {
             field: field as NonNullable<PlanResponse['question']>['field'],
             reference,
@@ -286,7 +298,7 @@ export async function interpret(
   if (
     d.birthdayChildAge != null &&
     d.childAges &&
-    obs.some((x) => x.field === 'ages') &&
+    obs.some((x): boolean => x.field === 'ages') &&
     /friends (?:are|aged)|guests (?:are|aged)/i.test(q.message)
   ) {
     const age = d.birthdayChildAge;
@@ -308,13 +320,15 @@ export async function interpret(
     if (JSON.stringify(parsed.data[k]) !== JSON.stringify(c[k]))
       Object.assign(r.patch, { [k]: parsed.data[k] });
   }
-  const missing = (['occasion', 'location', 'date'] as const).filter((k) => !d[k]);
+  const missing = (['occasion', 'location', 'date'] as const).filter((k): boolean => !d[k]);
   if (missing.length)
     notes.push(
       missing.join() === 'location,date'
         ? 'Where and when would you like to celebrate?'
         : 'Please choose ' +
-            missing.map((k) => (k === 'location' ? 'area' : k)).join(' and ') +
+            missing
+              .map((k): 'date' | 'occasion' | 'area' => (k === 'location' ? 'area' : k))
+              .join(' and ') +
             '.',
     );
   if (issues.has('date') && d.date) notes.push('Please choose one valid date.');
@@ -333,7 +347,7 @@ export async function interpret(
     (r.question ||
       r.action ||
       r.groupComposition !== undefined ||
-      Object.keys(r.patch).some((k) =>
+      Object.keys(r.patch).some((k): boolean =>
         [
           'birthdayChildAge',
           'preferredTime',

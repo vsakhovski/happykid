@@ -4,9 +4,14 @@ import { testDatabase } from '../../apps/api/src/config.js';
 import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 
 // Isolate each test, including its second connection for contention tests.
+/**
+ * Run a test against an isolated catalog session.
+ *
+ * @param run - Operation to execute.
+ */
 export async function withCatalog(
   run: (client: pg.PoolClient, other: pg.PoolClient) => Promise<void>,
-) {
+): Promise<void> {
   const pool = new pg.Pool({
     connectionString: testDatabase(),
     connectionTimeoutMillis: 3000,

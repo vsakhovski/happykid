@@ -1,3 +1,6 @@
+import type { TimedEvent } from '@opentelemetry/sdk-trace-base';
+import type { Attributes } from '@opentelemetry/api';
+import { defined } from '@happykid/shared/defined';
 import { expect, test } from 'vitest';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import {
@@ -8,19 +11,19 @@ import {
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { buildApp } from '../../apps/api/src/app.js';
 
-test('liveness survives missing migration, extension, outage and recovery', async () => {
-  let check = async () => false;
-  const app = buildApp({ level: 'silent', check: () => check() });
+test('liveness survives missing migration, extension, outage and recovery', async (): Promise<void> => {
+  let check = async (): Promise<boolean> => false;
+  const app = buildApp({ level: 'silent', check: (): Promise<boolean> => check() });
   try {
     expect((await app.inject('/health/live')).json()).toEqual({ status: 'ok' });
     expect((await app.inject('/health/ready')).statusCode).toBe(503);
-    check = async () => {
+    check = async (): Promise<never> => {
       throw Error('private database details');
     };
     const failure = await app.inject('/health/ready');
     expect(failure.json()).toEqual({ status: 'unavailable', providerMode: 'fixture' });
     expect((await app.inject('/health/live')).statusCode).toBe(200);
-    check = async () => true;
+    check = async (): Promise<true> => true;
     expect((await app.inject('/health/ready')).json()).toEqual({
       status: 'ready',
       providerMode: 'fixture',
@@ -30,8 +33,11 @@ test('liveness survives missing migration, extension, outage and recovery', asyn
   }
 });
 
-test('readiness deadline bounds an unresponsive probe', async () => {
-  const app = buildApp({ level: 'silent', check: () => new Promise(() => {}) });
+test('readiness deadline bounds an unresponsive probe', async (): Promise<void> => {
+  const app = buildApp({
+    level: 'silent',
+    check: (): Promise<boolean> => new Promise((): void => {}),
+  });
   try {
     const start = Date.now();
     expect((await app.inject('/health/ready')).statusCode).toBe(503);
@@ -41,7 +47,7 @@ test('readiness deadline bounds an unresponsive probe', async () => {
   }
 });
 
-test('correlates sanitized telemetry and ignores exporter failure', async () => {
+test('correlates sanitized telemetry and ignores exporter failure', async (): Promise<void> => {
   const logs: string[] = [];
   const traces = new InMemorySpanExporter();
   const metrics = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
@@ -53,7 +59,10 @@ test('correlates sanitized telemetry and ignores exporter failure', async () => 
     spanProcessors: [new SimpleSpanProcessor(traces)],
   });
   sdk.start();
-  const app = buildApp({ sink: { write: (msg) => logs.push(msg) }, check: async () => true });
+  const app = buildApp({
+    sink: { write: (msg): number => logs.push(msg) },
+    check: async (): Promise<true> => true,
+  });
   try {
     const res = await app.inject({
       url: '/health/ready?q=SECRET_MARKER',
@@ -65,11 +74,11 @@ test('correlates sanitized telemetry and ignores exporter failure', async () => 
     expect(res.statusCode).toBe(200);
     await reader.forceFlush();
     const spans = traces.getFinishedSpans();
-    const parent = spans.find((s) => s.name === 'GET /health/ready')!;
-    const child = spans.find((s) => s.name === 'database.readiness')!;
+    const parent = defined(spans.find((s): boolean => s.name === 'GET /health/ready'));
+    const child = defined(spans.find((s): boolean => s.name === 'database.readiness'));
     expect(child.parentSpanContext?.spanId).toBe(parent.spanContext().spanId);
     expect(logs).toHaveLength(1);
-    expect(JSON.parse(logs[0]!)).toMatchObject({
+    expect(JSON.parse(defined(logs[0]))).toMatchObject({
       reqId: res.headers['x-request-id'],
       traceId: parent.spanContext().traceId,
       spanId: parent.spanContext().spanId,
@@ -79,9 +88,13 @@ test('correlates sanitized telemetry and ignores exporter failure', async () => 
     const data = metrics.getMetrics();
     expect(JSON.stringify(data)).toContain('http.server.request.duration');
     expect(
-      JSON.stringify([logs, spans.map((s) => [s.name, s.attributes, s.events]), data]),
+      JSON.stringify([
+        logs,
+        spans.map((s): (string | Attributes | TimedEvent[])[] => [s.name, s.attributes, s.events]),
+        data,
+      ]),
     ).not.toContain('SECRET_MARKER');
-    traces.export = (_, cb) => cb({ code: 1, error: Error('test exporter offline') });
+    traces.export = (_, cb): void => cb({ code: 1, error: Error('test exporter offline') });
     expect((await app.inject('/health/ready')).statusCode).toBe(200);
   } finally {
     await app.close();

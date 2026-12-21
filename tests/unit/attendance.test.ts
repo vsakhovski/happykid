@@ -1,3 +1,5 @@
+import type { Eligibility, VenueRequirement, ReasonCode } from '@happykid/shared/eligibility';
+import { defined } from '@happykid/shared/defined';
 import { expect, test } from 'vitest';
 import type { Offering } from '@happykid/shared/catalog';
 import { explorationCriteria } from '@happykid/shared/criteria';
@@ -17,7 +19,16 @@ const offer: Partial<Offering> = {
   max_children: 10,
   supervision: { minAdults: 1 },
 };
-function check(input: object, terms = offer) {
+function check(
+  input: object,
+  terms = offer,
+): {
+  eligibility: Eligibility;
+  requirements: VenueRequirement[];
+  matches: CriterionMatch[];
+  requiredAdults: number | null;
+  adultFloor: number;
+} {
   const result = assessAttendance(
     explorationCriteria.parse({ ...base, ...input }),
     terms,
@@ -28,12 +39,14 @@ function check(input: object, terms = offer) {
   return { ...result, eligibility: classify(result.requirements, result.matches) };
 }
 
-test('missing answers leave size and age unchecked, supplied limits are inclusive', () => {
+test('missing answers leave size and age unchecked, supplied limits are inclusive', (): void => {
   const open = check({});
   expect(open.eligibility).toBe('eligible');
   expect(open.matches).toEqual([]);
   expect(
-    open.requirements.filter((r) => r.status === 'unchecked').map((r) => r.reasonCode),
+    open.requirements
+      .filter((r): boolean => r.status === 'unchecked')
+      .map((r): ReasonCode => r.reasonCode),
   ).toEqual(['admission_age', 'child_capacity', 'supervision']);
   for (const childCount of [6, 10]) expect(check({ childCount }).eligibility).toBe('eligible');
   for (const input of [
@@ -58,16 +71,17 @@ test('missing answers leave size and age unchecked, supplied limits are inclusiv
   expect(check({ childAges: [6, 12] }).eligibility).toBe('eligible');
 });
 
-test('both climbing packages require supervising adults to stay and respect total capacity', async () => {
+test('both climbing packages require supervising adults to stay and respect total capacity', async (): Promise<void> => {
   const data = await readFixtures();
   const climbing = data.offerings.filter(
-    (o) => !o.id.endsWith(':visit') && o.venue_id === 'fixture:bonn:climb',
+    (o): boolean => !o.id.endsWith(':visit') && o.venue_id === 'fixture:bonn:climb',
   );
   expect(climbing).toHaveLength(2);
   for (const item of climbing) {
     expect(item.supervision).toEqual({ childrenPerAdult: 5, adultsMayLeave: false });
     expect(
-      data.evidence.find((e) => e.offering_id === item.id && e.fact_key === 'identity')?.excerpt,
+      data.evidence.find((e): boolean => e.offering_id === item.id && e.fact_key === 'identity')
+        ?.excerpt,
     ).toContain('One supervising adult per five children must stay');
     const unresolved = check({ childCount: 10, occasion: 'groupActivity' }, item);
     expect(unresolved.requiredAdults).toBe(2);
@@ -81,7 +95,7 @@ test('both climbing packages require supervising adults to stay and respect tota
       }),
     );
   }
-  const group = climbing.find((o) => o.id.endsWith(':group'))!;
+  const group = defined(climbing.find((o): boolean => o.id.endsWith(':group')));
   expect(check({ occasion: 'groupActivity', childCount: 4 }, group)).toMatchObject({
     requiredAdults: 1,
     adultFloor: 4,
@@ -109,7 +123,7 @@ test('both climbing packages require supervising adults to stay and respect tota
   ).toBe(3);
 });
 
-test('a known hard conflict takes precedence over missing facts and preferences never exclude', () => {
+test('a known hard conflict takes precedence over missing facts and preferences never exclude', (): void => {
   const incomplete = check({}, { ...offer, supervision: undefined });
   expect(incomplete.eligibility).toBe('eligible');
   expect(check({ adultCount: 0 }, { ...offer, supervision: undefined }).eligibility).toBe(

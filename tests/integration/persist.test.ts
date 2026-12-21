@@ -3,8 +3,8 @@ import { fixtureTime, parseFixtures, readFixtures } from '../../apps/api/src/cat
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
 import { withCatalog } from './catalog-db.js';
 
-test('parameterized catalog rows round-trip points, arrays, JSON, dates and unknowns', () =>
-  withCatalog(async (db) => {
+test('parameterized catalog rows round-trip points, arrays, JSON, dates and unknowns', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const data = parseFixtures({
       places: [
         {
@@ -74,21 +74,21 @@ test('parameterized catalog rows round-trip points, arrays, JSON, dates and unkn
     ]);
   }));
 
-test('fixture points preserve the 10 km boundary and venue history in PostGIS', () =>
-  withCatalog(async (db) => {
+test('fixture points preserve the 10 km boundary and venue history in PostGIS', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     const { rows } = await db.query(`SELECT ST_Distance(location,reference_point) AS metres,
     ST_DWithin(location,reference_point,10000) AS within, admin_place_id
     FROM venues v CROSS JOIN places p WHERE p.id='fixture:bonn:53111'
     AND v.id IN ('fixture:bonn:maze','fixture:bonn:edge','fixture:bonn:far','fixture:bonn:kite')
     ORDER BY metres`);
-    expect(rows.map((r) => [r.metres, r.within])).toEqual([
+    expect(rows.map((r): unknown[] => [r.metres, r.within])).toEqual([
       [9999, true],
       [10000, true],
       [10001, false],
       [12500, false],
     ]);
-    expect(rows.every((r) => r.admin_place_id === 'fixture:bonn:city')).toBe(true);
+    expect(rows.every((r): boolean => r.admin_place_id === 'fixture:bonn:city')).toBe(true);
     const history =
       await db.query(`SELECT old.normalized_value AS before, current.normalized_value AS after
     FROM evidence old JOIN evidence current ON old.superseded_by_id=current.id`);

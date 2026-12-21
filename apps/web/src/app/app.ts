@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { Component, signal, ViewChild, type ElementRef, type OnInit } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { readiness, type Readiness } from '@happykid/shared';
@@ -11,11 +12,21 @@ import { strengths, badges, clearBadge, type Group, type Badge } from './planner
 import { search, post } from './search-client';
 
 interface Turn {
+  /** Text displayed in the conversation. */
   message: string;
+  /** Whether the parent wrote this turn. */
   user?: boolean;
+  /** Snapshot of applied preferences. */
   summary?: string;
+  /** Whether this turn hosts the active results. */
   current?: boolean;
 }
+/**
+ * Coordinates conversation, preferences and current results.
+ *
+ * @example
+ * `<hk-root />`
+ */
 @Component({
   host: { '(window:resize)': 'resize()' },
   selector: 'hk-root',
@@ -24,7 +35,7 @@ interface Turn {
 })
 export class App implements OnInit {
   @ViewChild(Editor) editor?: Editor;
-  editorKey(e: KeyboardEvent) {
+  editorKey(e: KeyboardEvent): void {
     if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       this.editor?.accept();
@@ -35,18 +46,18 @@ export class App implements OnInit {
   mode = 'fixture';
   composition?: PlanRequest['groupComposition'];
   showOther = false;
-  get paused() {
+  get paused(): boolean {
     return this.pending?.kind === 'resolve' && this.pending.missing.length > 0;
   }
-  get problems() {
+  get problems(): ('date' | 'location' | 'occasion' | 'budget' | 'time')[] {
     return this.pending?.kind === 'resolve' ? this.pending.missing : [];
   }
-  answerBasis(unit: string) {
+  answerBasis(unit: string): void {
     const p = this.pending;
     if (p?.kind !== 'resolve' || p.amount == null) return;
     const amountMinor = p.amount;
     delete p.amount;
-    p.missing = p.missing.filter((k) => k !== 'budget');
+    p.missing = p.missing.filter((k): boolean => k !== 'budget');
     if (!p.missing.length) this.pending = undefined;
     this.change({
       area: this.area,
@@ -61,7 +72,7 @@ export class App implements OnInit {
       },
     });
   }
-  cancelChange() {
+  cancelChange(): void {
     this.stop();
     this.pending = undefined;
     if (this.ready && (this.stale || !this.result())) void this.find();
@@ -91,16 +102,16 @@ export class App implements OnInit {
   away = false;
   retryPage = false;
   retryMessage = '';
-  ifEnter(e: KeyboardEvent) {
+  ifEnter(e: KeyboardEvent): void {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       void this.send();
     }
   }
-  ngOnInit() {
+  ngOnInit(): void {
     void this.check();
   }
-  async check() {
+  async check(): Promise<void> {
     this.state.set('loading');
     try {
       const res = await fetch('/health/ready', {
@@ -114,26 +125,26 @@ export class App implements OnInit {
       this.state.set('unavailable');
     }
   }
-  get d() {
+  get d(): import('@happykid/shared/criteria').EventDraft {
     return this.draft.value;
   }
-  get selection() {
+  get selection(): Selection {
     return { draft: this.d, area: this.area };
   }
-  get ready() {
+  get ready(): boolean {
     return !!(this.d.occasion && this.d.location && this.d.date);
   }
-  get stale() {
+  get stale(): boolean {
     return this.paused || (!!this.applied && this.revision !== this.applied.revision);
   }
-  get chips() {
+  get chips(): Badge[] {
     return badges(this.d, this.area).sort(
-      (a, b) =>
+      (a, b): number =>
         Number(b.key === this.recent) - Number(a.key === this.recent) ||
         Number(a.key === 'occasion') - Number(b.key === 'occasion'),
     );
   }
-  short(b: Badge) {
+  short(b: Badge): string | undefined {
     if (b.key === 'childCount') return b.label.replace('children', 'kids');
     if (b.key === 'bringOwnFood') return 'Bring food';
     if (b.key === 'location') return b.label.split(' and ')[0];
@@ -141,22 +152,22 @@ export class App implements OnInit {
     return b.label;
   }
   viewport = signal([innerWidth, innerHeight]);
-  resize() {
+  resize(): void {
     this.viewport.set([innerWidth, innerHeight]);
   }
-  get visible() {
+  get visible(): Badge[] {
     this.viewport();
     return this.chips.slice(
       0,
       innerHeight <= 680 ? 2 : innerWidth < 370 ? 3 : innerWidth < 700 ? 5 : 8,
     );
   }
-  open(group?: Group) {
+  open(group?: Group): void {
     this.group = group;
     this.editing = true;
     this.sheet.nativeElement.showModal();
   }
-  outside(e: MouseEvent) {
+  outside(e: MouseEvent): void {
     const el = this.sheet.nativeElement;
     if (e.target !== el) return;
     const box = el.getBoundingClientRect();
@@ -168,15 +179,15 @@ export class App implements OnInit {
     )
       this.close();
   }
-  close() {
+  close(): void {
     this.sheet.nativeElement.close();
     this.editing = false;
   }
-  save(value: Selection) {
+  save(value: Selection): void {
     this.close();
     if (this.pending?.kind === 'resolve') {
       const p = this.pending;
-      const answered = (k: (typeof p.missing)[number]) => {
+      const answered = (k: (typeof p.missing)[number]): boolean => {
         const field = k === 'time' ? 'preferredTime' : k;
         return (
           !!value.draft[field] &&
@@ -184,31 +195,31 @@ export class App implements OnInit {
         );
       };
       if (answered('budget')) delete p.amount;
-      p.missing = p.missing.filter((k) => !answered(k));
+      p.missing = p.missing.filter((k): boolean => !answered(k));
       if (!p.missing.length && p.amount == null) this.pending = undefined;
     }
     if (JSON.stringify(this.d) !== JSON.stringify(value.draft)) this.change(value);
     else if (!this.paused && this.ready && (this.stale || !this.result())) void this.find();
   }
-  remove(b: Badge) {
+  remove(b: Badge): void {
     const before = this.selection;
     this.previous = this.origin;
     this.change({ draft: clearBadge(this.d, b), area: b.key === 'location' ? '' : this.area });
     this.undo = before;
   }
-  restore() {
+  restore(): void {
     if (this.undo) {
       this.change(this.undo);
       this.origin = this.previous;
     }
   }
-  stop() {
+  stop(): void {
     this.job?.abort();
     this.busy.set('');
     this.error.set('');
     this.retryMessage = '';
   }
-  change(value: Selection, auto = true) {
+  change(value: Selection, auto = true): void {
     this.stop();
     this.undo = undefined;
     if (this.pending?.kind === 'essentials') this.pending = undefined;
@@ -219,12 +230,14 @@ export class App implements OnInit {
     this.revision++;
     this.recent =
       this.chips.find(
-        (b) =>
-          !before.some((a) => a.key === b.key && a.label === b.label && a.strength === b.strength),
+        (b): boolean =>
+          !before.some(
+            (a): boolean => a.key === b.key && a.label === b.label && a.strength === b.strength,
+          ),
       )?.key ?? '';
     if (auto && this.ready && !this.paused) void this.find();
   }
-  reset() {
+  reset(): void {
     this.pending = undefined;
     this.composition = undefined;
     this.showOther = false;
@@ -239,23 +252,23 @@ export class App implements OnInit {
   }
   private scrollTask?: ReturnType<typeof setTimeout>;
   reading = 0;
-  scroll(selector: string) {
+  scroll(selector: string): void {
     const el = this.feed.nativeElement;
     clearTimeout(this.scrollTask);
     const reading = this.reading;
-    this.scrollTask = setTimeout(() => {
+    this.scrollTask = setTimeout((): void => {
       if (reading === this.reading) el.querySelector(selector)?.scrollIntoView({ block: 'start' });
     }, 40);
   }
-  say(message: string, user = false) {
-    if (message) this.turns.update((t) => [...t, { message, user }]);
+  say(message: string, user = false): void {
+    if (message) this.turns.update((t): Turn[] => [...t, { message, user }]);
     this.scroll('.turn:last-child');
   }
-  budget() {
+  budget(): void {
     this.pending = { kind: 'groupBudget' };
     this.say('What is your budget for everyone? Try “Around €250” or “Maximum €250”.');
   }
-  async send(retry = '') {
+  async send(retry = ''): Promise<void> {
     const message = retry || this.message.value.trim();
     if (!message || this.busy()) return;
     if (!retry) {
@@ -291,7 +304,7 @@ export class App implements OnInit {
             'plan',
             q,
             job.signal,
-            (h) => (radius = Number(h.get('X-Default-Postal-Radius-Km'))),
+            (h): number => (radius = Number(h.get('X-Default-Postal-Radius-Km'))),
           ),
         ),
       );
@@ -337,7 +350,7 @@ export class App implements OnInit {
             : [];
         const found = /^\d+$/.test(ref)
           ? cards.slice(Number(ref) - 1, Number(ref))
-          : cards.filter((c) => (c.name + ' ' + c.title).toLowerCase().includes(ref));
+          : cards.filter((c): boolean => (c.name + ' ' + c.title).toLowerCase().includes(ref));
         const card = found.length === 1 ? found[0] : undefined;
         if (!card) this.say('Which activity do you mean? Please use its title.');
         else {
@@ -357,7 +370,7 @@ export class App implements OnInit {
                   : r.question.field === 'food'
                     ? ['outsideMeals', 'outsideSnacks', 'outsideCake', 'outsideDrinks']
                         .map(
-                          (k) =>
+                          (k): string =>
                             labels[k] +
                             ' · ' +
                             (card.food?.[k as 'outsideMeals'] == null
@@ -367,7 +380,7 @@ export class App implements OnInit {
                                 : 'No'),
                         )
                         .join(', ')
-                    : slotText(card, this.applied!.criteria.date);
+                    : slotText(card, defined(this.applied).criteria.date);
           this.say(card.title + ' · ' + answer);
         }
       }
@@ -388,7 +401,7 @@ export class App implements OnInit {
       }
     }
   }
-  widen() {
+  widen(): void {
     const target = this.result()?.wideningTarget;
     if (!target || this.stale || this.busy()) return;
     const old = this.selection;
@@ -398,7 +411,7 @@ export class App implements OnInit {
     });
     this.origin = old;
   }
-  back() {
+  back(): void {
     const old = this.origin;
     if (!old || this.busy() || this.paused) return;
     this.change({
@@ -411,12 +424,12 @@ export class App implements OnInit {
     });
     this.origin = undefined;
   }
-  async find(page = false) {
+  async find(page = false): Promise<void> {
     if (this.paused || !this.ready || this.busy() || (page && this.stale)) return;
     const old = this.result();
     const position = this.reading;
     const req: SearchRequest = page
-      ? { ...this.applied!, cursor: old?.nextCursor }
+      ? { ...defined(this.applied), cursor: old?.nextCursor }
       : { criteria: explorationCriteria.parse(this.d), revision: this.revision };
     clearTimeout(this.scrollTask);
     this.stop();
@@ -431,12 +444,15 @@ export class App implements OnInit {
         const feed = this.feed.nativeElement;
         const top = feed.scrollTop;
         const reading = this.reading;
-        requestAnimationFrame(() => {
+        requestAnimationFrame((): void => {
           if (!job.signal.aborted && this.reading === reading) feed.scrollTop = top;
         });
         for (const key of ['recommendations', 'needsConfirmation', 'alternatives'] as const) {
-          const seen = new Set((old[key] ?? []).map((c) => c.offeringId));
-          r[key] = [...(old[key] ?? []), ...(r[key] ?? []).filter((c) => !seen.has(c.offeringId))];
+          const seen = new Set((old[key] ?? []).map((c): string => c.offeringId));
+          r[key] = [
+            ...(old[key] ?? []),
+            ...(r[key] ?? []).filter((c): boolean => !seen.has(c.offeringId)),
+          ];
         }
       } else {
         this.showOther = r.eligibleVenueCount < 3;
@@ -444,7 +460,7 @@ export class App implements OnInit {
         this.dismissed = false;
         const summary = this.chips
           .map(
-            (b) =>
+            (b): string =>
               b.label +
               (b.strength
                 ? ' (' + (b.key === 'location' ? b.strength : strengths[b.strength]) + ')'
@@ -462,8 +478,8 @@ export class App implements OnInit {
                 (r.eligibleVenueCount === 1 ? 'venue' : 'venues') +
                 ' in ' +
                 scope;
-        this.turns.update((list) => [
-          ...list.map((t) => (t.current ? { ...t, current: false } : t)),
+        this.turns.update((list): Turn[] => [
+          ...list.map((t): Turn => (t.current ? { ...t, current: false } : t)),
           {
             current: true,
             message,
@@ -494,24 +510,24 @@ export class App implements OnInit {
       );
     }
   }
-  retry() {
+  retry(): void {
     if (this.retryMessage) void this.send(this.retryMessage);
     else void this.find(this.retryPage);
   }
-  get reasons() {
+  get reasons(): string | undefined {
     return this.result()
-      ?.limitingReasons.filter((r) => r.reasonCode !== 'occasion')
-      .sort((a, b) => b.count - a.count)
+      ?.limitingReasons.filter((r): boolean => r.reasonCode !== 'occasion')
+      .sort((a, b): number => b.count - a.count)
       .slice(0, 2)
-      .map((r) => labels[r.reasonCode] ?? 'Activity conditions')
+      .map((r): string => labels[r.reasonCode] ?? 'Activity conditions')
       .join(', ');
   }
-  get needsAdults() {
+  get needsAdults(): boolean | null {
     const r = this.result();
     return (
       this.d.adultCount === null &&
       r &&
-      [...r.recommendations, ...r.needsConfirmation].some((c) =>
+      [...r.recommendations, ...r.needsConfirmation].some((c): boolean =>
         c.price.unresolvedCharges.includes('adult_count'),
       )
     );

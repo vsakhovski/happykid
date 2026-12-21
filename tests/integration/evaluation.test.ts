@@ -1,3 +1,5 @@
+import type { Match } from '@happykid/shared/eligibility';
+import { defined } from '@happykid/shared/defined';
 import http from 'node:http';
 import https from 'node:https';
 import { expect, test, vi } from 'vitest';
@@ -18,11 +20,11 @@ const family = {
   childAges: { min: 7, max: 10 },
   food: { outsideMeals: 'preferred', outsideCake: 'preferred' },
 };
-const party = (results: OfferingEvaluation[], id: string) =>
-  results.find((r) => r.offeringId === 'fixture:bonn:' + id + ':party')!;
+const party = (results: OfferingEvaluation[], id: string): OfferingEvaluation =>
+  defined(results.find((r): boolean => r.offeringId === 'fixture:bonn:' + id + ':party'));
 
-test('two catalog replays preserve every assessment, no queries or providers during evaluation', () =>
-  withCatalog(async (db) => {
+test('two catalog replays preserve every assessment, no queries or providers during evaluation', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const input = await readFixtures();
     const expected = evaluateOfferings(family, prepareOfferings(input, fixtureTime));
     for (let i = 0; i < 2; i++) {
@@ -38,7 +40,7 @@ test('two catalog replays preserve every assessment, no queries or providers dur
         (SELECT jsonb_agg(jsonb_strip_nulls(to_jsonb(e))) FROM evidence e) AS evidence`);
       const catalog = parseFixtures({ ...input, ...row });
       const original = structuredClone({ catalog, family });
-      const forbid = () => {
+      const forbid = (): never => {
         throw Error('unexpected IO');
       };
       const requests = [
@@ -52,7 +54,7 @@ test('two catalog replays preserve every assessment, no queries or providers dur
         const snapshot = structuredClone(facts);
         const results = evaluateOfferings(family, facts);
         expect(results).toHaveLength(45);
-        expect(new Set(results.map((r) => r.offeringId)).size).toBe(45);
+        expect(new Set(results.map((r): string => r.offeringId)).size).toBe(45);
         expect(results).toEqual(evaluateOfferings(family, facts));
         expect(results).toEqual(expect.arrayContaining(expected));
         expect({ catalog, family }).toEqual(original);
@@ -64,13 +66,16 @@ test('two catalog replays preserve every assessment, no queries or providers dur
     }
   }));
 
-test('minimal exploration and six-child wishes retain alternatives until a requirement is explicit', async () => {
+test('minimal exploration and six-child wishes retain alternatives until a requirement is explicit', async (): Promise<void> => {
   const facts = prepareOfferings(await readFixtures(), fixtureTime);
   const initial = evaluateOfferings(essentials, facts);
-  expect(initial.filter((r) => r.eligibility === 'eligible')).toHaveLength(31);
-  expect(initial.every((r) => r.bookingAvailability === 'unconfirmed' && r.price.status)).toBe(
-    true,
-  );
+  expect(initial.filter((r): boolean => r.eligibility === 'eligible')).toHaveLength(31);
+  expect(
+    initial.every(
+      (r): false | 'range' | 'minimum' | 'unknown' | 'exact' | 'free' | 'partial' =>
+        r.bookingAvailability === 'unconfirmed' && r.price.status,
+    ),
+  ).toBe(true);
   expect(party(initial, 'clay').requirements).toContainEqual(
     expect.objectContaining({
       reasonCode: 'child_capacity',
@@ -80,7 +85,7 @@ test('minimal exploration and six-child wishes retain alternatives until a requi
     }),
   );
   const results = evaluateOfferings(family, facts);
-  expect(results.filter((r) => r.eligibility === 'eligible')).toHaveLength(20);
+  expect(results.filter((r): boolean => r.eligibility === 'eligible')).toHaveLength(20);
   expect(party(results, 'clay')).toMatchObject({
     eligibility: 'eligible',
     requiredAdults: 1,
@@ -89,8 +94,8 @@ test('minimal exploration and six-child wishes retain alternatives until a requi
   for (const id of ['clay', 'edge', 'music']) {
     expect(
       party(results, id)
-        .matches.filter((m) => m.reasonCode === 'food_policy')
-        .map((m) => m.match),
+        .matches.filter((m): boolean => m.reasonCode === 'food_policy')
+        .map((m): Match => m.match),
     ).toEqual(['strong', 'strong']);
   }
   expect(party(results, 'paper').eligibility).toBe('eligible');
@@ -119,11 +124,12 @@ test('minimal exploration and six-child wishes retain alternatives until a requi
   }
   expect(party(cake, 'bread').eligibility).toBe('eligible');
   expect(
-    party(cake, 'bounce').uncertainties.find((q) => q.criterion === 'outsideCake')?.evidenceIds,
+    party(cake, 'bounce').uncertainties.find((q): boolean => q.criterion === 'outsideCake')
+      ?.evidenceIds,
   ).toHaveLength(2);
 });
 
-test('ten-child fixture regression checks closures, admission, supervision, prices and budget edits', async () => {
+test('ten-child fixture regression checks closures, admission, supervision, prices and budget edits', async (): Promise<void> => {
   const facts = prepareOfferings(await readFixtures(), fixtureTime);
   const ten = { ...essentials, childCount: 10, childAges: { min: 7, max: 9 } };
   const results = evaluateOfferings(ten, facts);
@@ -183,12 +189,12 @@ test('ten-child fixture regression checks closures, admission, supervision, pric
   );
 });
 
-test('typed guidance, arrangement and triggered fees survive JSONB publication and expiry independently', () =>
-  withCatalog(async (db) => {
+test('typed guidance, arrangement and triggered fees survive JSONB publication and expiry independently', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const data = await readFixtures();
-    const clay = data.offerings.find((o) => o.id === 'fixture:bonn:clay:party')!;
-    const identity = data.evidence.find((e) => e.id === clay.id + ':identity')!;
-    const price = data.evidence.find((e) => e.id === clay.id + ':price')!;
+    const clay = defined(data.offerings.find((o): boolean => o.id === 'fixture:bonn:clay:party'));
+    const identity = defined(data.evidence.find((e): boolean => e.id === clay.id + ':identity'));
+    const price = defined(data.evidence.find((e): boolean => e.id === clay.id + ':price'));
     if (price.fact_key !== 'price') throw Error('Missing fixture price');
     clay.price_rules = [
       {
@@ -201,7 +207,7 @@ test('typed guidance, arrangement and triggered fees survive JSONB publication a
     const updated = parseFixtures({
       ...data,
       evidence: [
-        ...data.evidence.filter((e) => e.fact_key !== 'ageGuidance'),
+        ...data.evidence.filter((e): boolean => e.fact_key !== 'ageGuidance'),
         {
           ...identity,
           id: clay.id + ':guide',
@@ -228,7 +234,10 @@ test('typed guidance, arrangement and triggered fees survive JSONB publication a
     expect(row.rules).toEqual(clay.price_rules);
     const catalog = parseFixtures({
       ...data,
-      evidence: [...data.evidence.filter((e) => e.offering_id !== clay.id), ...row.evidence],
+      evidence: [
+        ...data.evidence.filter((e): boolean => e.offering_id !== clay.id),
+        ...row.evidence,
+      ],
     });
     const facts = prepareOfferings(catalog, fixtureTime);
     const result = party(

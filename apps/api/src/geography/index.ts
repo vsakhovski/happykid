@@ -4,10 +4,20 @@ import type { config } from '../config.js';
 import { geographicCandidates, InvalidLocation, type GeographicResult } from './candidates.js';
 import { databaseUnavailable, lookupPlaces, type Database } from './lookup.js';
 
+/**
+ * Bind place resolution and candidate queries to a database.
+ *
+ * @param db - Database query service.
+ * @param settings - Geographic search settings.
+ * @returns Instrumented lookup and candidate operations.
+ */
 export function createGeography(
   db: Database,
   settings: Pick<ReturnType<typeof config>, 'DEFAULT_POSTAL_RADIUS_KM'>,
-) {
+): {
+  lookup: (query: string, parent?: Span) => ReturnType<typeof lookupPlaces>;
+  candidates: (criteria: unknown, parent?: Span) => ReturnType<typeof geographicCandidates>;
+} {
   const tracer = trace.getTracer('happykid-api');
   const meter = metrics.getMeter('happykid-api');
   const duration = meter.createHistogram('geography.duration', { unit: 's' });
@@ -53,12 +63,21 @@ export function createGeography(
   }
 
   return {
-    lookup: (query: string, parent?: Span) =>
-      observe('lookup', () => lookupPlaces(db, query), parent),
-    candidates: (criteria: unknown, parent?: Span) =>
+    lookup: (
+      query: string,
+      parent?: Span,
+    ): Promise<import('@happykid/shared/geography').PlaceResolution> =>
+      observe(
+        'lookup',
+        (): Promise<import('@happykid/shared/geography').PlaceResolution> =>
+          lookupPlaces(db, query),
+        parent,
+      ),
+    candidates: (criteria: unknown, parent?: Span): Promise<GeographicResult> =>
       observe(
         'candidates',
-        () => geographicCandidates(db, criteria, settings.DEFAULT_POSTAL_RADIUS_KM),
+        (): Promise<GeographicResult> =>
+          geographicCandidates(db, criteria, settings.DEFAULT_POSTAL_RADIUS_KM),
         parent,
       ),
   };

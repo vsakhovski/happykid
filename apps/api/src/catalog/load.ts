@@ -7,11 +7,34 @@ import { backfill, fixtureEmbeddings } from './embeddings.js';
 // Session-level lock spans catalog publication and backfill without holding a long transaction.
 // As for migrations, the dedicated session must be destroyed after use.
 export const fixtureLock = 456127002;
+/**
+ * Serialize catalog restoration and vector backfill.
+ *
+ * @param client - Database session.
+ * @param input - Input to validate.
+ * @param provider - Provider for this operation.
+ * @returns Record and embedding counts.
+ */
 export async function loadFixtures(
   client: pg.PoolClient,
   input?: unknown,
   provider = fixtureEmbeddings(),
-) {
+): Promise<{
+  places: number;
+  venues: number;
+  offerings: number;
+  sources: number;
+  evidence: number;
+  embeddings: {
+    skipped: number;
+    generated: number;
+    failed: number;
+    discarded: number;
+    covered: number;
+    pending: number;
+    reused: number;
+  };
+}> {
   const data = input === undefined ? await readFixtures() : parseFixtures(input);
   if (!(await probe(client))) throw new FixtureError('schema_not_ready');
   const lock = await client.query('SELECT pg_try_advisory_lock($1) AS acquired', [fixtureLock]);

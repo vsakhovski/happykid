@@ -2,7 +2,7 @@ import pg from 'pg';
 import { config } from '../config.js';
 import { migrate, readMigrations } from './migrate.js';
 
-async function main() {
+async function main(): Promise<void> {
   const pool = new pg.Pool({
     connectionString: config().DATABASE_URL,
     connectionTimeoutMillis: 5000,
@@ -28,7 +28,7 @@ async function main() {
     await pool.end();
   }
 }
-main().catch((error) => {
+main().catch((error): void => {
   if (error.migration === '0002_pgvector.sql') {
     console.error(
       'Ask the database administrator to install pgvector and run CREATE EXTENSION IF NOT EXISTS vector; in the target database, then rerun npm run db:migrate.',

@@ -4,7 +4,17 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 
-export function startTelemetry(endpoint?: string, serviceName = 'happykid-api') {
+/**
+ * Start telemetry when an exporter is configured.
+ *
+ * @param endpoint - Optional telemetry destination.
+ * @param serviceName - Service identifier.
+ * @returns SDK for shutdown when enabled.
+ */
+export function startTelemetry(
+  endpoint?: string,
+  serviceName = 'happykid-api',
+): NodeSDK | undefined {
   if (!endpoint) return;
   const base = endpoint.replace(/\/$/, '');
   const sdk = new NodeSDK({

@@ -1,3 +1,4 @@
+import { defined } from './defined.js';
 import type { EventCriteria } from './criteria.js';
 import type { CriterionMatch, Match, OfferingFacts, VenueRequirement } from './eligibility.js';
 
@@ -7,13 +8,23 @@ const berlin = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   hourCycle: 'h23',
 });
-const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+const minutes = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 // Compute the market day once per batch. UTC midnight indexes the calendar date, not the event instant.
-export function calendarDay(date: string) {
+/**
+ * Resolve the Bonn weekday and clock transition.
+ *
+ * @param date - Local calendar date.
+ * @returns Local calendar metadata.
+ */
+export function calendarDay(date: string): {
+  date: string;
+  weekday: 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+  change: number;
+} {
   const midnight = new Date(date + 'T00:00:00Z');
-  const weekday = weekdays[midnight.getUTCDay()]!;
-  const offset = (hour: number) =>
+  const weekday = defined(weekdays[midnight.getUTCDay()]);
+  const offset = (hour: number): number =>
     Number(berlin.format(midnight.getTime() + hour * 3600000)) - hour;
   const change = (offset(12) - offset(0)) * 60;
   return { date, weekday, change };
@@ -45,7 +56,10 @@ function evaluateStarts(
 
   const earliest = window?.earliest ? minutes(window.earliest) : 0;
   const latest = window?.latest ? minutes(window.latest) : 1439;
-  const openings: Interval[] = hours?.map(([a, b]) => [minutes(a), minutes(b)]) ?? [[0, 1440]];
+  const openings: Interval[] = hours?.map(([a, b]): [number, number] => [
+    minutes(a),
+    minutes(b),
+  ]) ?? [[0, 1440]];
   let possible: Fit = 'no';
   for (const [open, close] of openings) {
     const choices: Interval[] = [];
@@ -81,10 +95,18 @@ function evaluateStarts(
 }
 
 // Widen the requested window until a confirmed feasible start is included.
-export function startDistance(criteria: EventCriteria, facts: OfferingFacts, limit = 120) {
+/**
+ * Find the smallest schedule expansion up to the limit.
+ *
+ * @param criteria - Requested event criteria.
+ * @param facts - Verified offering facts.
+ * @param limit - Maximum expansion in minutes.
+ * @returns Distance in minutes capped at the limit.
+ */
+export function startDistance(criteria: EventCriteria, facts: OfferingFacts, limit = 120): number {
   const day = calendarDay(criteria.date),
-    w = criteria.preferredTime!.value;
-  const format = (n: number) =>
+    w = defined(criteria.preferredTime).value;
+  const format = (n: number): string =>
     String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
   let low = 0,
     high = limit;
@@ -100,11 +122,19 @@ export function startDistance(criteria: EventCriteria, facts: OfferingFacts, lim
   return low;
 }
 
+/**
+ * Check opening hours and feasible session times.
+ *
+ * @param criteria - Requested event criteria.
+ * @param facts - Verified offering facts.
+ * @param day - Local schedule metadata.
+ * @returns Schedule constraints and preference matches.
+ */
 export function assessSchedule(
   criteria: EventCriteria,
   facts: OfferingFacts,
   day = calendarDay(criteria.date),
-) {
+): { requirements: VenueRequirement[]; matches: CriterionMatch[] } {
   const { offer, venue, ids } = facts;
   const { date, preferredTime, durationMinutes } = criteria;
   const invalidDate =

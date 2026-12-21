@@ -5,7 +5,9 @@ import { geographicCriteria, searchLocation } from './geography.js';
 export const strength = z.enum(['preferred', 'important', 'required']);
 export type Strength = z.infer<typeof strength>;
 
-const wish = <T extends z.ZodType>(value: T) =>
+const wish = <T extends z.ZodType>(
+  value: T,
+): z.ZodObject<{ value: T; strength: z.ZodDefault<typeof strength> }, z.core.$strict> =>
   z.strictObject({ value, strength: strength.default('preferred') });
 const occasion = z.enum(['birthday', 'groupActivity']);
 const age = z.int32().min(0).max(32767);
@@ -13,7 +15,9 @@ const count = z.int32().positive();
 const time = z.iso.time({ precision: -1 });
 const childAges = z.union([
   z.array(age).min(1),
-  z.strictObject({ min: age, max: age }).refine((r) => r.min <= r.max, 'Reversed age range'),
+  z
+    .strictObject({ min: age, max: age })
+    .refine((r): boolean => r.min <= r.max, 'Reversed age range'),
 ]);
 
 export const budget = z.discriminatedUnion('basis', [
@@ -29,7 +33,7 @@ export type Budget = z.infer<typeof budget>;
 const startWindow = z
   .strictObject({ earliest: time.optional(), latest: time.optional() })
   .refine(
-    (w) =>
+    (w): boolean =>
       w.earliest === undefined
         ? w.latest !== undefined
         : w.latest === undefined || w.earliest <= w.latest,
@@ -38,7 +42,8 @@ const startWindow = z
 const durationWindow = z
   .strictObject({ min: count.optional(), max: count.optional() })
   .refine(
-    (w) => (w.min === undefined ? w.max !== undefined : w.max === undefined || w.min <= w.max),
+    (w): boolean =>
+      w.min === undefined ? w.max !== undefined : w.max === undefined || w.min <= w.max,
     'Missing or reversed duration bounds',
   );
 
@@ -62,7 +67,7 @@ const fields = z.strictObject({
     .array(wish(identifier))
     .default([])
     .refine(
-      (items) => new Set(items.map((i) => i.value)).size === items.length,
+      (items): boolean => new Set(items.map((i): string => i.value)).size === items.length,
       'Repeated interest',
     ),
   food: z
@@ -74,7 +79,7 @@ const fields = z.strictObject({
       outsideMeals: strength.optional(),
       outsideCake: strength.optional(),
     })
-    .transform((food) => {
+    .transform((food): typeof food => {
       for (const key of Object.keys(food) as (keyof typeof food)[])
         if (food[key] === 'required') food[key] = 'important';
       return food;
@@ -91,7 +96,7 @@ const fields = z.strictObject({
 function consistentAges({
   childCount,
   childAges,
-}: Pick<z.infer<typeof fields>, 'childCount' | 'childAges'>) {
+}: Pick<z.infer<typeof fields>, 'childCount' | 'childAges'>): boolean {
   return childCount === null || !Array.isArray(childAges) || childCount === childAges.length;
 }
 const ageIssue = {

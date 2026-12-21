@@ -39,73 +39,135 @@ export type ReasonCode =
   | 'adult_count'
   | 'child_count';
 
+/**
+ * Explains how a single preference compares with evidence.
+ */
 export interface CriterionMatch {
+  /** Preference under evaluation. */
   criterion: Criterion;
+  /** Priority assigned by the parent. */
   strength: Strength;
+  /** Degree of agreement with the request. */
   match: Match;
+  /** Stable explanation code. */
   reasonCode: ReasonCode;
+  /** Supporting catalog evidence identifiers. */
   evidenceIds: string[];
+  /** Specific preference value being evaluated. */
   value?: string;
+  /** Amount in currency minor units. */
   amountMinor?: number;
+  /** Proven excess above the budget in cents. */
   excessMinor?: number;
+  /** Distance from the requested time or duration in minutes. */
   differenceMinutes?: number;
+  /** Requested time or duration bounds. */
   requestedWindow?: { earliest?: string; latest?: string } | { min?: number; max?: number };
+  /** Published duration in minutes. */
   actualMinutes?: number;
 }
 
+/**
+ * Captures a venue constraint and its evaluation.
+ */
 export interface VenueRequirement {
+  /** Stable explanation code. */
   reasonCode: ReasonCode;
+  /** Outcome of the assessment. */
   status: 'satisfied' | 'contradicted' | 'unresolved' | 'unchecked';
+  /** Supporting catalog evidence identifiers. */
   evidenceIds: string[];
+  /** Inclusive lower bound. */
   min?: number;
+  /** Inclusive upper bound. */
   max?: number;
+  /** Requested participant count. */
   requested?: number;
+  /** Lowest age in the group. */
   youngest?: number;
+  /** Highest age in the group. */
   oldest?: number;
+  /** Maximum children per supervising adult. */
   childrenPerAdult?: number;
+  /** Whether supervising adults may leave. */
   adultsMayLeave?: boolean;
+  /** Minimum possible number of participants. */
   minimumAttendance?: number;
+  /** Supported types of event. */
   occasions?: string[];
+  /** First valid calendar date. */
   validFrom?: string;
+  /** Last valid calendar date. */
   validUntil?: string;
+  /** Supported session schedule. */
   sessions?: SessionPolicy;
+  /** Published activity length in minutes. */
   durationMinutes?: number;
+  /** Opening intervals for the requested day. */
   hours?: [string, string][];
 }
 
+/**
+ * Records missing information and who can clarify it.
+ */
 export interface UnresolvedFact {
+  /** Stable explanation code. */
   reasonCode: ReasonCode;
+  /** Preference under evaluation. */
   criterion?: Criterion;
+  /** Specific preference value being evaluated. */
   value?: string;
+  /** Party able to supply the missing information. */
   ask: 'parent' | 'venue';
+  /** Whether confirmation is necessary before recommending. */
   blocking: boolean;
+  /** Supporting catalog evidence identifiers. */
   evidenceIds: string[];
 }
 
+/**
+ * Separate venue restrictions from preference mismatches.
+ *
+ * @param requirements - Evaluated venue constraints.
+ * @param matches - Preference comparisons.
+ * @returns Result group for the offer.
+ */
 export function classify(requirements: VenueRequirement[], matches: CriterionMatch[]): Eligibility {
   const required = matches.filter(
-    (m) => m.strength === 'required' && m.reasonCode !== 'food_policy',
+    (m): boolean => m.strength === 'required' && m.reasonCode !== 'food_policy',
   );
-  if (requirements.some((r) => r.status === 'contradicted')) return 'excluded';
-  if (required.some((m) => m.match === 'mismatch')) return 'alternative';
+  if (requirements.some((r): boolean => r.status === 'contradicted')) return 'excluded';
+  if (required.some((m): boolean => m.match === 'mismatch')) return 'alternative';
   if (
-    requirements.some((r) => r.status === 'unresolved') ||
-    required.some((m) => m.match !== 'strong')
+    requirements.some((r): boolean => r.status === 'unresolved') ||
+    required.some((m): boolean => m.match !== 'strong')
   ) {
     return 'needsConfirmation';
   }
   return 'eligible';
 }
 
+/**
+ * Collects fit, feasibility and cost for a single offer.
+ */
 export interface OfferingEvaluation {
+  /** Catalog venue identifier. */
   venueId: string;
+  /** Catalog offer identifier. */
   offeringId: string;
+  /** Result group determined by feasibility and preferences. */
   eligibility: Eligibility;
+  /** Comparisons against stated wishes. */
   matches: CriterionMatch[];
+  /** Evaluated venue conditions. */
   requirements: VenueRequirement[];
+  /** Minimum known number of supervising adults. */
   requiredAdults: number | null;
+  /** Estimated cost with supporting charge details. */
   price: PriceEstimate;
+  /** Questions left for the parent or venue. */
   uncertainties: UnresolvedFact[];
+  /** Booking status independent of schedule fit. */
   bookingAvailability: 'unconfirmed';
 }
 
@@ -118,19 +180,32 @@ function bounds(requested: number | null, min?: number, max?: number): VenueRequ
   return max === undefined ? 'unresolved' : 'satisfied';
 }
 
+/**
+ * Describes recommended ages independently of admission rules.
+ */
 export interface AgeGuidance {
+  /** Inclusive lower bound. */
   min: number;
+  /** Inclusive upper bound. */
   max: number;
 }
 
 export type FoodKey = keyof NonNullable<Offering['food_policy']>;
 
 // Projections contain only current, supported terms. Independent observations retain their own IDs.
+/**
+ * Groups verified inputs for deterministic evaluation.
+ */
 export interface OfferingFacts {
+  /** Catalog activity terms. */
   offer: Partial<Offering> & Pick<Offering, 'id' | 'venue_id'>;
+  /** Venue facts used for evaluation. */
   venue: Pick<Venue, 'id' | 'archived_at' | 'weekly_hours' | 'date_exceptions' | 'amenities'>;
+  /** Recommended ages for this activity. */
   guidance?: AgeGuidance;
+  /** Supported session schedule. */
   sessions?: SessionPolicy;
+  /** Evidence identifiers grouped by fact. */
   ids: Record<
     | 'venue'
     | 'offer'
@@ -146,6 +221,17 @@ export interface OfferingFacts {
     Partial<Record<FoodKey, string[]>>;
 }
 
+/**
+ * Check attendance limits, supervision and age suitability.
+ *
+ * @param criteria - Requested event criteria.
+ * @param offer - Published offer terms.
+ * @param evidenceIds - Evidence supporting the input.
+ * @param guidance - Suggested ages.
+ * @param guidanceIds - Age guidance evidence.
+ * @param supervisionIds - Supervision evidence.
+ * @returns Constraints and minimum adult counts.
+ */
 export function assessAttendance(
   criteria: EventCriteria,
   offer: Partial<Offering>,
@@ -153,7 +239,12 @@ export function assessAttendance(
   guidance?: AgeGuidance,
   guidanceIds: string[] = [],
   supervisionIds = evidenceIds,
-) {
+): {
+  requirements: VenueRequirement[];
+  matches: CriterionMatch[];
+  requiredAdults: number | null;
+  adultFloor: number;
+} {
   const { childAges, childCount, adultCount } = criteria;
   const requirements: VenueRequirement[] = [];
   const matches: CriterionMatch[] = [];
@@ -198,7 +289,7 @@ export function assessAttendance(
     let match: Match = 'unknown';
     if (guidance) {
       const overlaps = Array.isArray(childAges)
-        ? childAges.some((age) => age >= guidance.min && age <= guidance.max)
+        ? childAges.some((age): boolean => age >= guidance.min && age <= guidance.max)
         : youngest <= guidance.max && oldest >= guidance.min;
       match =
         youngest >= guidance.min && oldest <= guidance.max
@@ -310,16 +401,24 @@ function arrangement(
     return 'mismatch';
   if (!supervision?.adultsMayLeave || (!all && (adultCount === null || requiredAdults === null)))
     return 'unknown';
-  return facts.venue.amenities?.some((a) => a === 'cafe' || a === 'parentLounge')
+  return facts.venue.amenities?.some((a): boolean => a === 'cafe' || a === 'parentLounge')
     ? 'strong'
     : 'unknown';
 }
 
+/**
+ * Compare activity and food wishes with venue policies.
+ *
+ * @param criteria - Requested event criteria.
+ * @param facts - Verified offering facts.
+ * @param requiredAdults - Minimum supervising adults.
+ * @returns Criterion comparisons.
+ */
 export function assessPreferences(
   criteria: EventCriteria,
   facts: OfferingFacts,
   requiredAdults: number | null,
-) {
+): CriterionMatch[] {
   const { offer, ids } = facts;
   const matches: CriterionMatch[] = [];
   for (const criterion of [
@@ -385,7 +484,7 @@ function questions(
   requirements: VenueRequirement[],
   matches: CriterionMatch[],
   price: PriceEstimate,
-) {
+): UnresolvedFact[] {
   const result: UnresolvedFact[] = [];
   for (const rule of requirements) {
     if (rule.status !== 'unresolved') continue;
@@ -424,7 +523,7 @@ function questions(
   }
   if (
     requirements.some(
-      (r) =>
+      (r): boolean =>
         r.reasonCode === 'supervision' &&
         r.status === 'unchecked' &&
         r.min === undefined &&
@@ -433,7 +532,7 @@ function questions(
   ) {
     result.push({ reasonCode: 'supervision', ask: 'venue', blocking: false, evidenceIds: [] });
   }
-  if (price.maximumMinor === null && !matches.some((m) => m.criterion === 'budget')) {
+  if (price.maximumMinor === null && !matches.some((m): boolean => m.criterion === 'budget')) {
     const reasonCode = price.unresolvedCharges.includes('child_count')
       ? 'child_count'
       : price.unresolvedCharges.includes('adult_count')
@@ -449,6 +548,14 @@ function questions(
   return result;
 }
 
+/**
+ * Combine feasibility, schedule, price and preferences.
+ *
+ * @param criteria - Requested event criteria.
+ * @param facts - Verified offering facts.
+ * @param day - Local schedule metadata.
+ * @returns Complete offer assessment.
+ */
 export function evaluateOffering(
   criteria: EventCriteria,
   facts: OfferingFacts,
@@ -478,7 +585,7 @@ export function evaluateOffering(
   );
   if (
     criteria.adultCount === null &&
-    price.components.some((c) => c.applied && (c.minimumQuantity ?? 0) > 0)
+    price.components.some((c): boolean => c.applied && (c.minimumQuantity ?? 0) > 0)
   ) {
     price.evidenceIds = [...new Set([...price.evidenceIds, ...ids.supervision, ...ids.offer])];
   }
@@ -498,11 +605,18 @@ export function evaluateOffering(
 }
 
 // The caller supplies the already scoped facts. Do not query, filter, sort or page this batch.
+/**
+ * Evaluate a scoped batch against validated criteria.
+ *
+ * @param input - Input to validate.
+ * @param facts - Verified offering facts.
+ * @returns Assessments in offer order.
+ */
 export function evaluateOfferings(
   input: unknown,
   facts: readonly OfferingFacts[],
 ): OfferingEvaluation[] {
   const criteria = explorationCriteria.parse(input);
   const day = calendarDay(criteria.date);
-  return facts.map((item) => evaluateOffering(criteria, item, day));
+  return facts.map((item): OfferingEvaluation => evaluateOffering(criteria, item, day));
 }

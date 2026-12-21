@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { test, expect, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { planningProvider } from '../../apps/api/src/planning/live.js';
@@ -21,13 +22,22 @@ const q = planRequest.parse({
   hasCurrentResults: false,
   message: '5 children',
 });
-test('live mode is isolated, bounded and survives restart', () =>
-  withCatalog(async (db) => {
+test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     const pool = {
-      connect: async () => ({ query: db.query.bind(db), release() {} }),
+      connect: async (): Promise<{ query: typeof db.query; release(): void }> => ({
+        query: db.query.bind(db),
+        release(): void {},
+      }),
     } as unknown as Pool;
     const edit = { field: 'children', value: '5', quote: '5 children', strength: 'preferred' };
-    const message = (items: unknown[]) => ({
+    const message = (
+      items: unknown[],
+    ): {
+      status: string;
+      output: { type: string; content: { type: string; text: string }[] }[];
+      usage: { input_tokens: number; output_tokens: number };
+    } => ({
       status: 'completed',
       output: [
         {
@@ -38,14 +48,16 @@ test('live mode is isolated, bounded and survives restart', () =>
       usage: { input_tokens: 100, output_tokens: 15 },
     });
     let data: unknown = message([edit]);
-    const send = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json(data));
+    const send = vi.fn(async (_url: unknown, _init?: RequestInit): Promise<Response> =>
+      Response.json(data),
+    );
     expect(planningProvider(pool, { ...env, CI: 'true' }, send).mode).toBe('fixture');
     expect(planningProvider(pool, { ...env, PLANNING_MODE: '' }, send).mode).toBe('fixture');
     expect(planningProvider(pool, { ...env, OPENAI_API_KEY: '' }, send).mode).toBe('unavailable');
     expect(send).not.toHaveBeenCalled();
-    const live = planningProvider(pool, env, send).interpret!;
+    const live = defined(planningProvider(pool, env, send).interpret);
     expect(await live(q)).toEqual([edit]);
-    const { schema } = JSON.parse(String(send.mock.calls[0]![1]?.body)).text.format;
+    const { schema } = JSON.parse(String(defined(send.mock.calls[0])[1]?.body)).text.format;
     expect(schema).toMatchObject({
       type: 'object',
       additionalProperties: false,
@@ -72,12 +84,14 @@ test('live mode is isolated, bounded and survives restart', () =>
       await expect(live(q)).rejects.toThrow();
     }
     await expect(
-      planningProvider(pool, env, async () => {
-        throw Error('timeout');
-      }).interpret!(q),
+      defined(
+        planningProvider(pool, env, async (): Promise<never> => {
+          throw Error('timeout');
+        }).interpret,
+      )(q),
     ).rejects.toThrow();
     const restart = planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '9' }, send);
-    await expect(restart.interpret!(q)).rejects.toThrow('usage limit');
+    await expect(defined(restart.interpret)(q)).rejects.toThrow('usage limit');
     expect(send).toHaveBeenCalledTimes(8);
     const record = (await db.query('SELECT * FROM provider_usage')).rows[0];
     expect(record.requests).toBe('9');

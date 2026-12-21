@@ -6,8 +6,8 @@ import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
 import { lookupPlaces } from '../../apps/api/src/geography/lookup.js';
 import { withCatalog } from './catalog-db.js';
 
-test('GET /api/places resolves the supported catalog and keeps ambiguity distinct from completion', () =>
-  withCatalog(async (db) => {
+test('GET /api/places resolves the supported catalog and keeps ambiguity distinct from completion', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     await restoreCatalog(db, await readFixtures());
     await db.query(`INSERT INTO places (id,kind,market,canonical_name,reference_point)
       VALUES ('fixture:bonn:external','city','other','Bonn','POINT(7 50)'),
@@ -15,11 +15,12 @@ test('GET /api/places resolves the supported catalog and keeps ambiguity distinc
     const app = buildApp({
       radius: 7.5,
       level: 'silent',
-      check: async () => true,
-      lookup: (q) => lookupPlaces(db, q),
+      check: async (): Promise<true> => true,
+      lookup: (q): Promise<import('@happykid/shared/geography').PlaceResolution> =>
+        lookupPlaces(db, q),
     });
     try {
-      async function get(q: string) {
+      async function get(q: string): Promise<import('@happykid/shared/geography').PlaceResolution> {
         const response = await app.inject('/api/places?q=' + encodeURIComponent(q));
         expect(response.statusCode).toBe(200);
         expect(response.headers['cache-control']).toBe('no-store');
@@ -82,11 +83,11 @@ test('GET /api/places resolves the supported catalog and keeps ambiguity distinc
     }
   }));
 
-test('malformed lookups skip the database and dependency errors do not leak data', async () => {
-  const lookup = vi.fn(async () => {
+test('malformed lookups skip the database and dependency errors do not leak data', async (): Promise<void> => {
+  const lookup = vi.fn(async (): Promise<never> => {
     throw Object.assign(Error('SECRET'), { code: 'ECONNREFUSED' });
   });
-  const app = buildApp({ level: 'silent', check: async () => true, lookup });
+  const app = buildApp({ level: 'silent', check: async (): Promise<true> => true, lookup });
   try {
     for (const suffix of ['', '?q=', '?q=%20', '?q=a&q=b', '?q=a&radius=1', '?q=%00']) {
       const response = await app.inject('/api/places' + suffix);

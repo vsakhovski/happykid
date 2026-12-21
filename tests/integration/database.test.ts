@@ -6,8 +6,8 @@ import { migrate, readMigrations } from '../../apps/api/src/db/migrate.js';
 import { probe } from '../../apps/api/src/db/database.js';
 import { withCatalog } from './catalog-db.js';
 
-test('a fresh catalog enforces keys, bounds, subject and description checks', () =>
-  withCatalog(async (db) => {
+test('a fresh catalog enforces keys, bounds, subject and description checks', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
     expect(await probe(db)).toBe(true);
     const place =
       "INSERT INTO places (id,market,kind,canonical_name,reference_point) VALUES ('p','de-bonn','city','Test','POINT(7 50)')";
@@ -42,7 +42,7 @@ test('a fresh catalog enforces keys, bounds, subject and description checks', ()
     }
   }));
 
-test('spatial and vector bootstrap, repeat, checksum and rollback', async () => {
+test('spatial and vector bootstrap, repeat, checksum and rollback', async (): Promise<void> => {
   const pool = new pg.Pool({ connectionString: testDatabase(), connectionTimeoutMillis: 3000 });
   const schema = 'test_' + randomUUID().replaceAll('-', '');
   try {
@@ -65,7 +65,9 @@ test('spatial and vector bootstrap, repeat, checksum and rollback', async () => 
       await expect(
         migrate(
           client,
-          files.map((f, i) => (i === 0 ? { ...f, sql: 'SELECT 1' } : f)),
+          files.map((f, i): { version: string; sql: string } =>
+            i === 0 ? { ...f, sql: 'SELECT 1' } : f,
+          ),
         ),
       ).rejects.toThrow('mismatch');
 

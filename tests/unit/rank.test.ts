@@ -16,7 +16,7 @@ test.each([
   [10, 14, 0.382],
   [4, 7, 0.316],
   [3, 5, 0.016],
-])('ages %i-%i', (min, max, v) => {
+])('ages %i-%i', (min, max, v): void => {
   expect(ageFit({ min: 7, max: 10 }, { min, max })).toBeCloseTo(v);
   expect(ageFit([7, 8, 9, 10], { min, max })).toBeCloseTo(v);
 });
@@ -27,7 +27,7 @@ test.each([
   [45, 0.625],
   [60, 0.5],
   [120, 0],
-])('time %i', (d, v) => expect(timeFit(d)).toBeCloseTo(v));
+])('time %i', (d, v): void => expect(timeFit(d)).toBeCloseTo(v));
 test.each([
   [200, 1],
   [250, 1],
@@ -35,12 +35,12 @@ test.each([
   [260, 0.8],
   [275, 0.5],
   [300, 0],
-])('target %i', (n, v) => {
+])('target %i', (n, v): void => {
   expect(
     budgetFit(25000, estimatePrice(c, [{ basis: 'package', amount: n * 100 }], 0, [])),
   ).toBeCloseTo(v);
 });
-test('bill eight without changing attendance', () => {
+test('bill eight without changing attendance', (): void => {
   const price = estimatePrice(
     c,
     [{ basis: 'perChild', minimumBillableChildren: 8, amount: 900, extraAdult: 0 }],

@@ -1,3 +1,5 @@
+import type { SearchCard } from '@happykid/shared/search';
+import { defined } from '@happykid/shared/defined';
 import { createHmac, randomBytes, createHash } from 'node:crypto';
 import type { Span } from '@opentelemetry/api';
 import type { SearchRequest, SearchResult } from '@happykid/shared/search';
@@ -11,18 +13,34 @@ import { startDistance } from '@happykid/shared/schedule';
 import { timeFit, order, score, config, type Item } from './rank.js';
 import { load } from './catalog.js';
 
+/**
+ * Signals that pagination must restart with fresh results.
+ *
+ * @example
+ * `throw new Restart();`
+ */
 export class Restart extends Error {}
 type Cursor = { page: number; vector: string; featured: string[]; fingerprint: string };
-const id = (i: Item) => i.result.offeringId;
-const venue = (i: Item) => i.result.venueId;
-const digest = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('base64url');
+const id = (i: Item): string => i.result.offeringId;
+const venue = (i: Item): string => i.result.venueId;
+const digest = (v: unknown): string =>
+  createHash('sha256').update(JSON.stringify(v)).digest('base64url');
 
+/**
+ * Bind geographic filtering, ranking and pagination to the catalog.
+ *
+ * @param db - Database query service.
+ * @param radius - Postal radius in kilometres.
+ * @param provider - Provider for this operation.
+ * @param curator - Optional featured selection provider.
+ * @returns Search operation.
+ */
 export function createSearch(
   db: Database,
   radius: number,
   provider = fixtureEmbeddings(),
   curator?: Curator,
-) {
+): (request: SearchRequest, parent?: Span) => Promise<SearchResult> {
   const geography = createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: radius });
   const key = randomBytes(32);
   // Only immutable recorded vectors indexed by content. Never retain search text.
@@ -32,7 +50,7 @@ export function createSearch(
     parent?: Span,
   ): Promise<SearchResult> {
     const start = performance.now();
-    const sign = (payload: string) =>
+    const sign = (payload: string): string =>
       createHmac('sha256', key)
         .update(JSON.stringify([config.version, c, revision, payload]))
         .digest('base64url');
@@ -46,10 +64,12 @@ export function createSearch(
       { location: c.location, locationPreference: c.locationPreference },
       parent,
     );
-    const local = new Set(geo.candidates.filter((x) => x.withinSelectedArea).map((x) => x.venueId));
+    const local = new Set(
+      geo.candidates.filter((x): boolean => x.withinSelectedArea).map((x): string => x.venueId),
+    );
     const { items, card, hydrate } = await load(
       db,
-      geo.candidates.map((x) => x.venueId),
+      geo.candidates.map((x): string => x.venueId),
       c,
     );
     const eligible: Item[] = [],
@@ -67,9 +87,11 @@ export function createSearch(
       else {
         const codes = new Set(
           [
-            ...r.requirements.filter((x) => x.status === 'contradicted'),
-            ...r.matches.filter((x) => x.strength === 'required' && x.match === 'mismatch'),
-          ].map((x) => x.reasonCode),
+            ...r.requirements.filter((x): boolean => x.status === 'contradicted'),
+            ...r.matches.filter(
+              (x): boolean => x.strength === 'required' && x.match === 'mismatch',
+            ),
+          ].map((x): ReasonCode => x.reasonCode),
         );
         for (const code of codes) reasons.set(code, (reasons.get(code) ?? 0) + 1);
       }
@@ -82,30 +104,38 @@ export function createSearch(
         [
           c.activityDescription?.value ?? '',
           ...c.interests
-            .filter((i) => i.strength !== 'required')
-            .map((i) => i.value)
+            .filter((i): boolean => i.strength !== 'required')
+            .map((i): string => i.value)
             .sort(),
         ]
           .filter(Boolean)
-          .map((s) => normalizeDescription(s).toLowerCase()),
+          .map((s): string => normalizeDescription(s).toLowerCase()),
       ),
     ].join(' ');
     let vector = '';
-    const ids = [...new Set(all.filter((i) => i.description).map(venue))];
+    const ids = [...new Set(all.filter((i): string | undefined => i.description).map(venue))];
     const similarities =
       ids.length && query && (!prior || prior.vector)
-        ? await bounded('semantic', async () => {
-            const v = prior ? vectors.get(prior.vector) : (await provider.embed([query]))[0];
-            if (!validVector(v)) return;
-            const { rows } = await db.query<{ id: string; fit: number }>(
-              `SELECT v.id,1-(e.embedding <=> $1::vector) fit
+        ? await bounded(
+            'semantic',
+            async (): Promise<{ v: number[]; values: Map<string, number> } | undefined> => {
+              const v = prior ? vectors.get(prior.vector) : (await provider.embed([query]))[0];
+              if (!validVector(v)) return;
+              const { rows } = await db.query<{ id: string; fit: number }>(
+                `SELECT v.id,1-(e.embedding <=> $1::vector) fit
         FROM venue_embeddings e JOIN venues v ON v.id=e.venue_id
         WHERE v.id=ANY($2) AND e.model_id=$3 AND v.archived_at IS NULL
           AND e.description_hash=v.description_hash`,
-              [JSON.stringify(v), ids, provider.modelId],
-            );
-            return { v, values: new Map(rows.map((x) => [x.id, Math.max(0, Math.min(1, x.fit))])) };
-          })
+                [JSON.stringify(v), ids, provider.modelId],
+              );
+              return {
+                v,
+                values: new Map(
+                  rows.map((x): [string, number] => [x.id, Math.max(0, Math.min(1, x.fit))]),
+                ),
+              };
+            },
+          )
         : undefined;
     if (similarities) {
       vector = digest(similarities.v);
@@ -116,38 +146,43 @@ export function createSearch(
     const ranked = order(eligible),
       pending = order(uncertain);
     const penalties = new Map(
-      alternatives.map((i) => {
-        const misses = i.result.matches.filter(
-          (m) => m.strength === 'required' && m.match === 'mismatch',
-        );
-        const severity = misses.reduce((sum, m) => {
-          if (m.criterion === 'budget')
-            return (
-              sum +
-              Math.min(1, (m.excessMinor ?? 0) / Math.max(1, (m.amountMinor ?? 0) * config.overrun))
-            );
-          if (m.criterion === 'startTime') {
-            const delta = startDistance(c, i.facts, 1440);
-            m.requestedWindow = c.preferredTime!.value;
-            if (delta < 1440) m.differenceMinutes = delta;
-            return sum + 1 - timeFit(delta);
-          }
-          if (m.criterion === 'duration') {
-            const { min, max } = c.durationMinutes!.value,
-              n = i.facts.offer.duration_minutes!;
-            m.requestedWindow = c.durationMinutes!.value;
-            m.actualMinutes = n;
-            m.differenceMinutes = Math.max((min ?? n) - n, n - (max ?? n));
-            return sum + 1 - timeFit(m.differenceMinutes);
-          }
-          return sum + 1;
-        }, 0);
-        return [i, { count: misses.length, severity }] as const;
-      }),
+      alternatives.map(
+        (i): readonly [Item, { readonly count: number; readonly severity: number }] => {
+          const misses = i.result.matches.filter(
+            (m): boolean => m.strength === 'required' && m.match === 'mismatch',
+          );
+          const severity = misses.reduce((sum, m): number => {
+            if (m.criterion === 'budget')
+              return (
+                sum +
+                Math.min(
+                  1,
+                  (m.excessMinor ?? 0) / Math.max(1, (m.amountMinor ?? 0) * config.overrun),
+                )
+              );
+            if (m.criterion === 'startTime') {
+              const delta = startDistance(c, i.facts, 1440);
+              m.requestedWindow = defined(c.preferredTime).value;
+              if (delta < 1440) m.differenceMinutes = delta;
+              return sum + 1 - timeFit(delta);
+            }
+            if (m.criterion === 'duration') {
+              const { min, max } = defined(c.durationMinutes).value,
+                n = defined(i.facts.offer.duration_minutes);
+              m.requestedWindow = defined(c.durationMinutes).value;
+              m.actualMinutes = n;
+              m.differenceMinutes = Math.max((min ?? n) - n, n - (max ?? n));
+              return sum + 1 - timeFit(m.differenceMinutes);
+            }
+            return sum + 1;
+          }, 0);
+          return [i, { count: misses.length, severity }] as const;
+        },
+      ),
     );
-    const other = order(alternatives).sort((a, b) => {
-      const x = penalties.get(a)!,
-        y = penalties.get(b)!;
+    const other = order(alternatives).sort((a, b): number => {
+      const x = defined(penalties.get(a)),
+        y = defined(penalties.get(b));
       return x.count - y.count || x.severity - y.severity;
     });
     duration.record((performance.now() - rankStart) / 1000, { operation: 'rank' });
@@ -157,13 +192,16 @@ export function createSearch(
     const featured =
       prior?.featured ??
       (picks.length
-        ? picks.map((p) => p.offeringId)
+        ? picks.map((p): string => p.offeringId)
         : ranked
-            .filter((i, n) => n < 3 && ranked.findIndex((x) => venue(x) === venue(i)) === n)
+            .filter(
+              (i, n): boolean =>
+                n < 3 && ranked.findIndex((x): boolean => venue(x) === venue(i)) === n,
+            )
             .map(id));
     const ordered = [
-      ...featured.map((k) => ranked.find((i) => id(i) === k)!),
-      ...ranked.filter((i) => !featured.includes(id(i))),
+      ...featured.map((k): Item => defined(ranked.find((i): boolean => id(i) === k))),
+      ...ranked.filter((i): boolean => !featured.includes(id(i))),
     ];
     const page = prior?.page ?? 0;
     const count = new Set(eligible.map(venue)).size;
@@ -180,15 +218,23 @@ export function createSearch(
       eligibleVenueCount: count,
       eligibleOfferingCount: eligible.length,
       wideningTarget: target,
-      limitingReasons: [...reasons].map(([reasonCode, count]) => ({ reasonCode, count })),
+      limitingReasons: [...reasons].map(
+        ([reasonCode, count]): { reasonCode: ReasonCode; count: number } => ({ reasonCode, count }),
+      ),
       recommendations: ordered
         .slice(page * 5, page * 5 + 5)
-        .map((i) =>
-          card(i, featured.includes(id(i)), picks.find((p) => p.offeringId === id(i))?.angle),
+        .map((i): SearchCard =>
+          card(
+            i,
+            featured.includes(id(i)),
+            picks.find((p): boolean => p.offeringId === id(i))?.angle,
+          ),
         ),
       alternativeOfferingCount: other.length,
-      alternatives: other.slice(page * 3, page * 3 + 3).map((i) => card(i, false)),
-      needsConfirmation: pending.slice(page * 3, page * 3 + 3).map((i) => card(i, false)),
+      alternatives: other.slice(page * 3, page * 3 + 3).map((i): SearchCard => card(i, false)),
+      needsConfirmation: pending
+        .slice(page * 3, page * 3 + 3)
+        .map((i): SearchCard => card(i, false)),
     };
     if (target && outside.length) {
       const important = new Set<string>(),
@@ -196,11 +242,11 @@ export function createSearch(
       for (const i of [...eligible, ...outside])
         for (const m of i.result.matches)
           if (m.strength === 'important' && m.reasonCode !== 'food_policy') {
-            const name = m.criterion === 'interest' ? m.value! : m.criterion;
+            const name = m.criterion === 'interest' ? defined(m.value) : m.criterion;
             important.add(name);
             if (local.has(venue(i)) && m.match === 'strong') met.add(name);
           }
-      const unmet = [...important].filter((x) => !met.has(x));
+      const unmet = [...important].filter((x): boolean => !met.has(x));
       if (count < 5 || c.locationPreference === 'preferred' || unmet.length)
         result.widening = {
           target,

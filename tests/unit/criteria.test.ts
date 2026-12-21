@@ -7,7 +7,7 @@ const essentials = {
   location: { kind: 'city', placeId: 'fixture:bonn:city' },
 };
 
-test('a blank draft is editable and exploration requires only the three essentials', () => {
+test('a blank draft is editable and exploration requires only the three essentials', (): void => {
   const draft = eventDraft.parse({});
   expect(draft).toMatchObject({
     childCount: null,
@@ -18,7 +18,7 @@ test('a blank draft is editable and exploration requires only the three essentia
   });
   for (const field of Object.keys(essentials)) {
     const result = explorationCriteria.safeParse({ ...essentials, [field]: null });
-    expect(result.error?.issues.map((i) => i.path)).toEqual([[field]]);
+    expect(result.error?.issues.map((i): PropertyKey[] => i.path)).toEqual([[field]]);
   }
   expect(explorationCriteria.parse(essentials)).toEqual({ ...draft, ...essentials });
   const group = explorationCriteria.parse({
@@ -31,7 +31,7 @@ test('a blank draft is editable and exploration requires only the three essentia
   expect(explorationCriteria.parse({ ...essentials, childAges: [7, 9] }).childCount).toBeNull();
 });
 
-test('preserves explicit zero, clears and flexibility with separate location intent', () => {
+test('preserves explicit zero, clears and flexibility with separate location intent', (): void => {
   const draft = explorationCriteria.parse({
     ...essentials,
     adultCount: 0,
@@ -55,7 +55,7 @@ test('preserves explicit zero, clears and flexibility with separate location int
   });
 });
 
-test('invalid supplied facts identify their fields', () => {
+test('invalid supplied facts identify their fields', (): void => {
   for (const change of [
     { childCount: 0 },
     { childAges: [] },

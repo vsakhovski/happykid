@@ -9,7 +9,7 @@ const offer = {
   format_id: 'workshop',
   occasion_ids: ['birthday'],
 };
-test('catalog preserves unknowns, false and zero separately', () => {
+test('catalog preserves unknowns, false and zero separately', (): void => {
   const unknown = offeringSchema.parse(offer);
   expect(unknown.price_rules).toBeUndefined();
   expect(unknown.supervision).toBeUndefined();
@@ -32,7 +32,7 @@ test('catalog preserves unknowns, false and zero separately', () => {
   ).toBe('01234');
 });
 
-test('rejects invalid ages, counts, dates, time, charges and policy fields', () => {
+test('rejects invalid ages, counts, dates, time, charges and policy fields', (): void => {
   for (const change of [
     { min_age: 9, max_age: 8 },
     { min_children: 8, max_children: 7 },
@@ -58,7 +58,7 @@ test('rejects invalid ages, counts, dates, time, charges and policy fields', () 
   }
 });
 
-test('validates coordinates, hours, and description consistency before storage', () => {
+test('validates coordinates, hours, and description consistency before storage', (): void => {
   const venue = {
     id: 'v',
     name: 'Demo',

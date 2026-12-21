@@ -2,7 +2,7 @@ import pg from 'pg';
 import { config } from '../config.js';
 import { startTelemetry } from '../observability/instrumentation.js';
 
-async function main() {
+async function main(): Promise<void> {
   const settings = config();
   let sdk;
   try {
@@ -19,7 +19,7 @@ async function main() {
   try {
     const { reportLoad } = await import('./report.js');
     const { loadFixtures } = await import('./load.js');
-    const summary = await reportLoad(async () => {
+    const summary = await reportLoad(async (): ReturnType<typeof loadFixtures> => {
       const client = await pool.connect();
       try {
         return await loadFixtures(client);
@@ -31,10 +31,12 @@ async function main() {
     if (summary.outcome !== 'success') process.exitCode = 1;
   } finally {
     await pool.end();
-    await sdk?.shutdown().catch(() => console.warn('{"event":"catalog.telemetry_unavailable"}'));
+    await sdk
+      ?.shutdown()
+      .catch((): void => console.warn('{"event":"catalog.telemetry_unavailable"}'));
   }
 }
-main().catch(() => {
+main().catch((): void => {
   console.error(
     '{"event":"catalog.startup_failed","hint":"Check DATABASE_URL and PROVIDER_MODE=fixture"}',
   );

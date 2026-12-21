@@ -12,20 +12,37 @@ export const searchRequest = z.strictObject({
   cursor: z.string().min(1).max(8192).optional(),
 });
 export type SearchRequest = z.infer<typeof searchRequest>;
+/**
+ * Combines an evaluated offer with display facts and evidence.
+ */
 export interface SearchCard extends OfferingEvaluation {
+  /** Confirmed conflicts with requested requirements. */
   unmetCriteria?: OfferingEvaluation['matches'];
+  /** Venue display name. */
   name: string;
+  /** Public offer title. */
   title: string;
+  /** Published street address. */
   address: string;
+  /** District containing the venue. */
   district: string;
+  /** Activity category used for diversity. */
   format: string;
+  /** Supported venue description. */
   description?: string;
+  /** Whether the offer is a featured choice. */
   featured: boolean;
+  /** Evidence-backed reason to consider the offer. */
   explanation: string;
+  /** Known food and drink policies. */
   food: Offering['food_policy'];
+  /** Recommended ages for this activity. */
   guidance: OfferingFacts['guidance'];
+  /** Available venue facilities. */
   amenities?: string[];
+  /** Evidence identifiers by fact. */
   references: OfferingFacts['ids'];
+  /** Source excerpts supporting displayed facts. */
   evidence: {
     id: string;
     source_id: string;
@@ -33,6 +50,7 @@ export interface SearchCard extends OfferingEvaluation {
     observed_at: string;
     expires_at: string;
   }[];
+  /** Link metadata for the original catalog source. */
   source?: { kind: 'offer' | 'birthday' | 'venue'; previewId: string };
 }
 // Validate the presentation fields without stripping additional evaluation facts.
@@ -66,7 +84,7 @@ const cardFields = z.object({
       source_id: text,
       id: text,
       excerpt: text,
-      observed_at: text.refine((t) => Number.isFinite(Date.parse(t))),
+      observed_at: text.refine((t): boolean => Number.isFinite(Date.parse(t))),
     }),
   ),
   source: z.object({ kind: z.enum(['offer', 'birthday', 'venue']), previewId: text }).optional(),
@@ -108,17 +126,33 @@ export const resultFields = z.object({
   needsConfirmation: z.array(cardFields),
 });
 
+export type SearchFrame = (SearchResult & { kind: 'results' }) | { kind: 'done'; revision: number };
+
+/**
+ * Represents one ranked page and its search context.
+ */
 export interface SearchResult {
+  /** Total alternative offers across pages. */
   alternativeOfferingCount?: number;
+  /** Feasible offers with explicit compromises. */
   alternatives?: SearchCard[];
+  /** Client revision associated with this page. */
   revision: number;
+  /** Resolved search area. */
   area: EffectiveSearchArea;
+  /** Ranked offers meeting the required preferences. */
   recommendations: SearchCard[];
+  /** Offers awaiting clarification of key facts. */
   needsConfirmation: SearchCard[];
+  /** Total offers requiring confirmation. */
   needsConfirmationOfferingCount: number;
+  /** Distinct eligible venues before pagination. */
   eligibleVenueCount: number;
+  /** Eligible offers before pagination. */
   eligibleOfferingCount: number;
+  /** Broader boundary available with consent. */
   wideningTarget?: SearchLocation;
+  /** Additional matches available in the broader area. */
   widening?: {
     target: SearchLocation;
     additionalVenueCount: number;
@@ -126,6 +160,8 @@ export interface SearchResult {
     prominence: 'prominent' | 'inline' | 'compact';
     unmet: string[];
   };
+  /** Counts grouped by limiting condition. */
   limitingReasons: { reasonCode: ReasonCode; count: number }[];
+  /** Opaque continuation token for the same search. */
   nextCursor?: string;
 }

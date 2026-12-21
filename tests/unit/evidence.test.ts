@@ -1,3 +1,5 @@
+import type { Match } from '@happykid/shared/eligibility';
+import { defined } from '@happykid/shared/defined';
 import { expect, test } from 'vitest';
 import { prepareOfferings } from '../../apps/api/src/catalog/evidence.js';
 import { fixtureTime, parseFixtures, readFixtures } from '../../apps/api/src/catalog/fixtures.js';
@@ -5,10 +7,10 @@ import { explorationCriteria } from '@happykid/shared/criteria';
 import { assessPreferences, classify, type OfferingFacts } from '@happykid/shared/eligibility';
 
 const base = { occasion: 'birthday', date: '2027-04-18', location: { kind: 'city', placeId: 'c' } };
-const find = (all: OfferingFacts[], key: string) =>
-  all.find((f) => f.offer.id === 'fixture:bonn:' + key + ':party')!;
+const find = (all: OfferingFacts[], key: string): OfferingFacts =>
+  defined(all.find((f): boolean => f.offer.id === 'fixture:bonn:' + key + ':party'));
 
-test('keeps all food wishes advisory, preserves false, handles stale, missing and conflicting observations', async () => {
+test('keeps all food wishes advisory, preserves false, handles stale, missing and conflicting observations', async (): Promise<void> => {
   const all = prepareOfferings(await readFixtures(), fixtureTime);
   const preferred = explorationCriteria.parse({ ...base, food: { outsideCake: 'preferred' } });
   const required = explorationCriteria.parse({ ...base, food: { outsideCake: 'required' } });
@@ -32,24 +34,32 @@ test('keeps all food wishes advisory, preserves false, handles stale, missing an
     ...base,
     food: { catering: 'important', outsideMeals: 'required', outsideCake: 'preferred' },
   });
-  expect(assessPreferences(wishes, find(all, 'paper'), 0).map((m) => m.match)).toEqual([
+  expect(assessPreferences(wishes, find(all, 'paper'), 0).map((m): Match => m.match)).toEqual([
     'mismatch',
     'mismatch',
     'strong',
   ]);
 });
 
-test('evidence is independent by subject, key and search instant, including the expiry boundary', async () => {
+test('evidence is independent by subject, key and search instant, including the expiry boundary', async (): Promise<void> => {
   const data = await readFixtures();
-  data.evidence = data.evidence.filter((e) => e.fact_key !== 'ageGuidance');
+  data.evidence = data.evidence.filter((e): boolean => e.fact_key !== 'ageGuidance');
   const clay = find(prepareOfferings(data, '2027-04-02T08:00:00Z'), 'clay');
   expect(clay.offer.price_rules).toBeUndefined();
   expect(clay.offer.food_policy?.outsideCake).toBe(true);
   const before = find(prepareOfferings(data, '2027-03-01T10:00:00Z'), 'clay');
   expect(before.offer.supervision).toBeUndefined();
   expect(before.sessions).toBeUndefined();
-  const identity = data.evidence.find((e) => e.id === 'fixture:bonn:clay:party:identity')!;
-  const additional = (fact_key: string, normalized_value: unknown) => ({
+  const identity = defined(
+    data.evidence.find((e): boolean => e.id === 'fixture:bonn:clay:party:identity'),
+  );
+  const additional = (
+    fact_key: string,
+    normalized_value: unknown,
+  ): Omit<typeof identity, 'fact_key' | 'normalized_value'> & {
+    fact_key: string;
+    normalized_value: unknown;
+  } => ({
     ...identity,
     id: identity.id + ':' + fact_key,
     fact_key,
@@ -82,7 +92,7 @@ test('evidence is independent by subject, key and search instant, including the 
     terms,
     2,
   );
-  expect(wishes.map((w) => w.match)).toEqual(['mismatch', 'partial']);
+  expect(wishes.map((w): Match => w.match)).toEqual(['mismatch', 'partial']);
   expect(classify([], wishes)).toBe('eligible');
   expect(terms.guidance).toEqual({ min: 7, max: 10 });
   expect(terms.sessions?.mode).toBe('byArrangement');
@@ -94,7 +104,7 @@ test('evidence is independent by subject, key and search instant, including the 
   expect(expired.offer.min_age).toBeUndefined();
   expect(expired.offer.food_policy?.outsideCake).toBe(true);
   expect(expired.offer.price_rules).toBeDefined();
-  expect(() =>
+  expect((): unknown =>
     parseFixtures({
       ...data,
       evidence: [...data.evidence, additional('ageGuidance', { min: 12, max: 6 })],
@@ -102,10 +112,15 @@ test('evidence is independent by subject, key and search instant, including the 
   ).toThrow();
 });
 
-test('separation needs explicit permission, enough supervisors and a verified facility', async () => {
+test('separation needs explicit permission, enough supervisors and a verified facility', async (): Promise<void> => {
   const all = prepareOfferings(await readFixtures(), fixtureTime);
   const clay = find(all, 'clay');
-  const result = (facts: OfferingFacts, value: string, adultCount: number | null, min: number) => {
+  const result = (
+    facts: OfferingFacts,
+    value: string,
+    adultCount: number | null,
+    min: number,
+  ): Match | undefined => {
     const criteria = explorationCriteria.parse({
       ...base,
       adultCount,

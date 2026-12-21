@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { planningPrompt } from './prompt.js';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -5,7 +6,7 @@ import { observations, normalize, type Observations, type Interpreter } from './
 import { metrics } from '@opentelemetry/api';
 
 // An observed quote is necessary but insufficient for numerical or binding edits.
-function supported({ quote, field, value, strength }: Observations[number]) {
+function supported({ quote, field, value, strength }: Observations[number]): boolean {
   const text = normalize(quote);
   if (!text) return false;
   const words =
@@ -17,12 +18,14 @@ function supported({ quote, field, value, strength }: Observations[number]) {
       ' ',
     );
   const numbers = text
-    .replace(/[a-z]+/g, (w) => (ordinals.includes(w) ? String(ordinals.indexOf(w)) : w))
+    .replace(/[a-z]+/g, (w): string => (ordinals.includes(w) ? String(ordinals.indexOf(w)) : w))
     .replace(/\b(no|none)\b/g, '0')
     .replace(/\b(both|couple)\b/g, '2')
     .replace(/\bdozen\b/g, '12')
-    .replace(/[a-z]+/g, (word) => (words.includes(word) ? String(words.indexOf(word)) : word));
-  const values = (numbers.match(/\d+(?:[.,]\d{1,2})?/g) ?? []).map((x) =>
+    .replace(/[a-z]+/g, (word): string =>
+      words.includes(word) ? String(words.indexOf(word)) : word,
+    );
+  const values = (numbers.match(/\d+(?:[.,]\d{1,2})?/g) ?? []).map((x): number =>
     Number(x.replace(',', '.')),
   );
   if (
@@ -43,7 +46,7 @@ function supported({ quote, field, value, strength }: Observations[number]) {
     return (
       !extra.length &&
       (!unit || !!basisWords[unit]?.test(text)) &&
-      values.includes(Number(amount!.replace(',', '.'))) &&
+      values.includes(Number(defined(amount).replace(',', '.'))) &&
       (/[€]|\b(eur|euros?|budget|spend|cost|price|limit|maximum|max|cap|afford)\b/.test(text) ||
         /^\d+([.,]\d+)?$/.test(text))
     );
@@ -56,7 +59,7 @@ function supported({ quote, field, value, strength }: Observations[number]) {
     );
   if (field === 'duration')
     return values.some(
-      (n) =>
+      (n): boolean =>
         (n === Number(value) && /min/.test(text)) ||
         (60 * n === Number(value) && /hour|hr/.test(text)),
     );
@@ -96,7 +99,9 @@ function supported({ quote, field, value, strength }: Observations[number]) {
     );
   }
   if (field === 'ages')
-    return value.split(/[,-]/).every((age) => numbers.match(/\d+/g)?.includes(age.trim()));
+    return value
+      .split(/[,-]/)
+      .every((age): boolean | undefined => numbers.match(/\d+/g)?.includes(age.trim()));
   if (field === 'location') return normalize(value).length > 0 && text.includes(normalize(value));
   if (field === 'date') {
     if (!/^\d{4}-\d\d-\d\d$/.test(value)) return text.includes(normalize(value));
@@ -104,12 +109,12 @@ function supported({ quote, field, value, strength }: Observations[number]) {
     const [year, month, day] = value.split('-').map(Number);
     return (
       text.includes(value) ||
-      (values.includes(year!) &&
-        values.includes(day!) &&
+      (values.includes(defined(year)) &&
+        values.includes(defined(day)) &&
         text.includes(
           'january february march april may june july august september october november december'
             .split(' ')
-            [month! - 1]?.slice(0, 3) ?? 'invalid',
+            [defined(month) - 1]?.slice(0, 3) ?? 'invalid',
         ))
     );
   }
@@ -138,7 +143,7 @@ const planningOutput = z.strictObject({ edits: observations });
 
 // Keep size limits in local validation and preserve the provider's existing schema subset.
 const { $schema: _dialect, ...schema } = z.toJSONSchema(planningOutput, {
-  override({ jsonSchema }) {
+  override({ jsonSchema }): void {
     delete jsonSchema.minLength;
     delete jsonSchema.maxLength;
     delete jsonSchema.maxItems;
@@ -146,7 +151,23 @@ const { $schema: _dialect, ...schema } = z.toJSONSchema(planningOutput, {
 });
 export { schema as planningSchema };
 
-export function planningProvider(db: Pool, env = process.env, transport = fetch, run?: string) {
+/**
+ * Select the interpreter and enforce live usage caps.
+ *
+ * @param db - Database query service.
+ * @param env - Server environment settings.
+ * @param transport - HTTP transport for model requests.
+ * @param run - Optional evaluation budget scope.
+ * @returns Active mode and optional live interpreter.
+ */
+export function planningProvider(
+  db: Pool,
+  env = process.env,
+  transport = fetch,
+  run?: string,
+):
+  | { mode: 'fixture'; interpret?: undefined }
+  | { mode: 'live' | 'unavailable'; interpret: Interpreter } {
   const offline = env.CI || env.NODE_ENV === 'test' || process.argv.includes('--offline');
   if (offline || !env.PLANNING_MODE?.trim() || env.PLANNING_MODE === 'fixture')
     return { mode: 'fixture' as const };
@@ -160,21 +181,24 @@ export function planningProvider(db: Pool, env = process.env, transport = fetch,
     daily = Number(env.PLANNING_DAILY_USD) * 1e6;
   const runLimit = Number(env.PLANNING_RUN_USD) * 1e6;
   const reserve = Math.ceil(input * rateIn + output * rateOut);
-  const unavailable: Interpreter = async () => {
+  const unavailable: Interpreter = async (): Promise<never> => {
     throw Error('planning unavailable');
   };
   if (
     env.PLANNING_MODE !== 'live' ||
     !model ||
     !key ||
-    ![rateIn, rateOut].every((v) => Number.isFinite(v) && v > 0) ||
+    ![rateIn, rateOut].every((v): boolean => Number.isFinite(v) && v > 0) ||
     ![input, output, limit, daily, reserve, ...(run ? [runLimit] : [])].every(
-      (v) => Number.isSafeInteger(v) && v > 0,
+      (v): boolean => Number.isSafeInteger(v) && v > 0,
     )
   )
     return { mode: 'unavailable' as const, interpret: unavailable };
 
-  async function account(day: string, actual?: { tokensIn: number; tokensOut: number }) {
+  async function account(
+    day: string,
+    actual?: { tokensIn: number; tokensOut: number },
+  ): Promise<void> {
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -214,7 +238,7 @@ export function planningProvider(db: Pool, env = process.env, transport = fetch,
       client.release();
     }
   }
-  const interpret: Interpreter = async (q) => {
+  const interpret: Interpreter = async (q): Promise<Observations> => {
     const day = new Date().toISOString().slice(0, 10),
       start = performance.now();
     let outcome = 'failure';
@@ -263,17 +287,17 @@ export function planningProvider(db: Pool, env = process.env, transport = fetch,
       const data = JSON.parse(Buffer.concat(chunks).toString());
       const tokensIn = data.usage?.input_tokens,
         tokensOut = data.usage?.output_tokens;
-      if ([tokensIn, tokensOut].every((v) => Number.isSafeInteger(v) && v >= 0)) {
+      if ([tokensIn, tokensOut].every((v): boolean => Number.isSafeInteger(v) && v >= 0)) {
         await account(day, { tokensIn, tokensOut });
         usage.add(tokensIn + tokensOut);
       }
       const parts = data.output
-        ?.filter((x: { type: string }) => x.type === 'message')
-        .flatMap((x: { content: unknown[] }) => x.content);
+        ?.filter((x: { type: string }): boolean => x.type === 'message')
+        .flatMap((x: { content: unknown[] }): unknown[] => x.content);
       if (data.status !== 'completed' || parts?.length !== 1 || parts[0].type !== 'output_text')
         throw Error('invalid response');
       const { edits: result } = planningOutput.parse(JSON.parse(parts[0].text));
-      if (result.some((o) => !q.message.includes(o.quote) || !supported(o)))
+      if (result.some((o): boolean => !q.message.includes(o.quote) || !supported(o)))
         throw Error('unsupported');
       outcome = 'success';
       return result;

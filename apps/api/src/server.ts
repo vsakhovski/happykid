@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { startTelemetry } from './observability/instrumentation.js';
 
-async function main() {
+async function main(): Promise<void> {
   const settings = config();
   const sdk = startTelemetry(settings.OTEL_EXPORTER_OTLP_ENDPOINT);
   const { buildApp } = await import('./app.js');
@@ -16,25 +16,25 @@ async function main() {
     radius: settings.DEFAULT_POSTAL_RADIUS_KM,
     search: createSearch(pool, settings.DEFAULT_POSTAL_RADIUS_KM),
     level: settings.LOG_LEVEL,
-    check: () => probe(pool),
+    check: (): Promise<boolean> => probe(pool),
     lookup: geography.lookup,
   });
-  app.addHook('onClose', async () => {
+  app.addHook('onClose', async (): Promise<void> => {
     await pool.end();
   });
   let closing = false;
-  async function close() {
+  async function close(): Promise<void> {
     if (closing) return;
     closing = true;
-    const timer = setTimeout(() => process.exit(1), 5000);
+    const timer = setTimeout((): never => process.exit(1), 5000);
     timer.unref();
     await app.close();
-    await sdk?.shutdown().catch(() => console.warn('Telemetry shutdown failed'));
+    await sdk?.shutdown().catch((): void => console.warn('Telemetry shutdown failed'));
     process.disconnect?.();
   }
   process.once('SIGINT', close);
   process.once('SIGTERM', close);
-  process.on('message', (msg) => {
+  process.on('message', (msg): void => {
     if (msg === 'stop') void close();
   });
   try {
@@ -45,7 +45,7 @@ async function main() {
     throw Error('API startup failed. Check PORT for conflicts.');
   }
 }
-main().catch((error) => {
+main().catch((error): void => {
   console.error(
     error.message.startsWith('Invalid configuration:')
       ? error.message

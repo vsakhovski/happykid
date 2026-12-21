@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { fixtureEmbeddings, validVector } from '../../apps/api/src/catalog/embeddings.js';
 
-test('embeddings require a nonzero, finite, 1536-dimensional float32 vector', async () => {
+test('embeddings require a nonzero, finite, 1536-dimensional float32 vector', async (): Promise<void> => {
   const provider = fixtureEmbeddings();
   const [query, miss] = await provider.embed(['make a keepsake', 'unsupported']);
   expect(query).toHaveLength(1536);

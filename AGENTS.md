@@ -76,3 +76,103 @@ Run applicable checks from the repository root. Use `npm.cmd` in Windows PowerSh
 
 - Add a regression test for each bug fix where practical. Assert observable behavior, including preserved values and failure recovery. Keep expected outcomes independent of recordings.
 - Review the diff and run `git diff --check`. Report checks run, failures, skipped checks and deviations. Distinguish offline results from live verification.
+
+### TypeScript Type Safety
+
+**Optional chaining for null safety**: Prefer optional chaining over verbose `typeof` checks when accessing potentially undefined properties:
+
+```typescript
+// Good: Optional chaining
+return globalThis?.process?.env?.API_KEY;
+
+// Bad: Verbose typeof checks
+if (typeof process !== 'undefined' && typeof process.env !== 'undefined') {
+  return process.env.API_KEY;
+}
+return undefined;
+```
+
+**Strict requirements**:
+
+```typescript
+// Good: Explicit return types
+export function process(input: string): string {
+  return input.toUpperCase();
+}
+
+// Bad: No return type
+export function process(input: string) {
+  return input.toUpperCase();
+}
+
+// Good: Proper typing
+export function getData(): { id: number; name: string } {
+  return { id: 1, name: 'test' };
+}
+
+// Bad: Using any
+export function getData(): any {
+  return { id: 1, name: 'test' };
+}
+```
+
+**Rules**:
+
+- Always provide explicit return types
+- Never use `any` type (enforced by ESLint)
+- Use TypeScript strict mode features
+- Leverage type inference where appropriate
+
+### Documentation Requirements
+
+**TSDoc format** (required for all exported functions):
+
+````typescript
+/**
+ * Brief description of what the function does.
+ *
+ * @param paramName - Description of the parameter
+ * @param optionalParam - Description of optional parameter
+ * @returns Description of what is returned
+ *
+ * @example
+ * ```typescript
+ * const result = functionName('input')
+ * console.log(result) // "output"
+ * ```
+ */
+export function functionName(paramName: string, optionalParam?: number): string {
+  // Implementation
+}
+````
+
+**Interface property documentation**:
+
+```typescript
+/**
+ * Interface description.
+ */
+export interface MyConfig {
+  /**
+   * Single-line description of the property.
+   */
+  propertyName: string;
+
+  /**
+   * Single-line description with optional reference link.
+   * @see https://docs.example.com/property-details
+   */
+  anotherProperty?: number;
+}
+```
+
+**Requirements**:
+
+- All exported functions, classes, and interfaces must have TSDoc
+- Include `@param` for all parameters
+- Include `@returns` for return values
+- Include `@example` only for exported classes (main SDK entry points like BedrockModel, Agent)
+- Do NOT include `@example` for type definitions, interfaces, or internal types
+- Interface properties MUST have single-line descriptions
+- Interface properties MAY include an optional `@see` link for additional details
+- TSDoc validation enforced by ESLint

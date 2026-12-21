@@ -14,28 +14,41 @@ const columns = {
     'source_id venue_id offering_id fact_key normalized_value excerpt observed_at verification_method expires_at superseded_by_id',
 } as const;
 const order = Object.keys(columns) as (keyof Catalog)[];
-const point = ([longitude, latitude]: [number, number]) =>
+const point = ([longitude, latitude]: [number, number]): string =>
   `SRID=4326;POINT(${longitude} ${latitude})`;
 
 // One transaction restores the reserved namespace and invalidates obsolete vectors.
 // The caller holds the fixture lock across this transaction and the subsequent backfill.
-export async function restoreCatalog(client: pg.PoolClient, data: Catalog) {
+/**
+ * Replace records in the reserved fixture namespace atomically.
+ *
+ * @param client - Database session.
+ * @param data - Validated catalog records.
+ */
+export async function restoreCatalog(client: pg.PoolClient, data: Catalog): Promise<void> {
   const payloads = {
     ...data,
-    places: data.places.map((p) => ({ ...p, reference_point: point(p.reference_point) })),
-    venues: data.venues.map((v) => ({
-      ...v,
-      location: point(v.location),
-      description: v.description && normalizeDescription(v.description),
-      description_hash: v.description && descriptionHash(v.description),
-    })),
+    places: data.places.map(
+      (p): Omit<typeof p, 'reference_point'> & { reference_point: string } => ({
+        ...p,
+        reference_point: point(p.reference_point),
+      }),
+    ),
+    venues: data.venues.map(
+      (v): Omit<typeof v, 'location'> & { location: string; description_hash?: string } => ({
+        ...v,
+        location: point(v.location),
+        description: v.description && normalizeDescription(v.description),
+        description_hash: v.description && descriptionHash(v.description),
+      }),
+    ),
   };
   await client.query('BEGIN');
   try {
     for (const table of order) {
       const fields = columns[table].split(' ');
       const names = ['id', ...fields].join(', ');
-      const updates = fields.map((f) => f + ' = EXCLUDED.' + f).join(', ');
+      const updates = fields.map((f): string => f + ' = EXCLUDED.' + f).join(', ');
       await client.query(
         `INSERT INTO ${table} (${names})
         SELECT ${names} FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb)
@@ -46,7 +59,7 @@ export async function restoreCatalog(client: pg.PoolClient, data: Catalog) {
     for (const table of [...order].reverse()) {
       await client.query(
         `DELETE FROM ${table} WHERE starts_with(id, $1) AND id <> ALL($2::text[])`,
-        [fixturePrefix, data[table].map((row) => row.id)],
+        [fixturePrefix, data[table].map((row): string => row.id)],
       );
     }
     await client.query(

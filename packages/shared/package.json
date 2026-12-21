@@ -9,6 +9,7 @@
   },
   "devDependencies": {},
   "exports": {
+    "./defined": "./dist/defined.js",
     ".": "./dist/health.js",
     "./catalog": "./dist/catalog.js",
     "./geography": "./dist/geography.js",

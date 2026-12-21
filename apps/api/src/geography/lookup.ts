@@ -8,7 +8,17 @@ export const cityId = fixturePrefix + 'city';
 export type Database = pg.Pool | pg.PoolClient;
 
 // Load the small supported gazetteer once per request. A raw location query never goes to SQL.
-export async function lookupPlaces(db: Database, query: string) {
+/**
+ * Look up a postal code or place name in the catalog.
+ *
+ * @param db - Database query service.
+ * @param query - Destination entered by the parent.
+ * @returns Resolution and matching places.
+ */
+export async function lookupPlaces(
+  db: Database,
+  query: string,
+): Promise<import('@happykid/shared/geography').PlaceResolution> {
   const { rows } = await db.query<LookupPlace>(
     `
     SELECT p.id AS "placeId", p.kind, p.canonical_name AS label, p.aliases,
@@ -25,6 +35,12 @@ export async function lookupPlaces(db: Database, query: string) {
   return placeResolution.parse(resolvePlace(query, rows));
 }
 
+/**
+ * Recognize database failures that prevent lookup.
+ *
+ * @param error - Failure to inspect.
+ * @returns Whether the failure indicates an outage.
+ */
 export function databaseUnavailable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const code = 'code' in error ? String(error.code) : '';

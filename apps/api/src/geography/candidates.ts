@@ -7,17 +7,34 @@ import {
 import { fixturePrefix } from '../catalog/fixtures.js';
 import { cityId, market, type Database } from './lookup.js';
 
+/**
+ * Identifies a venue relative to the selected area.
+ */
 export interface GeographicCandidate {
+  /** Catalog venue identifier. */
   venueId: string;
+  /** Whether the venue lies inside the requested boundary. */
   withinSelectedArea: boolean;
 }
 
+/**
+ * Describes the effective area and candidate venues.
+ */
 export interface GeographicResult {
+  /** Resolved search area. */
   area: EffectiveSearchArea;
+  /** Venues available for geographic comparison. */
   candidates: GeographicCandidate[];
+  /** Broader boundary available with consent. */
   wideningTarget?: SearchLocation;
 }
 
+/**
+ * Signals an unsupported or inconsistent search location.
+ *
+ * @example
+ * `throw new InvalidLocation();`
+ */
 export class InvalidLocation extends Error {
   constructor() {
     super('Invalid or unresolved location');
@@ -43,7 +60,11 @@ const descendants = `,
 
 // Only fixed SQL fragments vary by mode. A strict search keeps the spatial predicate
 // in WHERE so PostgreSQL can use the location index instead of scanning the market.
-function candidateQuery(location: SearchLocation, required: boolean, radiusKm: number) {
+function candidateQuery(
+  location: SearchLocation,
+  required: boolean,
+  radiusKm: number,
+): { text: string; values: (string | number)[] } {
   const values: (string | number)[] = [
     market,
     fixturePrefix,
@@ -83,6 +104,14 @@ function candidateQuery(location: SearchLocation, required: boolean, radiusKm: n
   return { text, values };
 }
 
+/**
+ * Resolve the search boundary and query venue membership.
+ *
+ * @param db - Database query service.
+ * @param criteria - Requested event criteria.
+ * @param radiusKm - Default postal radius in kilometres.
+ * @returns Scoped venues and possible widening.
+ */
 export async function geographicCandidates(
   db: Database,
   criteria: unknown,
@@ -101,7 +130,7 @@ export async function geographicCandidates(
     place: { ...location, label: origin.label, parentLabel: origin.parent_label ?? undefined },
     ...(location.kind === 'postalCode' ? { defaultRadiusKm: radiusKm } : {}),
   });
-  const candidates = rows.flatMap((row) =>
+  const candidates = rows.flatMap((row): { venueId: string; withinSelectedArea: boolean }[] =>
     row.venue_id === null
       ? []
       : [{ venueId: row.venue_id, withinSelectedArea: row.is_local === true }],

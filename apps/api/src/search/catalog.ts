@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import type { Database } from '../geography/lookup.js';
 import { fixtureTime, fixturePrefix, type Catalog } from '../catalog/fixtures.js';
 import { prepareOfferings } from '../catalog/evidence.js';
@@ -8,7 +9,23 @@ import type { Item } from './rank.js';
 
 type Venue = Catalog['venues'][number] & { district: string };
 type Evidence = Catalog['evidence'][number] & { canonical_url: string };
-export async function load(db: Database, ids: string[], criteria: EventCriteria) {
+/**
+ * Load catalog facts and prepare evidence-backed cards.
+ *
+ * @param db - Database query service.
+ * @param ids - Candidate venue identifiers.
+ * @param criteria - Requested event criteria.
+ * @returns Evaluated items and a card builder.
+ */
+export async function load(
+  db: Database,
+  ids: string[],
+  criteria: EventCriteria,
+): Promise<{
+  items: Item[];
+  card: (i: Item, featured: boolean, angle?: string) => SearchCard;
+  hydrate: (page: Item[]) => Promise<void>;
+}> {
   const venues = (
     await db.query<Venue>(
       `SELECT v.id,v.name,v.street_address,v.description,
@@ -18,7 +35,7 @@ export async function load(db: Database, ids: string[], criteria: EventCriteria)
       [ids],
     )
   ).rows;
-  const byId = new Map(venues.map((v) => [v.id, v]));
+  const byId = new Map(venues.map((v): [string, Venue] => [v.id, v]));
   const offerings = (
     await db.query<Catalog['offerings'][number]>(
       `SELECT o.*,valid_from::text,valid_until::text
@@ -37,7 +54,7 @@ export async function load(db: Database, ids: string[], criteria: EventCriteria)
       `SELECT id,venue_id,offering_id,fact_key,normalized_value,
     observed_at::text,expires_at::text,superseded_by_id FROM evidence
     WHERE (venue_id=ANY($1) OR offering_id=ANY($2)) AND starts_with(id,$3)`,
-      [ids, offerings.map((o) => o.id), fixturePrefix],
+      [ids, offerings.map((o): string => o.id), fixturePrefix],
     )
   ).rows;
   const facts = prepareOfferings({ venues, offerings, evidence }, fixtureTime);
@@ -52,26 +69,27 @@ export async function load(db: Database, ids: string[], criteria: EventCriteria)
       Date.parse(e.expires_at) <= now
     )
       continue;
-    const id = e.venue_id!;
+    const id = defined(e.venue_id);
     if (!current.has(id)) current.set(id, []);
-    current.get(id)!.push(e);
+    defined(current.get(id)).push(e);
   }
-  const items: Item[] = results.map((result, i) => {
-    const venue = byId.get(result.venueId)!;
-    const proof = current.get(venue.id)?.filter((e) => e.fact_key === 'description');
-    const verified = proof?.length && proof.every((e) => e.normalized_value === venue.description);
+  const items: Item[] = results.map((result, i): Item => {
+    const venue = defined(byId.get(result.venueId));
+    const proof = current.get(venue.id)?.filter((e): boolean => e.fact_key === 'description');
+    const verified =
+      proof?.length && proof.every((e): boolean => e.normalized_value === venue.description);
     return {
       result,
-      facts: facts[i]!,
-      format: offerings[i]!.format_id,
-      title: offerings[i]!.title,
+      facts: defined(facts[i]),
+      format: defined(offerings[i]).format_id,
+      title: defined(offerings[i]).title,
       description: verified ? venue.description : undefined,
-      descriptionId: verified ? proof[0]!.id : undefined,
+      descriptionId: verified ? defined(proof[0]).id : undefined,
     };
   });
   // Hydrate excerpts and original source actions only for the visible page.
   const details = new Map<string, Evidence[]>();
-  async function hydrate(page: Item[]) {
+  async function hydrate(page: Item[]): Promise<void> {
     if (!page.length) return;
     const { rows } = await db.query<Evidence>(
       `SELECT e.*,s.canonical_url FROM evidence e
@@ -79,27 +97,28 @@ export async function load(db: Database, ids: string[], criteria: EventCriteria)
       AND starts_with(e.id,$3) AND observed_at <= $4 AND expires_at > $4 AND superseded_by_id IS NULL
       ORDER BY observed_at DESC,e.source_id,e.id`,
       [
-        page.map((i) => i.result.venueId),
-        page.map((i) => i.result.offeringId),
+        page.map((i): string => i.result.venueId),
+        page.map((i): string => i.result.offeringId),
         fixturePrefix,
         fixtureTime,
       ],
     );
     for (const e of rows) {
-      const id = e.offering_id ?? e.venue_id!;
+      const id = e.offering_id ?? defined(e.venue_id);
       if (!details.has(id)) details.set(id, []);
-      details.get(id)!.push(e);
+      defined(details.get(id)).push(e);
     }
   }
   function card(i: Item, featured: boolean, angle?: string): SearchCard {
-    const v = byId.get(i.result.venueId)!;
+    const v = defined(byId.get(i.result.venueId));
     const rows = [...(details.get(i.result.offeringId) ?? []), ...(details.get(v.id) ?? [])];
     const sources = rows.filter(
-      (e) => e.fact_key === 'identity' && e.canonical_url.startsWith('https://demo.invalid/'),
+      (e): boolean =>
+        e.fact_key === 'identity' && e.canonical_url.startsWith('https://demo.invalid/'),
     );
     const source =
-      sources.find((e) => e.offering_id) ??
-      sources.find((e) => e.canonical_url.includes('birthday')) ??
+      sources.find((e): string | undefined => e.offering_id) ??
+      sources.find((e): boolean => e.canonical_url.includes('birthday')) ??
       sources[0];
     const labels: Record<string, string> = {
       outsideMeals: 'bring meals',
@@ -115,12 +134,12 @@ export async function load(db: Database, ids: string[], criteria: EventCriteria)
       bringOwnFood: 'bring food',
     };
     const strengths = i.result.matches
-      .filter((m) => m.match === 'strong')
-      .map((m) => labels[m.criterion] ?? m.value ?? m.criterion);
+      .filter((m): boolean => m.match === 'strong')
+      .map((m): string => labels[m.criterion] ?? m.value ?? m.criterion);
     return {
       ...i.result,
       unmetCriteria: i.result.matches.filter(
-        (m) => m.strength === 'required' && m.match === 'mismatch',
+        (m): boolean => m.strength === 'required' && m.match === 'mismatch',
       ),
       name: v.name,
       title: i.title,
@@ -147,13 +166,27 @@ export async function load(db: Database, ids: string[], criteria: EventCriteria)
             previewId: source.source_id,
           }
         : undefined,
-      evidence: rows.map(({ id, excerpt, source_id, observed_at, expires_at }) => ({
-        id,
-        excerpt,
-        source_id,
-        observed_at: new Date(observed_at).toISOString(),
-        expires_at: new Date(expires_at).toISOString(),
-      })),
+      evidence: rows.map(
+        ({
+          id,
+          excerpt,
+          source_id,
+          observed_at,
+          expires_at,
+        }): {
+          id: string;
+          excerpt: string;
+          source_id: string;
+          observed_at: string;
+          expires_at: string;
+        } => ({
+          id,
+          excerpt,
+          source_id,
+          observed_at: new Date(observed_at).toISOString(),
+          expires_at: new Date(expires_at).toISOString(),
+        }),
+      ),
     };
   }
   return { items, card, hydrate };

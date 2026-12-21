@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { Component, input, output, signal, type OnDestroy, type OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { eventDraft, type EventDraft, type Strength } from '@happykid/shared/criteria';
@@ -18,10 +19,21 @@ import {
   type Group,
 } from './planner';
 
+/**
+ * Pairs editable preferences with a readable area.
+ */
 export interface Selection {
+  /** Editable event preferences. */
   draft: EventDraft;
+  /** Resolved search area. */
   area: string;
 }
+/**
+ * Edits a copy of the active preferences.
+ *
+ * @example
+ * `<hk-editor [initial]="selection" [cache]="cache" />`
+ */
 @Component({ selector: 'hk-editor', imports: [FormsModule], templateUrl: './editor.html' })
 export class Editor implements OnDestroy, OnInit {
   initial = input.required<Selection>();
@@ -40,31 +52,33 @@ export class Editor implements OnDestroy, OnInit {
       keys: ['birthdayChildAge', 'childCount', 'childAges', 'adultCount'],
     },
   ];
-  section(b: Badge) {
+  section(b: Badge): string {
     if (b.strength === 'required') return 'essential';
-    return this.sections.find((s) => (s.keys as string[]).includes(b.key))?.tone ?? 'wish';
+    return this.sections.find((s): boolean => (s.keys as string[]).includes(b.key))?.tone ?? 'wish';
   }
-  get extra() {
-    return this.groups.filter((k) => !['date', 'location', 'occasion', 'priorities'].includes(k));
+  get extra(): Group[] {
+    return this.groups.filter(
+      (k): boolean => !['date', 'location', 'occasion', 'priorities'].includes(k),
+    );
   }
   month = '2027-04'; // First visible month on the fixture clock, never a selected answer.
-  get monthLabel() {
+  get monthLabel(): string {
     return new Intl.DateTimeFormat('en-GB', {
       month: 'long',
       year: 'numeric',
       timeZone: 'UTC',
     }).format(new Date(this.month + '-01'));
   }
-  get days() {
+  get days(): string[] {
     const first = new Date(this.month + '-01');
     const end = new Date(first);
     end.setUTCMonth(end.getUTCMonth() + 1, 0);
     const offset = (first.getUTCDay() + 6) % 7;
-    return Array.from({ length: offset + end.getUTCDate() }, (_, i) =>
+    return Array.from({ length: offset + end.getUTCDate() }, (_, i): string =>
       i < offset ? '' : this.month + '-' + String(i - offset + 1).padStart(2, '0'),
     );
   }
-  move(delta: number) {
+  move(delta: number): void {
     const date = new Date(this.month + '-01');
     date.setUTCMonth(date.getUTCMonth() + delta);
     if (date.getUTCFullYear() > 0 && date.getUTCFullYear() < 10000)
@@ -72,7 +86,7 @@ export class Editor implements OnDestroy, OnInit {
   }
   private resolving = false;
   private submitOnResolve = false;
-  accept() {
+  accept(): void {
     if (this.group === 'location' && !this.d.location && this.resolving) {
       this.submitOnResolve = true;
       return;
@@ -80,7 +94,7 @@ export class Editor implements OnDestroy, OnInit {
     this.commit();
   }
   removed = output<Badge>();
-  get summary() {
+  get summary(): Badge[] {
     return badges(this.d, this.area);
   }
   saved = output<Selection>();
@@ -114,7 +128,7 @@ export class Editor implements OnDestroy, OnInit {
   radius = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private controller?: AbortController;
-  ngOnInit() {
+  ngOnInit(): void {
     this.group = this.start();
     const { draft, area } = this.initial();
     this.d = structuredClone(draft);
@@ -133,17 +147,19 @@ export class Editor implements OnDestroy, OnInit {
     this.max = d.durationMinutes?.value.max ?? null;
     for (const b of badges(d, area)) if (b.strength) this.priority[b.key] = b.strength;
   }
-  get wishes() {
-    return badges(this.d, this.area).filter((b) => b.strength && b.key !== 'location');
+  get wishes(): Badge[] {
+    return badges(this.d, this.area).filter(
+      (b): boolean | undefined => b.strength && b.key !== 'location',
+    );
   }
-  ngOnDestroy() {
+  ngOnDestroy(): void {
     this.cancelLookup();
   }
-  private cancelLookup() {
+  private cancelLookup(): void {
     clearTimeout(this.timer);
     this.controller?.abort();
   }
-  choose(p: PlaceOption) {
+  choose(p: PlaceOption): void {
     if (p.kind === 'postalCode' && !(this.radius > 0)) {
       this.status.set('ZIP coverage unavailable. Try a named area.');
       return;
@@ -161,7 +177,7 @@ export class Editor implements OnDestroy, OnInit {
     this.error = '';
     if (this.submitOnResolve) this.commit();
   }
-  lookup() {
+  lookup(): void {
     this.resolving = !!this.query.trim();
     this.submitOnResolve = false;
     this.error = '';
@@ -174,7 +190,7 @@ export class Editor implements OnDestroy, OnInit {
     this.status.set(q ? 'Looking up area…' : '');
     if (!q) return;
     const controller = (this.controller = new AbortController());
-    this.timer = setTimeout(async () => {
+    this.timer = setTimeout(async (): Promise<void> => {
       try {
         let entry = this.cache().get(q);
         if (!entry) {
@@ -208,7 +224,7 @@ export class Editor implements OnDestroy, OnInit {
       }
     }, 250);
   }
-  toggle(k: string) {
+  toggle(k: string): void {
     if (this.priority[k]) delete this.priority[k];
     else {
       if (k === 'bringOwnFood') {
@@ -219,7 +235,7 @@ export class Editor implements OnDestroy, OnInit {
       this.priority[k] = 'preferred';
     }
   }
-  commit() {
+  commit(): void {
     try {
       const d = structuredClone(this.d);
       if (this.group === 'date' && !d.date) throw Error('Choose a date.');
@@ -232,11 +248,12 @@ export class Editor implements OnDestroy, OnInit {
         d.childAges = !a
           ? null
           : /[-–]/.test(a) || nums.length === 1
-            ? { min: nums[0]!, max: nums.at(-1)! }
+            ? { min: defined(nums[0]), max: defined(nums.at(-1)) }
             : nums;
       }
       if (d.occasion !== 'birthday') d.birthdayChildAge = null;
-      const level = (key: string) => this.priority[key] ?? 'preferred';
+      const level = (key: string): 'preferred' | 'required' | 'important' =>
+        this.priority[key] ?? 'preferred';
       if (this.group === 'budget' || this.group === 'priorities') {
         if (!this.basis && this.amount) throw Error('Choose a budget basis.');
         d.budget = !this.basis
@@ -257,15 +274,18 @@ export class Editor implements OnDestroy, OnInit {
             }
           : null;
         d.interests = interests
-          .filter((i) => this.priority[i])
-          .map((value) => ({ value, strength: level(value) }));
+          .filter((i): 'preferred' | 'required' | 'important' | undefined => this.priority[i])
+          .map((value): { value: string; strength: 'preferred' | 'required' | 'important' } => ({
+            value,
+            strength: level(value),
+          }));
       }
       if (this.group === 'adults' || this.group === 'priorities')
         d.adultPlan = this.adult
           ? { value: this.adult as keyof typeof plans, strength: level('adultPlan') }
           : null;
       if (this.group === 'food' || this.group === 'priorities') {
-        const terms = Object.entries(this.priority).filter(([k]) => k in foods);
+        const terms = Object.entries(this.priority).filter(([k]): boolean => k in foods);
         d.food = terms.length ? Object.fromEntries(terms) : null;
       }
       if (this.group === 'time' || this.group === 'priorities') {

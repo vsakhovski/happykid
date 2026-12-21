@@ -1,3 +1,4 @@
+import { defined } from '@happykid/shared/defined';
 import { test, expect } from 'vitest';
 import os from 'node:os';
 import type pg from 'pg';
@@ -12,8 +13,8 @@ import { searchRequest } from '@happykid/shared/search';
 
 test(
   '10k isolated birthday packages',
-  () =>
-    withCatalog(async (db) => {
+  (): Promise<void> =>
+    withCatalog(async (db): Promise<void> => {
       await restoreCatalog(db, await readFixtures());
       await db.query(`
  INSERT INTO venues SELECT (jsonb_populate_record(v,jsonb_build_object(
@@ -40,7 +41,7 @@ test(
         plans = true;
       const explained = new Set<string>();
       const wrapped = {
-        query: async (q: string, args: unknown[]) => {
+        query: async (q: string, args: unknown[]): Promise<import('pg').QueryResult> => {
           if (
             plans &&
             !explained.has(q) &&
@@ -49,7 +50,7 @@ test(
           )
             console.log(
               (await db.query('EXPLAIN ' + q, args)).rows
-                .map((x) => x['QUERY PLAN'].split('  (')[0].slice(0, 90))
+                .map((x): unknown => x['QUERY PLAN'].split('  (')[0].slice(0, 90))
                 .slice(0, 8),
             );
           const t = performance.now();
@@ -99,12 +100,14 @@ test(
                 const geo = await geographicCandidates(wrapped, { location }, 10);
                 const other = await load(
                   wrapped,
-                  geo.candidates.filter((x) => !x.withinSelectedArea).map((x) => x.venueId),
+                  geo.candidates
+                    .filter((x): boolean => !x.withinSelectedArea)
+                    .map((x): string => x.venueId),
                   req.criteria,
                 );
-                expect(other.items.filter((i) => i.result.eligibility === 'eligible')).toHaveLength(
-                  9980,
-                );
+                expect(
+                  other.items.filter((i): boolean => i.result.eligibility === 'eligible'),
+                ).toHaveLength(9980);
               } else expect(res.widening?.additionalOfferingCount).toBe(9980);
             }
             if (iteration >= 0) {
@@ -118,8 +121,8 @@ test(
             required,
             semantic,
             split,
-            dbP95: Math.round(queries.sort((a, b) => a - b)[18]!),
-            totalP95: Math.round(times.sort((a, b) => a - b)[18]!),
+            dbP95: Math.round(defined(queries.sort((a, b): number => a - b)[18])),
+            totalP95: Math.round(defined(times.sort((a, b): number => a - b)[18])),
           });
         }
       }

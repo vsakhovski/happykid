@@ -3,6 +3,7 @@
   "printWidth": 100,
   "tabWidth": 2,
   "endOfLine": "lf",
+  "proseWrap": "preserve",
   "overrides": [
     {
       "files": "apps/web/src/app/**/*.html",
