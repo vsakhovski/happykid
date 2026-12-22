@@ -12,9 +12,9 @@ Questions do not change preferences.
 ## Occasion and attendance
 
 - birthday, groupActivity — Use an empty value.
-- friends — Number invited in addition to the birthday child.
-- For “invite five friends” return friends with value 5. The app adds the host. Do not also return children.
-- children — Total number of children.
+- children — Return one integer string for the total attending children. Quote the full attendance breakdown, including any siblings. Never return invitee subtotals.
+- For a birthday, “invite five friends” means 6 children including the host. A birthday child with 3 friends and a younger sister means 5. Ages and dates are not headcounts.
+- An explicit total already includes the host. “Five children in total” means 5. For a group activity never add a birthday child. Omit uncertain totals.
 - adults — Adult count as an integer string.
 - turning — Age at the birthday as an integer string.
 - ages — Use min-max or a comma-separated list including the birthday child.

@@ -109,7 +109,19 @@ const cardFields = z.object({
     ),
   }),
 });
+const emptySearch = z.object({
+  occasionOffers: count,
+  dateConflicts: count,
+  ageConflicts: count,
+  minimumChildren: count.optional(),
+  maximumChildren: count.optional(),
+  minimumParticipants: count.optional(),
+  maximumParticipants: count.optional(),
+  minimumAdults: count.optional(),
+  wider: z.object({ uncertain: count, alternatives: count }).optional(),
+});
 export const resultFields = z.object({
+  emptySearch: emptySearch.optional(),
   alternativeOfferingCount: count.optional(),
   alternatives: z.array(cardFields).optional(),
   revision: count,
@@ -133,6 +145,8 @@ export type SearchFrame = (SearchResult & { kind: 'results' }) | { kind: 'done';
  * Represents one ranked page and its search context.
  */
 export interface SearchResult {
+  /** Local venue restrictions and wider options when all three result groups are empty. */
+  emptySearch?: z.infer<typeof emptySearch>;
   /** Total alternative offers across pages. */
   alternativeOfferingCount?: number;
   /** Feasible offers with explicit compromises. */

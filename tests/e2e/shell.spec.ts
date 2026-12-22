@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test';
 
 let unexpected: string[];
+test('explains capacity without suggesting a different guest list', async ({
+  page,
+}): Promise<void> => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try an example' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.locator('main')).toContainText('counted 6');
+  const input = page.getByLabel('Your message');
+  await input.fill('Bonn, 18 April 2027');
+  await input.press('Enter');
+  const current = page.locator('#current');
+  await expect(current).toContainText('17 venues');
+  await input.fill('99 children');
+  await input.press('Enter');
+  await expect(current).toContainText('No matching activities');
+  await expect(current).toContainText('99 children');
+  await expect(current).toContainText('maximum of');
+  await expect(current).not.toContainText('Check group size');
+});
 test.beforeEach(async ({ page, baseURL }): Promise<void> => {
   unexpected = [];
   await page.route('**/*', (route): Promise<void> => {

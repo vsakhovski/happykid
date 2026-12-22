@@ -93,17 +93,46 @@
             </button>
           }
         </div>
+        @if (r.emptySearch; as empty) {
+          <div class="bubble">
+            @for (line of emptyExplanation; track line) {
+              <p>{{ line }}</p>
+            }
+            @if (empty.wider && !r.widening) {
+              <p>
+                Widening to the Bonn area adds no exact matches.
+                @if (empty.wider.uncertain || empty.wider.alternatives) {
+                  @if (empty.wider.uncertain) {
+                    {{ empty.wider.uncertain }}
+                    {{ empty.wider.uncertain === 1 ? 'offer needs' : 'offers need' }} confirmation.
+                  }
+                  @if (empty.wider.alternatives) {
+                    {{ empty.wider.alternatives }}
+                    {{ empty.wider.alternatives === 1 ? 'offer misses' : 'offers miss' }} a
+                    requirement.
+                  }
+                } @else {
+                  There are no additional options to review.
+                }
+              </p>
+            }
+          </div>
+        }
         @if (!stale && r.wideningTarget) {
           @if (r.widening && !dismissed) {
             <div [class.notice]="r.widening.prominence === 'prominent'">
-              {{ r.widening.additionalVenueCount }} more venues in the Bonn area.
+              {{ r.widening.additionalVenueCount }} more
+              {{ r.widening.additionalVenueCount === 1 ? 'venue matches' : 'venues match' }} in the
+              Bonn area with the same date and group.
               @if (r.widening.unmet.length) {
                 Some important wishes have no confirmed local match.
               }
               <button (click)="dismissed = true">Keep {{ area.split(' and ')[0] }}</button>
             </div>
           }
-          <button (click)="widen()">Search the Bonn area</button>
+          @if (!dismissed || !r.emptySearch) {
+            <button (click)="widen()">Search the Bonn area</button>
+          }
         }
         @if (origin && !paused && (!stale || error())) {
           <button (click)="back()">Back to {{ origin.area.split(' and ')[0] }}</button>
@@ -118,11 +147,20 @@
               <hk-card [class.featured]="c.featured" [card]="c" [date]="applied!.criteria.date" />
             }
           </div>
-        } @else if (!r.needsConfirmation.length && !r.alternatives?.length) {
-          <p>
-            No matching activities this time. Check {{ reasons || 'your selected area and date' }}.
-          </p>
-          <button (click)="open('date')">Change date</button>
+        } @else if (!r.needsConfirmation.length && !r.alternatives?.length && !stale) {
+          @if (!r.emptySearch) {
+            <p>No matching activities in the current catalog.</p>
+          }
+          @if (r.emptySearch?.dateConflicts) {
+            <button (click)="open('date')">Try another date</button>
+          }
+          @if (!r.emptySearch?.occasionOffers && !r.wideningTarget) {
+            <button (click)="open('location')">Choose another area</button>
+          }
+          <details class="criteria">
+            <summary>Search details</summary>
+            {{ t.summary }}
+          </details>
         }
         <div #pendingList>
           @if (r.needsConfirmation.length) {
@@ -151,16 +189,18 @@
           @if (r.nextCursor) {
             <button [disabled]="!!busy()" (click)="find(true)">Show more</button>
           }
-          <div class="suggest">
-            @if (needsAdults) {
-              <button (click)="open('adults')">Add adults for a clearer price</button>
-            }
-            @if (d.budget) {
-              <button (click)="open('budget')">Review budget</button>
-            } @else {
-              <button (click)="budget()">Group budget</button>
-            }
-          </div>
+          @if (!r.emptySearch) {
+            <div class="suggest">
+              @if (needsAdults) {
+                <button (click)="open('adults')">Add adults for a clearer price</button>
+              }
+              @if (d.budget) {
+                <button (click)="open('budget')">Review budget</button>
+              } @else {
+                <button (click)="budget()">Group budget</button>
+              }
+            </div>
+          }
         }
       } @else if (t.summary) {
         <details>

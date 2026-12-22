@@ -55,7 +55,7 @@ export class PlanningFailure extends Error {
 }
 
 // An observed quote is necessary but insufficient for numerical or binding edits.
-function supported(edit: Observations[number], birthday: boolean): boolean {
+function supported(edit: Observations[number], birthday: boolean, message = edit.quote): boolean {
   const { quote, field, value } = edit;
   const text = normalize(quote);
   if (!text) return false;
@@ -124,7 +124,7 @@ function supported(edit: Observations[number], birthday: boolean): boolean {
       ['together', 'someSeparate', 'allSeparate'].includes(value) &&
       /\b(adults?|parents?|we|us|together|separately|drop[- ]?off)\b/.test(text)
     );
-  if (['turning', 'children', 'friends', 'adults'].includes(field)) {
+  if (['turning', 'children', 'adults'].includes(field)) {
     if (
       !/^\d+$/.test(value) ||
       Number(value) > (field === 'turning' ? 32767 : 2147483646) ||
@@ -132,25 +132,22 @@ function supported(edit: Observations[number], birthday: boolean): boolean {
     )
       return false;
     if (/\b(maybe|roughly|probably|approximately|about|between|or)\b/.test(text)) return false;
-    // Let the planner add the host once, even if the model already did the arithmetic.
-    if (
-      birthday &&
-      field === 'children' &&
-      values.length === 1 &&
-      /\b\d+ (?:invited )?friends?\b/.test(numbers) &&
-      !/\b(total|including|altogether)\b/.test(text) &&
-      (Number(value) === values[0] || Number(value) === defined(values[0]) + 1)
-    ) {
-      edit.field = 'friends';
-      edit.value = String(values[0]);
-      return true;
+    // Check an inferred total without rewriting it. A short quote can omit a sibling.
+    if (field === 'children' && birthday) {
+      const invited = numbers.match(/\b(\d+) (?:invited )?(?:friends?|classmates?)\b/);
+      const explicit = numbers.match(/\b(\d+) (?:children|kids?)\b/);
+      if (explicit) return Number(value) === Number(explicit[1]);
+      if (invited) {
+        const siblings = normalize(message).matchAll(
+          /\b(?:and|plus|with) (?:a |an |her |his |our |one |1 )?(?:(?:smaller|little|younger|older|big|baby) )*(?:sister|brother|sibling)\b/g,
+        );
+        return Number(value) === 1 + Number(invited[1]) + [...siblings].length;
+      }
     }
     if (
       field === 'adults' &&
       !/\b(adults?|parents?|grown[- ]?ups?|supervisors?|both of us|mum|dad)\b/.test(text)
     )
-      return false;
-    if (field === 'friends' && !/\b(friends?|invite|invited|guests?|classmates?)\b/.test(text))
       return false;
     if (
       field === 'children' &&
@@ -459,11 +456,10 @@ export function planningProvider(
           )
         )
           reason = 'priority_mismatch';
-        else if (!supported(o, birthday))
+        else if (!supported(o, birthday, q.message))
           reason = [
             'turning',
             'children',
-            'friends',
             'adults',
             'ages',
             'budget',

@@ -56,7 +56,6 @@ const prompts: Record<Observation['field'], string> = {
   birthday: 'Is this a birthday or a group activity?',
   groupActivity: 'Is this a birthday or a group activity?',
   children: 'How many children will attend in total?',
-  friends: 'How many children will attend in total, including the birthday child?',
   adults: 'How many adults will attend?',
   turning: 'How old will the birthday child be?',
   ages: 'What ages should I use for the whole group?',
@@ -169,7 +168,6 @@ export async function interpret(
   });
   // Two different values for a single field need clarification, regardless of model order.
   const slot = (edit: Observation): string => {
-    if (edit.field === 'friends') return 'children';
     if (edit.field === 'birthday' || edit.field === 'groupActivity') return 'occasion';
     return edit.field;
   };
@@ -216,22 +214,20 @@ export async function interpret(
         d.occasion = field;
         issues.delete('occasion');
         break;
-      case 'friends':
-        if (d.occasion !== 'birthday' && !obs.some((x): boolean => x.field === 'birthday')) {
-          reject(edit, 'unverified_intent');
-          break;
-        }
-        d.childCount = n + 1;
-        notes.push(
-          'I’ve counted ' +
-            (n + 1) +
-            ' children including ' +
-            (/daughter/i.test(q.message) ? 'your daughter' : 'the birthday child') +
-            '.',
-        );
-        break;
       case 'children':
         d.childCount = n;
+        if (
+          (d.occasion === 'birthday' || obs.some((x): boolean => x.field === 'birthday')) &&
+          /\b(friends?|classmates?)\b/i.test(q.message)
+        )
+          notes.push(
+            'I’ve counted ' +
+              n +
+              (n === 1 ? ' child' : ' children') +
+              ' including ' +
+              (/daughter/i.test(q.message) ? 'your daughter' : 'the birthday child') +
+              '.',
+          );
         break;
       case 'adults':
         d.adultCount = n;

@@ -141,6 +141,13 @@ test(
       await fallback({ ...q, cursor: firstFallback.nextCursor });
       expect(broken).toHaveBeenCalledTimes(2);
       const district = { location: { kind: 'district', placeId: 'fixture:bonn:beuel' } };
+      const large = await search(request({ ...district, childCount: 99 }));
+      expect(large.emptySearch?.maximumChildren).toBeGreaterThan(0);
+      expect(large.emptySearch?.wider).toEqual({ uncertain: 0, alternatives: 0 });
+      expect(large.wideningTarget).toBeUndefined();
+      const closed = await search(request({ ...district, date: '2027-04-19' }));
+      expect(closed.emptySearch?.dateConflicts).toBeGreaterThan(0);
+      expect(closed.emptySearch?.dateConflicts).toBe(closed.emptySearch?.occasionOffers);
       expect((await search(request(district))).widening?.additionalVenueCount).toBeGreaterThan(0);
       expect(
         (await search(request({ ...district, locationPreference: 'required' }))).wideningTarget,

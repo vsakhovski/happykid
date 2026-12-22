@@ -72,6 +72,7 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
       required: ['edits'],
     });
     expect(schema).not.toHaveProperty('$schema');
+    expect(schema.properties.edits.items.properties.field.enum).not.toContain('friends');
     expect(schema.properties.edits.items).toMatchObject({
       additionalProperties: false,
       required: ['field', 'value', 'quote', 'strength'],
@@ -278,6 +279,22 @@ test('live edits keep independent facts, clarify disputed values and resume once
       expect(conflict.patch).toEqual({});
       expect(conflict.reply).toContain('How many children');
       expect(send).toHaveBeenCalledTimes(5);
+      const family =
+        'Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7.';
+      edits = [
+        edit('birthday', '', 'turns 11'),
+        edit('turning', '11', 'turns 11'),
+        edit('children', '5', family),
+      ];
+      const siblings = await turn(family);
+      expect(siblings.patch).toMatchObject({ childCount: 5, birthdayChildAge: 11 });
+      expect(siblings.reply).toContain('counted 5');
+      edits = [edit('children', '4', '3 Friends')];
+      expect((await turn(family)).patch).not.toHaveProperty('childCount');
+      edits = [edit('children', '4', '4 children in total including 3 friends')];
+      expect((await turn('4 children in total including 3 friends')).patch).toMatchObject({
+        childCount: 4,
+      });
     } finally {
       await app.close();
     }

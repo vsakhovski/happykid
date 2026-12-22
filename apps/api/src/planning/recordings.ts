@@ -4,7 +4,6 @@ import { z } from 'zod';
 export const fields = [
   'birthday',
   'groupActivity',
-  'friends',
   'children',
   'ages',
   'turning',
@@ -91,12 +90,12 @@ const examples = new Map<string, string>();
 function record(message: string, edits: string): void {
   examples.set(normalize(message), edits);
 }
-const party = 'birthday|friends:5|ages:7-10|food:bringOwnFood|food:outsideCake';
+const party = 'birthday|children:6|ages:7-10|food:bringOwnFood|food:outsideCake';
 record(sample, party);
 record(sample.replace('7–10', 'between 7 and 10'), party);
 record(
   'Our daughter is turning eight. She wants to invite five friends. It’s an all-girls group. She loves making things, and we’d like to bring our own cake.',
-  'birthday|turning:8|friends:5|composition:girls|description:making things|food:outsideCake',
+  'birthday|turning:8|children:6|composition:girls|description:making things|food:outsideCake',
 );
 record(
   'Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.',

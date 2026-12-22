@@ -14,7 +14,7 @@ import type { SearchRequest, SearchResult } from '@happykid/shared/search';
 import { Card, labels, priceText, slotText } from './cards';
 import { messages } from './content';
 import { Editor, type Selection } from './editor';
-import { type Badge, badges, clearBadge, type Group, strengths } from './planner';
+import { type Badge, badges, clearBadge, day, type Group, strengths } from './planner';
 import { post, search } from './search-client';
 
 interface Turn {
@@ -494,8 +494,9 @@ export class App implements OnInit {
           )
           .join(' · ');
         const scope = r.area.mode === 'metroWide' ? 'the Bonn area' : this.area.split(' and ')[0];
-        const message =
-          !r.eligibleVenueCount && r.needsConfirmation.length
+        const message = r.emptySearch
+          ? 'No matching activities in ' + scope
+          : !r.eligibleVenueCount && r.needsConfirmation.length
             ? r.needsConfirmationOfferingCount + ' activities worth checking'
             : !r.eligibleVenueCount && r.alternatives?.length
               ? 'Other options in ' + scope
@@ -540,13 +541,69 @@ export class App implements OnInit {
     if (this.retryMessage) void this.send(this.retryMessage);
     else void this.find(this.retryPage);
   }
-  get reasons(): string | undefined {
-    return this.result()
-      ?.limitingReasons.filter((r): boolean => r.reasonCode !== 'occasion')
-      .sort((a, b): number => b.count - a.count)
-      .slice(0, 2)
-      .map((r): string => labels[r.reasonCode] ?? 'Activity conditions')
-      .join(', ');
+  get emptyExplanation(): string[] {
+    const info = this.result()?.emptySearch;
+    const c = this.applied?.criteria;
+    if (!info || !c) return [];
+    const group: string[] = [];
+    if (c.childCount !== null)
+      group.push(c.childCount + ' ' + (c.childCount === 1 ? 'child' : 'children'));
+    if (c.adultCount !== null)
+      group.push(c.adultCount + ' ' + (c.adultCount === 1 ? 'adult' : 'adults'));
+    const occasion = c.occasion === 'birthday' ? 'a birthday' : 'a group activity';
+    const lines = [
+      'I searched for ' +
+        occasion +
+        ' on ' +
+        day(c.date) +
+        (group.length ? ' for ' + group.join(' and ') : '') +
+        '.',
+    ];
+    if (!info.occasionOffers)
+      return [...lines, 'The catalog has no activities for this occasion in the selected area.'];
+    if (info.dateConflicts === info.occasionOffers)
+      return [
+        ...lines,
+        'None of the local offers for this occasion cover that date or have a suitable opening window.',
+      ];
+    if (info.dateConflicts)
+      lines.push(
+        info.dateConflicts +
+          (info.dateConflicts === 1 ? ' offer falls' : ' offers fall') +
+          ' outside the date or opening hours.',
+      );
+    const limits: string[] = [];
+    if (info.minimumChildren != null)
+      limits.push(
+        'a minimum of ' +
+          info.minimumChildren +
+          (info.minimumChildren === 1 ? ' child' : ' children'),
+      );
+    if (info.maximumChildren != null)
+      limits.push(
+        'a maximum of ' +
+          info.maximumChildren +
+          (info.maximumChildren === 1 ? ' child' : ' children'),
+      );
+    if (info.minimumParticipants != null)
+      limits.push('a minimum of ' + info.minimumParticipants + ' people including adults');
+    if (info.maximumParticipants != null)
+      limits.push('a maximum of ' + info.maximumParticipants + ' people including adults');
+    if (info.minimumAdults != null)
+      limits.push(
+        'at least ' +
+          info.minimumAdults +
+          ' supervising ' +
+          (info.minimumAdults === 1 ? 'adult' : 'adults'),
+      );
+    if (info.ageConflicts) limits.push('admission ages that exclude at least one child');
+    if (limits.length)
+      lines.push(
+        'No local package fits your group on that date. Venue limits include ' +
+          limits.join(' or ') +
+          '.',
+      );
+    return lines;
   }
   get needsAdults(): boolean | null {
     const r = this.result();

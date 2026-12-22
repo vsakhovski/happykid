@@ -25,6 +25,53 @@ export class Restart extends Error {}
 type Cursor = { page: number; vector: string; featured: string[]; fingerprint: string };
 const id = (i: Item): string => i.result.offeringId;
 const venue = (i: Item): string => i.result.venueId;
+// Explain only offers for this occasion. Count date conflicts first so a package
+// that is closed that day never suggests that attendance was the problem.
+function explainEmpty(
+  items: Item[],
+  local: Set<string>,
+  canCompare: boolean,
+): NonNullable<SearchResult['emptySearch']> {
+  const summary: NonNullable<SearchResult['emptySearch']> = {
+    occasionOffers: 0,
+    dateConflicts: 0,
+    ageConflicts: 0,
+  };
+  if (canCompare) summary.wider = { uncertain: 0, alternatives: 0 };
+  for (const item of items) {
+    const { eligibility, requirements } = item.result;
+    if (!local.has(venue(item))) {
+      if (summary.wider) {
+        if (eligibility === 'needsConfirmation') summary.wider.uncertain++;
+        if (eligibility === 'alternative') summary.wider.alternatives++;
+      }
+      continue;
+    }
+    const conflicts = requirements.filter((r): boolean => r.status === 'contradicted');
+    if (conflicts.some((r): boolean => r.reasonCode === 'occasion')) continue;
+    summary.occasionOffers++;
+    if (conflicts.some((r): boolean => ['validity', 'closed', 'schedule'].includes(r.reasonCode))) {
+      summary.dateConflicts++;
+      continue;
+    }
+    for (const rule of conflicts) {
+      const { min, max, requested, reasonCode } = rule;
+      if (reasonCode === 'admission_age') summary.ageConflicts++;
+      if (reasonCode === 'supervision' && min !== undefined)
+        summary.minimumAdults = Math.min(summary.minimumAdults ?? min, min);
+      if (reasonCode !== 'child_capacity' && reasonCode !== 'total_capacity') continue;
+      const children = reasonCode === 'child_capacity';
+      if (min !== undefined && requested !== undefined && requested < min) {
+        const key = children ? 'minimumChildren' : 'minimumParticipants';
+        summary[key] = Math.min(summary[key] ?? min, min);
+      } else if (max !== undefined) {
+        const key = children ? 'maximumChildren' : 'maximumParticipants';
+        summary[key] = Math.max(summary[key] ?? max, max);
+      }
+    }
+  }
+  return summary;
+}
 const digest = (v: unknown): string =>
   createHash('sha256').update(JSON.stringify(v)).digest('base64url');
 
@@ -208,6 +255,8 @@ export function createSearch(
     const page = prior?.page ?? 0;
     const count = new Set(eligible.map(venue)).size;
     const target = geo.wideningTarget;
+    const emptySearch = all.length === 0 ? explainEmpty(items, local, !!target) : undefined;
+    const wider = emptySearch?.wider;
     await hydrate([
       ...ordered.slice(page * 5, page * 5 + 5),
       ...other.slice(page * 3, page * 3 + 3),
@@ -219,7 +268,9 @@ export function createSearch(
       needsConfirmationOfferingCount: uncertain.length,
       eligibleVenueCount: count,
       eligibleOfferingCount: eligible.length,
-      wideningTarget: target,
+      emptySearch,
+      wideningTarget:
+        wider && !outside.length && !wider.uncertain && !wider.alternatives ? undefined : target,
       limitingReasons: [...reasons].map(
         ([reasonCode, count]): { reasonCode: ReasonCode; count: number } => ({ reasonCode, count }),
       ),
