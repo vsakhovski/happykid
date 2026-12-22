@@ -1,0 +1,43 @@
+<dialog #sheet aria-label="Venue enquiry" class="enquiry">
+  <button class="close" (click)="sheet.close()">Close</button>
+  <h2>Venue enquiry</h2>
+  <h3>{{ title }}</h3>
+  @if (!current) {
+    <p class="warn">
+      Previous enquiry · This activity is unavailable in the current results. Review the details
+      before copying.
+    </p>
+  } @else if (outdated) {
+    <p class="warn">Your event details have changed. Review or regenerate before copying.</p>
+  }
+  <p>Only you can send this message. Closing keeps your edits until reset or reload.</p>
+  <label
+    >Subject<input #heading autocomplete="off" [formControl]="subject" (input)="feedback.set('')"
+  /></label>
+  <button class="link" (click)="copy(subject.value, heading)">Copy subject</button>
+  <label
+    >Message<textarea
+      #message
+      autocomplete="off"
+      [formControl]="body"
+      (input)="feedback.set('')"
+    ></textarea>
+  </label>
+  <button class="link" (click)="copy(body.value, message)">Copy message</button>
+  <button class="primary" (click)="copy(subject.value + '\n\n' + body.value, message)">
+    Copy all
+  </button>
+  <button [disabled]="!current" (click)="generate(true)">Regenerate</button>
+  <p role="status">{{ feedback() }}</p>
+  @if (view && view.preview.length) {
+    <details>
+      <summary>{{ view.sourceLabel }}</summary>
+      Local source preview · Synthetic example
+      @for (e of view.preview; track e.id) {
+        <p>{{ e.excerpt }} · {{ day(e.observed_at) }}</p>
+      }
+    </details>
+  } @else {
+    <p>No verified source available</p>
+  }
+</dialog>

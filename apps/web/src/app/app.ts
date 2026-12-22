@@ -6,17 +6,24 @@ import { defined } from '@happykid/shared/defined';
 import {
   type PlanningIssue,
   type PlanRequest,
+  type PlanResponse,
   planResponse,
   sample,
+  type Suggestions,
 } from '@happykid/shared/planning';
-import type { SearchRequest, SearchResult } from '@happykid/shared/search';
+import type { SearchCard, SearchRequest, SearchResult } from '@happykid/shared/search';
 
-import { Card, labels, priceText, slotText } from './cards';
+import { Card } from './cards';
+import { Comparison } from './comparison';
 import { messages } from './content';
 import { Editor, type Selection } from './editor';
+import { Enquiry } from './enquiry';
+import { labels, priceText, resolveCard, slotText } from './offer-presentation';
 import { type Badge, badges, clearBadge, day, type Group, strengths } from './planner';
 import { post, search } from './search-client';
 
+type SuggestionKey = keyof Suggestions;
+const suggestionKeys = ['childCount', 'childAges', 'adultCount', 'date'] as const;
 interface Turn {
   /** Text displayed in the conversation. */
   message: string;
@@ -36,7 +43,7 @@ interface Turn {
 @Component({
   host: { '(window:resize)': 'resize()' },
   selector: 'hk-root',
-  imports: [ReactiveFormsModule, Editor, Card],
+  imports: [ReactiveFormsModule, Editor, Card, Comparison, Enquiry],
   templateUrl: './app.html',
 })
 export class App implements OnInit {
@@ -139,11 +146,63 @@ export class App implements OnInit {
   get selection(): Selection {
     return { draft: this.d, area: this.area };
   }
+  suggestions: Suggestions = {};
+  editingSuggestion?: SuggestionKey;
+  get estimates(): { key: SuggestionKey; label: string }[] {
+    const { childCount: n, adultCount: a, childAges: ages, date } = this.suggestions;
+    const rows: { key: SuggestionKey; label: string }[] = [];
+    if (n != null) rows.push({ key: 'childCount', label: n + (n === 1 ? ' child' : ' children') });
+    if (ages)
+      rows.push({
+        key: 'childAges',
+        label: 'Ages ' + ages.min + (ages.min === ages.max ? '' : '–' + ages.max),
+      });
+    if (a != null) rows.push({ key: 'adultCount', label: a + (a === 1 ? ' adult' : ' adults') });
+    if (date)
+      rows.push({
+        key: 'date',
+        label: new Intl.DateTimeFormat('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'Europe/Berlin',
+        }).format(new Date(date)),
+      });
+    return rows;
+  }
+  get editorSelection(): Selection {
+    const key = this.editingSuggestion;
+    return key
+      ? { ...this.selection, draft: { ...this.d, [key]: this.suggestions[key] } }
+      : this.selection;
+  }
+  editEstimate(key: SuggestionKey): void {
+    this.editingSuggestion = key;
+    this.open(key === 'date' ? 'date' : key === 'adultCount' ? 'adults' : 'children');
+  }
+  skip(key: SuggestionKey): void {
+    delete this.suggestions[key];
+  }
+  confirm(key: SuggestionKey): void {
+    const parsed = eventDraft.safeParse({ ...this.d, [key]: this.suggestions[key] });
+    if (!parsed.success) {
+      this.editEstimate(key);
+      return;
+    }
+    delete this.suggestions[key];
+    this.group = key === 'date' ? 'date' : key === 'adultCount' ? 'adults' : 'children';
+    this.save({ ...this.selection, draft: parsed.data });
+  }
   get ready(): boolean {
-    return !!(this.d.occasion && this.d.location && this.d.date);
+    return !this.suggestions.date && !!(this.d.occasion && this.d.location && this.d.date);
   }
   get stale(): boolean {
-    return this.paused || (!!this.applied && this.revision !== this.applied.revision);
+    return (
+      !!this.suggestions.date ||
+      this.paused ||
+      (!!this.applied && this.revision !== this.applied.revision)
+    );
   }
   get chips(): Badge[] {
     return badges(this.d, this.area).sort(
@@ -190,9 +249,11 @@ export class App implements OnInit {
   close(): void {
     this.sheet.nativeElement.close();
     this.editing = false;
+    this.editingSuggestion = undefined;
   }
   save(value: Selection): void {
-    this.close();
+    if (this.editingSuggestion) delete this.suggestions[this.editingSuggestion];
+    if (this.editing) this.close();
     if (this.pending?.kind === 'resolve') {
       const p = this.pending;
       const answered = (k: (typeof p.missing)[number]): boolean => {
@@ -250,9 +311,18 @@ export class App implements OnInit {
     if (this.pending?.kind === 'essentials') this.pending = undefined;
     if (value.area !== this.area) this.origin = undefined;
     const before = this.chips;
+    for (const key of suggestionKeys)
+      if (JSON.stringify(this.d[key]) !== JSON.stringify(value.draft[key]))
+        delete this.suggestions[key];
+    if (this.d.birthdayChildAge !== value.draft.birthdayChildAge) delete this.suggestions.childAges;
+    if (this.d.occasion === 'birthday' && value.draft.occasion !== 'birthday') {
+      delete this.suggestions.childAges;
+      delete this.suggestions.childCount;
+    }
     this.draft.setValue(value.draft);
     this.area = value.area;
     this.revision++;
+    this.enquiry?.refresh();
     this.recent =
       this.chips.find(
         (b): boolean =>
@@ -262,7 +332,40 @@ export class App implements OnInit {
       )?.key ?? '';
     if (auto && this.ready && !this.paused) void this.find();
   }
+  @ViewChild(Comparison) comparison?: Comparison;
+  @ViewChild(Enquiry) enquiry?: Enquiry;
+  private displayed(all = false): SearchCard[] {
+    const r = this.result();
+    return r
+      ? [
+          ...r.recommendations,
+          ...r.needsConfirmation,
+          ...(all || this.showOther ? (r.alternatives ?? []) : []),
+        ]
+      : [];
+  }
+  get canCompare(): boolean {
+    const r = this.result();
+    return (
+      !!r &&
+      r.recommendations.length +
+        r.needsConfirmation.length +
+        (this.showOther ? (r.alternatives?.length ?? 0) : 0) >=
+        2
+    );
+  }
+  compare(card?: SearchCard, intent?: PlanResponse['comparison'], cards = this.displayed()): void {
+    if (cards.length >= 2 && this.applied && !this.stale && !this.busy())
+      this.comparison?.open(cards, this.applied.criteria.date, card, intent);
+  }
+  enquire(card: SearchCard): void {
+    if (this.applied && !this.stale && !this.busy())
+      this.enquiry?.open(card, this.applied.criteria);
+  }
   reset(): void {
+    this.suggestions = {};
+    this.comparison?.clear();
+    this.enquiry?.clear();
     this.pending = undefined;
     this.composition = undefined;
     this.showOther = false;
@@ -311,6 +414,7 @@ export class App implements OnInit {
       if (!this.dismissed) actions.push('decline');
     }
     if (this.origin && !this.stale) actions.push('back');
+    const displayed = this.displayed();
     const q: PlanRequest = {
       message,
       actions,
@@ -336,6 +440,20 @@ export class App implements OnInit {
       );
       if (job.signal.aborted || q.revision !== this.revision) return;
       if (r.revision !== q.revision) throw Error();
+      if (r.comparison) {
+        this.busy.set('');
+        if (this.stale || !q.hasCurrentResults)
+          this.say('Please refresh your results before comparing.');
+        else {
+          if (displayed.length < 2) {
+            this.say('Show at least two activities to compare them.');
+            return;
+          }
+          this.say('Choose activities to review their differences.');
+          this.compare(undefined, r.comparison, displayed);
+        }
+        return;
+      }
       const draft = eventDraft.parse({ ...this.d, ...r.patch });
       const changed = JSON.stringify(draft) !== JSON.stringify(this.d);
       const before = this.selection;
@@ -361,23 +479,12 @@ export class App implements OnInit {
       }
       this.busy.set('');
       this.pending = r.pendingQuestion;
+      Object.assign(this.suggestions, r.suggestions);
       if (r.groupComposition !== undefined) this.composition = r.groupComposition;
       this.say(r.reply);
+      if (r.suggestions && !r.reply) this.scroll('.review-estimates');
       if (r.question) {
-        const result = this.result(),
-          ref = r.question.reference.toLowerCase();
-        const cards =
-          result && !this.stale
-            ? [
-                ...result.recommendations,
-                ...result.needsConfirmation,
-                ...(this.showOther ? (result.alternatives ?? []) : []),
-              ]
-            : [];
-        const found = /^\d+$/.test(ref)
-          ? cards.slice(Number(ref) - 1, Number(ref))
-          : cards.filter((c): boolean => (c.name + ' ' + c.title).toLowerCase().includes(ref));
-        const card = found.length === 1 ? found[0] : undefined;
+        const card = this.stale ? undefined : resolveCard(displayed, r.question.reference);
         if (!card) this.say('Which activity do you mean? Please use its title.');
         else {
           const answer =
@@ -482,6 +589,7 @@ export class App implements OnInit {
         }
       } else {
         this.showOther = r.eligibleVenueCount < 3;
+        this.comparison?.clear();
         this.applied = req;
         this.dismissed = false;
         const summary = this.chips
@@ -522,6 +630,11 @@ export class App implements OnInit {
         if (this.reading === position) this.scroll('#current');
       }
       this.result.set(r);
+      if (this.enquiry?.id)
+        this.enquiry.refresh(
+          this.displayed(true).find((c): boolean => c.offeringId === this.enquiry?.id),
+          req.criteria,
+        );
       this.busy.set('');
     } catch (e) {
       if (job.signal.aborted) return;

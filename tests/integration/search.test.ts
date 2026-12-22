@@ -1,3 +1,5 @@
+import { defined } from '@happykid/shared/defined';
+import type { SearchCard } from '@happykid/shared/search';
 import { resultFields, searchRequest } from '@happykid/shared/search';
 import { expect, test, vi } from 'vitest';
 
@@ -5,7 +7,10 @@ import { buildApp } from '../../apps/api/src/app.js';
 import { backfill, fixtureEmbeddings } from '../../apps/api/src/catalog/embeddings.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
+import { load } from '../../apps/api/src/search/catalog.js';
 import { createSearch, Restart } from '../../apps/api/src/search/index.js';
+import { buildEnquiry } from '../../apps/web/src/app/enquiry-builder.js';
+import { OfferView, resolveCard, savings } from '../../apps/web/src/app/offer-presentation.js';
 import { withCatalog } from './catalog-db.js';
 
 const base = {
@@ -212,4 +217,88 @@ test('count distinct venues, handle important wishes and preserve strong picks',
       eligibleOfferingCount: 6,
       widening: { additionalVenueCount: 19, additionalOfferingCount: 30 },
     });
+  }));
+
+test('verified sources, price comparisons and private enquiry details', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
+    await restoreCatalog(db, await readFixtures());
+    const criteria = request({
+      ...family,
+      adultCount: 4,
+      activityDescription: { value: 'Private name' },
+      budget: { basis: 'total', amountMinor: 23456, strength: 'required' },
+    }).criteria;
+    async function offers(event = criteria): Promise<SearchCard[]> {
+      const batch = await load(
+        db,
+        ['fixture:bonn:clay', 'fixture:bonn:paper', 'fixture:bonn:drum'],
+        event,
+      );
+      await batch.hydrate(batch.items);
+      return batch.items.map((item): SearchCard => batch.card(item, false));
+    }
+    const cards = await offers();
+    const card = (list: SearchCard[], suffix: string): SearchCard =>
+      defined(list.find((c): boolean => c.offeringId.endsWith(suffix)));
+    const clay = card(cards, 'clay:party'),
+      paper = card(cards, 'paper:party');
+    expect(clay.source?.kind).toBe('offer');
+    expect(paper.source?.kind).toBe('birthday');
+    expect(card(cards, 'drum:party').source?.kind).toBe('venue');
+    expect(clay.highlight?.code).toBe('takeHomePottery');
+    expect(
+      clay.highlight?.evidenceIds.every((id): boolean =>
+        clay.evidence.some((e): boolean => e.id === id),
+      ),
+    ).toBe(true);
+    expect(resolveCard(cards, 'clay studio')).toBeUndefined();
+    expect(resolveCard(cards, 'Print a birthday card')).toBe(paper);
+    expect(resolveCard(cards, 'third')).toBe(cards[2]);
+    const view = (c: SearchCard): OfferView => new OfferView(c, base.date);
+    expect(savings([view(clay), view(paper)])).toContain('€92');
+    for (const status of ['partial', 'range', 'unknown', 'minimum'] as const) {
+      expect(savings([view({ ...clay, price: { ...clay.price, status } }), view(paper)])).toContain(
+        'still open',
+      );
+    }
+    expect(
+      savings([
+        view({
+          ...clay,
+          price: { ...clay.price, status: 'free', minimumMinor: 0, maximumMinor: 0 },
+        }),
+        view(paper),
+      ]),
+    ).toContain('€160');
+    const { body } = buildEnquiry(clay, criteria);
+    expect(body).toMatch(/6 children aged 7–10.*4 adults/);
+    expect(body).toContain('11:00');
+    expect(body).not.toMatch(/Private|234|budget/);
+    expect(buildEnquiry(paper, criteria).body).toContain('alternatives');
+    const general = buildEnquiry(paper, { ...criteria, food: { bringOwnFood: 'preferred' } }).body;
+    expect(general).toContain('bring snacks');
+    expect(general).not.toContain('bringing our own meals');
+    expect(
+      buildEnquiry(clay, { ...criteria, food: { outsideDrinks: 'preferred' } }).body,
+    ).toContain('May we bring our own drinks');
+    const small = request({ birthdayChildAge: 11, childCount: 5 }).criteria;
+    const visits = await offers(small);
+    expect(card(visits, 'clay:party').eligibility).toBe('excluded');
+    const visit = card(visits, 'clay:visit');
+    expect(visit.eligibility).toBe('eligible');
+    const inquiry = buildEnquiry(visit, small).body;
+    expect(inquiry).toMatch(/5 children.*11/);
+    expect(inquiry).toContain('10:30');
+    expect(inquiry).not.toMatch(/youngest|0 adults|aged /);
+    expect(buildEnquiry(paper, { ...criteria, adultCount: 0 }).body).toContain('No adults');
+    await db.query(
+      `INSERT INTO evidence SELECT (jsonb_populate_record(e,jsonb_build_object('id',e.id||':conflict','normalized_value','robot'))).* FROM evidence e WHERE id='fixture:bonn:clay:party:highlight'`,
+    );
+    expect(card(await offers(), 'clay:party').highlight).toBeUndefined();
+    await db.query(
+      "UPDATE evidence SET observed_at='2027-03-01',expires_at='2027-03-02' WHERE fact_key='source.kind' AND offering_id IS NOT NULL",
+    );
+    expect(card(await offers(), 'clay:party').source?.kind).toBe('venue');
+    await db.query("DELETE FROM evidence WHERE fact_key='source.kind'");
+    expect(card(await offers(), 'clay:party').source).toBeUndefined();
   }));

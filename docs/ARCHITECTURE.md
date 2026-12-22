@@ -1,6 +1,6 @@
 # HappyKid technical architecture
 
-**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. Phase 06 adds the Angular planner, recorded interpretation and local evidence previews. Phase 07 adds family offers, advisory food preferences, separate alternatives, recorded and configured live interpretation, and aggregate usage limits. Live verification is pending. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
+**Status** Phase 01 implements the local health shell, health API, migration runner and baseline telemetry. Phase 02 adds six catalog tables, transactional fixture loading and offline embedding backfill. Phase 03 adds place lookup and internal geographic filtering. Phase 04 adds deterministic offering evaluation and price estimates. Phase 05 exposes ranked catalog search with recorded curation. Phase 06 adds the Angular planner, recorded interpretation and local evidence previews. Phase 08 adds page-level source classification, activity highlights, local comparison and editable enquiries. Phase 07 adds family offers, advisory food preferences, separate alternatives, recorded and configured live interpretation, and aggregate usage limits. Live verification is pending. See the [MVP](MVP.md), [decisions](DECISIONS.md) and [phase plans](plans/README.md).
 
 ## System boundary
 
@@ -199,7 +199,9 @@ The search service evaluates local and wider candidates in batches and fetches s
 
 ### Source actions and copy-only enquiries
 
-Resolve source actions once from authoritative evidence and `sources.canonical_url`. Prefer the specific offering, then the official birthday page, then the venue homepage. Label the destination accurately. For equal candidates prefer current evidence, then newest observation, then stable source ID. If no verified URL exists, say so. Fixture responses use source IDs for local previews and never navigate to synthetic hosts.
+Angular compares two or three displayed offerings using the same presentation functions as cards. A comparison intent in the versioned planning response carries only a focus and visible references. Resolve them against the submitted display order without sending offers or drafts to the interpreter. Preserve selected IDs across pagination and clear on a new result collection.
+
+Resolve source actions once from current `source.kind` observations, identity evidence and `sources.canonical_url`. Prefer the specific offering, then the official birthday page, then the venue homepage. Label the destination accurately. For equal candidates prefer current evidence, then newest observation, then stable source ID. If no verified URL exists, say so. Fixture responses use source IDs for local previews and never navigate to synthetic hosts.
 
 After selection, offer an explicit **Draft enquiry** action. Phase 08 builds an English `VenueEnquiryDraft` in Angular from the selected offering, current applied criteria and its evaluation. Keep venue and offering IDs, subject, body and source action in page memory. Include only known group details, relevant wishes and questions to confirm the time, price and conditions, including any relevant unknown food policies. Omit children's names and private budget. No model call, draft endpoint, persistence or delivery integration is needed.
 

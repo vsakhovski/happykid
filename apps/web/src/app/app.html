@@ -20,7 +20,11 @@
       : mode === 'unavailable'
         ? 'Chat unavailable'
         : 'Recorded chat · Demo'
-  }}</span><button class="link" (click)="reset()">Reset</button>
+  }}</span>
+  @if (draftBox.id) {
+    <button class="link" (click)="draftBox.resume()">Resume enquiry</button>
+  }
+  <button class="link" (click)="reset()">Reset</button>
 </header>
 <div role="status" class="health" [class.sr]="state() === 'ready'">
   {{ text[state()] }}
@@ -84,6 +88,16 @@
       @if (t.current && result(); as r) {
         <div class="result-title">
           <h2>{{ t.message }}</h2>
+          @if (!stale && canCompare) {
+            <button
+              class="link"
+              aria-label="Compare activities"
+              [disabled]="!!busy()"
+              (click)="compare()"
+            >
+              Compare
+            </button>
+          }
           @if (stale) {
             <b class="warn">Results for your previous search</b>
           }
@@ -144,7 +158,15 @@
           </details>
           <div class="grid recommendations">
             @for (c of r.recommendations; track c.offeringId) {
-              <hk-card [class.featured]="c.featured" [card]="c" [date]="applied!.criteria.date" />
+              <hk-card
+                [canCompare]="canCompare"
+                [disabled]="stale || !!busy()"
+                (compare)="compare($event)"
+                (enquire)="enquire($event)"
+                [class.featured]="c.featured"
+                [card]="c"
+                [date]="applied!.criteria.date"
+              />
             }
           </div>
         } @else if (!r.needsConfirmation.length && !r.alternatives?.length && !stale) {
@@ -168,7 +190,14 @@
             <p>These activities could work if the open questions check out.</p>
             <div class="grid">
               @for (c of r.needsConfirmation; track c.offeringId) {
-                <hk-card [card]="c" [date]="applied!.criteria.date" />
+                <hk-card
+                  [canCompare]="canCompare"
+                  [disabled]="stale || !!busy()"
+                  (compare)="compare($event)"
+                  (enquire)="enquire($event)"
+                  [card]="c"
+                  [date]="applied!.criteria.date"
+                />
               }
             </div>
           }
@@ -180,7 +209,14 @@
           @if (showOther) {
             <div class="grid alternatives">
               @for (c of r.alternatives; track c.offeringId) {
-                <hk-card [card]="c" [date]="applied!.criteria.date" />
+                <hk-card
+                  [canCompare]="canCompare"
+                  [disabled]="stale || !!busy()"
+                  (compare)="compare($event)"
+                  (enquire)="enquire($event)"
+                  [card]="c"
+                  [date]="applied!.criteria.date"
+                />
               }
             </div>
           }
@@ -209,6 +245,34 @@
         </details>
       } @else {
         <div class="bubble">{{ t.message }}</div>
+      }
+    </section>
+  }
+  @if (estimates.length) {
+    <section class="bubble review-estimates" aria-label="Check estimates">
+      <strong>Does this look right?</strong>
+      <small>Confirm each estimate or select it to edit. Only confirmed values are used.</small>
+      @for (item of estimates; track item.key) {
+        <div>
+          <button class="estimate-chip" (click)="editEstimate(item.key)">{{ item.label }}</button>
+          <button
+            class="primary"
+            [attr.aria-label]="'Confirm ' + item.label"
+            (click)="confirm(item.key)"
+          >
+            Confirm
+          </button>
+          @if (item.key !== 'date') {
+            <button class="link" [attr.aria-label]="'Skip ' + item.label" (click)="skip(item.key)">
+              Skip
+            </button>
+          }
+        </div>
+      }
+      @if (!d.location) {
+        <div class="missing-badges">
+          <button (click)="open('location')">+ Event location</button>
+        </div>
       }
     </section>
   }
@@ -244,7 +308,7 @@
       <button (click)="answerBasis(unit)">{{ unit }}</button>
     }
   }
-  @if (chips.length || pending) {
+  @if (chips.length || pending || turns().length || estimates.length) {
     @if (d.location && (!result() || stale)) {
       <small>{{ area }}</small>
     }
@@ -262,15 +326,17 @@
       }
     </div>
     @if (!ready) {
-      @if (!d.occasion) {
-        <button (click)="open('occasion')">Occasion</button>
-      }
-      @if (!d.location) {
-        <button (click)="open('location')">Choose area</button>
-      }
-      @if (!d.date) {
-        <button (click)="open('date')">Choose date</button>
-      }
+      <div class="missing-badges">
+        @if (!d.occasion) {
+          <button (click)="open('occasion')">Occasion</button>
+        }
+        @if (!d.location && !estimates.length) {
+          <button (click)="open('location')">+ Event location</button>
+        }
+        @if (!d.date && !suggestions.date) {
+          <button (click)="open('date')">Choose date</button>
+        }
+      </div>
     }
   }
   <div class="composer">
@@ -299,7 +365,7 @@
 >
   @if (editing) {
     <hk-editor
-      [initial]="selection"
+      [initial]="editorSelection"
       [start]="group"
       [cache]="cache"
       [canWiden]="!!result()?.wideningTarget && !stale && !busy()"
@@ -312,3 +378,4 @@
     />
   }
 </dialog>
+<hk-comparison (enquire)="enquire($event)" /><hk-enquiry #draftBox />

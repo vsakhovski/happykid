@@ -33,7 +33,7 @@ test(
  INSERT INTO evidence SELECT (jsonb_populate_record(e,jsonb_build_object(
    'id',o.id||':'||e.fact_key,'offering_id',o.id))).*
  FROM evidence e CROSS JOIN offerings o WHERE e.offering_id='fixture:bonn:clay:party'
- AND e.fact_key IN ('identity','price') AND e.superseded_by_id IS NULL AND o.id ~ ':v[0-9]+:';
+ AND e.fact_key IN ('identity','price','source.kind','highlight') AND e.superseded_by_id IS NULL AND o.id ~ ':v[0-9]+:';
  UPDATE venues SET archived_at=now() WHERE id !~ ':v[0-9]+$';
  ANALYZE venues; ANALYZE offerings; ANALYZE evidence;`);
       await backfill(db, fixtureEmbeddings());

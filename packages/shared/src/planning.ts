@@ -62,11 +62,27 @@ const patch = z.strictObject({
   budget: nullable.budget.unwrap().optional(),
   food: nullable.food.unwrap().optional(),
 });
+export const suggestions = z.strictObject({
+  childCount: nullable.childCount.unwrap().optional(),
+  childAges: z
+    .strictObject({ min: z.int().nonnegative().max(32767), max: z.int().nonnegative().max(32767) })
+    .refine((a): boolean => a.min <= a.max)
+    .optional(),
+  adultCount: nullable.adultCount.unwrap().optional(),
+  date: z.iso.date().optional(),
+});
+export type Suggestions = z.infer<typeof suggestions>;
+export const comparisonIntent = z.strictObject({
+  focus: z.enum(['overall', 'food', 'price', 'supervision', 'ages', 'time']),
+  references: z.array(z.string().trim().min(1).max(120)).max(3),
+});
 export const planResponse = z.strictObject({
   revision,
   patch,
   action: z.enum(['widen', 'back', 'decline']).optional(),
   groupComposition: z.enum(['boys', 'girls', 'mixed']).nullish(),
+  suggestions: suggestions.optional(),
+  comparison: comparisonIntent.optional(),
   question: z
     .object({
       reference: z.string().max(120),

@@ -1,0 +1,89 @@
+<dialog #sheet class="compare" aria-label="Compare activities">
+  <button class="close" (click)="sheet.close()">Close</button>
+  <h2>Compare activities</h2>
+  <p>{{ date ? day(date) : '' }} · Confirm availability with each venue</p>
+  @if (selecting) {
+    <p role="status">{{ hint || 'Choose two or three activities.' }}</p>
+    <button class="primary" [disabled]="ids.length < 2" (click)="show()">
+      Compare selected ({{ ids.length }})
+    </button>
+    @for (c of cards; track c.offeringId) {
+      <label class="choice"
+        ><input
+          type="checkbox"
+          [checked]="ids.includes(c.offeringId)"
+          [disabled]="ids.length === 3 && !ids.includes(c.offeringId)"
+          (change)="toggle(c.offeringId)"
+        /><span
+          >{{ c.title }} · {{ c.name }}<br />{{ price(c.price) }} ·
+          <small>{{
+            c.eligibility === 'eligible'
+              ? 'Recommended'
+              : c.eligibility === 'alternative'
+                ? 'Other option'
+                : 'Worth checking'
+          }}</small></span
+        ></label
+      >
+    }
+    @if (ids.length === 3) {
+      <p>Remove one activity to choose another.</p>
+    }
+  } @else {
+    <button (click)="selecting = true">Change activities</button>
+    @if (focus === 'overall') {
+      <div class="notice">
+        @if (lead) {
+          <p>{{ lead }}</p>
+        }
+        <p>{{ summary }}</p>
+      </div>
+    }
+    @for (row of differences; track row.label) {
+      <section class="difference">
+        <h3>{{ row.label }}</h3>
+        @if (row.key === 'price' && focus !== 'overall') {
+          <p>{{ summary }}</p>
+        }
+        <div class="compare-columns">
+          @for (v of offers; track v.c.offeringId) {
+            <div>
+              <small>{{ v.c.name }} · {{ v.c.title }}</small>
+              <div>{{ row.values[$index] || '—' }}</div>
+            </div>
+          }
+        </div>
+      </section>
+    }
+    @if (common.length) {
+      <details>
+        <summary>What they have in common</summary>
+        @for (row of common; track row.label) {
+          <p>{{ row.label }} · {{ row.values[0] }}</p>
+        }
+      </details>
+    }
+    @for (v of offers; track v.c.offeringId) {
+      <h3>{{ v.c.title }} · {{ v.c.name }}</h3>
+      <p>{{ v.c.address }}</p>
+      <details>
+        <summary>Price details</summary>
+        @for (r of v.rates; track $index) {
+          <p>{{ r.text }}{{ r.detail }}</p>
+        }
+      </details>
+      @if (v.preview.length) {
+        <details>
+          <summary>{{ v.sourceLabel }}</summary>
+          Local source preview · Synthetic example
+          @for (e of v.preview; track e.id) {
+            <p>{{ e.excerpt }} · {{ day(e.observed_at) }}</p>
+          }
+        </details>
+      } @else {
+        <p>No verified source available</p>
+      }
+      <button class="primary" (click)="enquire.emit(v.c)">Draft enquiry</button>
+    }
+  }
+</dialog>

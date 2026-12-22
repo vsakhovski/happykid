@@ -5,6 +5,7 @@ import { planRequest, planResponse, sample } from '@happykid/shared/planning';
 import { expect, test } from 'vitest';
 
 import { interpret } from '../../apps/api/src/planning.js';
+import { inferSuggestions } from '../../apps/api/src/planning/suggestions.js';
 import { badges, cents, clearBadge } from '../../apps/web/src/app/planner.js';
 test('recorded requests resume once, preserve unrelated values and explicit zero', async (): Promise<void> => {
   const lookup = async (): Promise<PlaceResolution> => ({
@@ -36,4 +37,53 @@ test('recorded requests resume once, preserve unrelated values and explicit zero
   expect((await run()).patch).toEqual({});
   expect(cents('9,09')).toBe(909);
   expect((): unknown => cents('0.009')).toThrow();
+});
+
+test('estimates respect explicit totals, stated ages and uncertain attendance', (): void => {
+  const infer = (statement: string): ReturnType<typeof inferSuggestions> =>
+    inferSuggestions(statement, '2026-12-22');
+  expect(
+    infer(
+      'Our daughter turns eleven in two weeks on Friday with three classmates and her sister aged seven',
+    ),
+  ).toEqual({
+    date: '2027-01-08',
+    childCount: 5,
+    childAges: { min: 7, max: 11 },
+  });
+  expect(
+    infer('She turns 11 with 3 classmates and a sister aged 7, 5 children total ages 7-12'),
+  ).toEqual({});
+  expect(infer('About eight kids and roughly two adults')).toEqual({
+    childCount: 8,
+    adultCount: 2,
+  });
+  expect(infer('In two weeks')).toEqual({ date: '2027-01-05' });
+  expect(infer('Turns 11 in two weeks, party on 9 January 2027')).toEqual({});
+  expect(infer('Maybe five or six children')).toEqual({});
+  expect(infer('She turns 11 with 3 friends and a sibling')).toEqual({ childCount: 5 });
+});
+
+test('an incomplete list of ages never erases an explicit total', async (): Promise<void> => {
+  const quote = '5 children including two aged 11 and 7';
+  const request = planRequest.parse({
+    message: quote,
+    revision: 1,
+    criteria: {},
+    hasCurrentResults: false,
+    conversationVersion: 2,
+  });
+  const result = await interpret(
+    request,
+    async (): Promise<never> => {
+      throw Error('Unexpected lookup');
+    },
+    async (): Promise<import('../../apps/api/src/planning/recordings.js').Observations> => [
+      { field: 'children', value: '5', quote, strength: 'preferred' },
+      { field: 'ages', value: '11,7', quote, strength: 'preferred' },
+    ],
+  );
+  expect(result.patch).toEqual({ childCount: 5 });
+  expect(result.reply).not.toContain('How many children');
+  expect(result.reply).toContain('ages');
 });

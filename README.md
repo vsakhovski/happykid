@@ -2,7 +2,7 @@
 
 HappyKid helps parents find a children's birthday venue or hosted group activity in Bonn. A parent describes the occasion, checks the details in an editable form and compares offers by price, suitability and evidence from the venue.
 
-**Phases 01–07 are implemented locally. Live verification is pending.** The mobile-first Angular planner supports manual search and recorded conversations and configurable live chat. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The search API returns ranked cards and widening suggestions. Automated venue discovery and enquiries remain [MVP goals](docs/MVP.md).
+**Phases 01–08 are implemented locally. Live verification is pending.** The mobile-first Angular planner supports manual search and recorded conversations and configurable live chat. The [local setup](#local-setup) loads a synthetic Bonn catalog with PostGIS coordinates and pgvector embeddings. The API resolves places. Internal functions filter geographic candidates, evaluate offerings and estimate prices. The search API returns ranked cards and widening suggestions. Local comparisons and editable enquiries are available. Automated venue discovery and maintenance remain [MVP goals](docs/MVP.md).
 
 > “We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.”
 
@@ -220,7 +220,7 @@ After upgrading from Phase 03, reload the fixtures to correct both climbing supe
 
 `npm run fixtures:load` requires `PROVIDER_MODE=fixture` and uses `DATABASE_URL`. It restores the reserved `fixture:bonn:` records from [bonn.json](database/fixtures/bonn.json). Local edits to those records will be replaced. Other records are preserved. The dates use 1 April 2027 at 10:00 Europe/Berlin as the demo clock.
 
-The JSON summary should show `outcome: "success"`, 9 places, 22 venues, 45 offerings, 28 sources and 199 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. Reload the planner to start a new session.
+The JSON summary should show `outcome: "success"`, 9 places, 22 venues, 45 offerings, 29 sources and 278 evidence rows. The first run generates 20 vectors. A repeat reuses all 20. One venue is archived and one has no description. Reload the planner to start a new session.
 
 | Result                          | Recovery                                                                                                                                                                      |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -256,7 +256,7 @@ Integration and browser tests migrate the separate test database. Playwright sta
 | `npm run dev`                           | Start the Angular planner and Fastify API                                                                    |
 | `npm test`                              | Run unit and shared contract tests                                                                           |
 | `npm run test:integration`              | Exercise PostgreSQL, PostGIS, pgvector, catalog loading and telemetry                                        |
-| `npm run test:evaluations`              | Replay 38 offline conversational cases                                                                       |
+| `npm run test:evaluations`              | Replay 48 offline conversational cases                                                                       |
 | `npm run test:e2e`                      | Seed the isolated test catalog and check desktop and mobile planner journeys, timing and recovery            |
 | `npm run benchmark:search`              | Measure search over 10,000 synthetic offers in an isolated test schema                                       |
 | `npm run catalog -- discover --dry-run` | Planned · Preview fixture discovery changes without catalog writes                                           |
@@ -269,6 +269,14 @@ On Windows, use `npm.cmd` where PowerShell restricts the npm script shim. The [p
 
 The MVP exercises real planning, pricing, database, discovery and validation code against deterministic external responses. Fixture mode must never fall through to a network provider. Original source links in sample cards open local evidence previews.
 
+### Phase 08 comparisons and enquiries
+
+For an existing synthetic development database, rerun `npm.cmd run fixtures:load` to install the new experience and page evidence. This replaces local edits under the reserved fixture prefix. Restart the API after updating shared code.
+
+Use **Compare** in the results heading or ask **Compare the first three**. Under **Change activities**, choose two or three displayed activities. Expand **Other options** first to include alternatives. Open **View details** for individual evidence and a local page preview. **Draft enquiry** works independently of chat from either details or comparison. Review and copy the text yourself. **Resume enquiry** restores the one in-memory draft. Reset or reload clears it.
+
+See the [Phase 08 implementation record](docs/plans/08-recommendations-evidence-and-enquiries.md).
+
 ### Phase 07 chat and verification
 
 After upgrading, run `npm.cmd run db:migrate` and `npm.cmd run fixtures:load` against the dedicated local catalog before starting the planner. The migration adds aggregate provider counters. Reloading fixtures installs the family offers. Restart servers and refresh any open planner page.
@@ -278,7 +286,7 @@ After upgrading, run `npm.cmd run db:migrate` and `npm.cmd run fixtures:load` ag
 - Live chat defaults to a 30-second provider deadline. To change it, set `PLANNING_TIMEOUT_MS=30000` to the desired positive integer in milliseconds in `.env`, restart the server and reload the planner. The browser allows five extra seconds for chat. Search and place lookup each allow 12 seconds. Check `planning.provider_timeout` in the terminal for `timeoutMs` and `elapsedMs`. Retries are manual because a timed-out request may still incur charges.
 - To inspect a fictional live conversation, start `npm.cmd run dev -- --debug-openai` in an interactive terminal. The API prints the prompt, chat input and successful response before validating edits. Matching IDs pair the two blocks. HTTP errors show the status only. Keep the terminal private and restart without the flag to turn inspection off. Live calls still incur normal charges.
 - Live messages and limited planning context go to OpenAI and can incur charges. Use fictional examples only. Manual edits and catalog search stay local. Keep secrets out of the browser and repository.
-- `npm.cmd run test:evaluations` replays 38 offline conversations against the test database. Ordinary tests require no key.
+- `npm.cmd run test:evaluations` replays 48 offline conversations against the test database. Ordinary tests require no key.
 - Only with separate spending authorization, use the [live verification protocol](docs/plans/07-live-interpretation-trial.md#5-verification). Set `PLANNING_RUN_USD` and a unique `PLANNING_RUN_ID` beginning with `eval-` for `npm.cmd run evaluate:live`. Allow for up to 120 requests across both passes plus a separate smoke check. The runner stops on exhaustion. Live quality and latency remain unverified.
 
 ## Planned repository layout

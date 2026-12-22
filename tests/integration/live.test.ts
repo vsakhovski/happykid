@@ -230,7 +230,14 @@ test('live edits keep independent facts, clarify disputed values and resume once
         method: 'POST',
         url: '/api/plan',
         headers: { origin: 'http://localhost:4200' },
-        payload: { ...q, criteria, message, conversationVersion: 2, pendingQuestion },
+        payload: {
+          ...q,
+          criteria,
+          message,
+          conversationVersion: 2,
+          pendingQuestion,
+          hasCurrentResults: true,
+        },
       });
       expect(res.statusCode).toBe(200);
       const reply = planResponse.parse(res.json());
@@ -279,15 +286,34 @@ test('live edits keep independent facts, clarify disputed values and resume once
       expect(conflict.patch).toEqual({});
       expect(conflict.reply).toContain('How many children');
       expect(send).toHaveBeenCalledTimes(5);
+      edits = [edit('compare', 'overall@first two', 'Compare the first two')];
+      const pending = { kind: 'groupBudget' };
+      expect(await turn('Compare the first two', pending)).toMatchObject({
+        comparison: { focus: 'overall', references: ['first two'] },
+        pendingQuestion: pending,
+        patch: {},
+        searchRequested: false,
+      });
+      edits = [edit('compare', 'overall@forged', 'Compare the first two')];
+      expect(await turn('Compare the first two')).not.toHaveProperty('comparison');
       const family =
         'Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7.';
       edits = [
         edit('birthday', '', 'turns 11'),
         edit('turning', '11', 'turns 11'),
         edit('children', '5', family),
+        edit('ages', '11,7', family),
+        edit('date', '2027-04-24', 'in 2 weeks on Friday'),
       ];
       const siblings = await turn(family);
-      expect(siblings.patch).toMatchObject({ childCount: 5, birthdayChildAge: 11 });
+      expect(siblings.patch).toEqual({ birthdayChildAge: 11, childAges: null });
+      expect(siblings.suggestions).toEqual({
+        childCount: 5,
+        childAges: { min: 7, max: 11 },
+        date: '2027-04-16',
+      });
+      expect(siblings.searchRequested).toBe(false);
+      expect(siblings.reply).not.toContain('How many children');
       expect(siblings.reply).toContain('counted 5');
       edits = [edit('children', '4', '3 Friends')];
       expect((await turn(family)).patch).not.toHaveProperty('childCount');

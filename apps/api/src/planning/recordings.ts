@@ -21,6 +21,7 @@ export const fields = [
   'duration',
   'clear',
   'question',
+  'compare',
   'action',
   'find',
   'unsupported',
@@ -92,6 +93,11 @@ function record(message: string, edits: string): void {
 }
 const party = 'birthday|children:6|ages:7-10|food:bringOwnFood|food:outsideCake';
 record(sample, party);
+record(
+  'We need some Inspiration. Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7. What could be a suitable Event for this? Make us surprised!',
+  'birthday|turning:11|children:5|ages:11,7|date:in 2 weeks on Friday|composition:girls',
+);
+record('About 8 children', 'children:8');
 record(sample.replace('7–10', 'between 7 and 10'), party);
 record(
   'Our daughter is turning eight. She wants to invite five friends. It’s an all-girls group. She loves making things, and we’d like to bring our own cake.',
@@ -128,6 +134,19 @@ for (const [msg, edits] of Object.entries({
   'eight children, four adults and painting': 'children:8|adults:4|interest:painting',
   'only within 5 km of beuel': 'location:unsupported distance',
   'maximum €250 and conflicting start times': 'budget:250:required|start:unclear:required',
+  'compare the first three': 'compare:overall@first three',
+  'compare the first two': 'compare:overall@first two',
+  'compare these': 'compare:overall',
+  'compare activities': 'compare:overall',
+  'which of these is cheaper': 'compare:price',
+  'which would be better if we bring our own cake': 'compare:food',
+  'compare clay studio with paper house': 'compare:overall@clay studio@paper house',
+  'compare the first and third': 'compare:overall@first@third',
+  'compare ages': 'compare:ages',
+  'compare supervision': 'compare:supervision',
+  'compare start times': 'compare:time',
+  'what is the difference between the pottery and painting workshops':
+    'compare:overall@pottery@painting',
   'does the second one allow cake': 'question:cake@2',
   'what is the pottery price': 'question:price@pottery',
   'six or seven': 'unsupported',

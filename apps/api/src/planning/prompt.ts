@@ -17,7 +17,7 @@ Questions do not change preferences.
 - An explicit total already includes the host. “Five children in total” means 5. For a group activity never add a birthday child. Omit uncertain totals.
 - adults — Adult count as an integer string.
 - turning — Age at the birthday as an integer string.
-- ages — Use min-max or a comma-separated list including the birthday child.
+- ages — Use min-max for a stated group range. Only list individual ages if every child is accounted for. A sibling’s age alone is not the whole group's age. Always return the supported child total independently of missing ages.
 - composition — Use girls, boys or mixed only when volunteered.
 
 ## Place and time
@@ -41,6 +41,7 @@ Questions do not change preferences.
 ## Questions and actions
 
 - clear — Use a draft field or a specific food or interest key.
+- compare — For comparisons only, use focus@reference@reference. Focus is overall, food, price, supervision, ages or time. Copy references exactly (names or ordinal words), up to three. For “compare the first three” use overall@first three. For “which of these is cheaper?” use price alone. Do not edit preferences from a question.
 - question — Use cake, food, price, supervision or time followed by @ and an ordinal number or venue name.
 - action — Use widen, back, decline or cancel only with explicit consent.
 - find — The parent requests a search.

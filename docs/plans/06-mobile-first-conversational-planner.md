@@ -15,7 +15,7 @@ Deliver [FR-PLAN-01–03, FR-GEO-01–03, FR-SEARCH-01–05, FR-PRICE-01–03 an
 ### What the parent experiences
 
 1. **Start anywhere.** Show HappyKid, a visible **Internal demo** label, a short welcome, **Birthday**, **Group activity**, **Edit preferences** and **Try an example**. Explain that venues are synthetic and chat uses recorded examples. The example fills the composer for review. Only sending it changes the draft.
-2. **Describe the celebration.** “We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.” Show Birthday, 6 children, Ages 7–10, Bring food and Bring cake as editable preferences. Explain “I’ve counted six children including your daughter. Where and when would you like to celebrate?” Offer **Choose area** and **Choose date** together.
+2. **Describe the celebration.** “We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.” Show Birthday, 6 children, Ages 7–10, Bring food and Bring cake as editable preferences. Explain “I’ve counted six children including your daughter. Where and when would you like to celebrate?” Offer **+ Event location** and **Choose date** together.
 3. **Discover.** “Bonn, 18 April 2027” completes the request. Show the interpreted scope and date, then search once. Embed the results in the assistant’s next turn. Lead with the number of distinct venues and up to three different experiences. Tell the parent what makes them interesting and what to confirm.
 4. **Refine.** “She loves painting” updates the interest and refreshes the current search. Saving an editor automatically refreshes a complete search. A brief summary of the applied changes replaces a stream of messages about individual edits.
 5. **Inspect an offer.** Read the price calculation, conditions and original source preview. Closing returns to the same card and scroll position. Enquiry drafting follows in Phase 08.
@@ -37,7 +37,7 @@ I've counted six children including
 your daughter. Where and when would       [ Pottery illustration             ]
 you like to celebrate?                    Demo Clay Studio
                                           Paint a pottery keepsake
-[ Choose area ] [ Choose date ]           Bonn-Zentrum · Sun 18 Apr · 11:00
+[ + Event location ] [ Choose date ]           Bonn-Zentrum · Sun 18 Apr · 11:00
                                           2 hours · Confirm the slot
                                           Each child paints a ceramic piece
                                           to take home.

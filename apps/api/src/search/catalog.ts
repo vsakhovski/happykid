@@ -54,7 +54,7 @@ export async function load(
     await db.query<Evidence>(
       `SELECT id,venue_id,offering_id,fact_key,normalized_value,
     observed_at::text,expires_at::text,superseded_by_id FROM evidence
-    WHERE (venue_id=ANY($1) OR offering_id=ANY($2)) AND starts_with(id,$3)`,
+    WHERE (venue_id=ANY($1) OR offering_id=ANY($2)) AND starts_with(id,$3) AND fact_key NOT IN ('source.kind','highlight')`,
       [ids, offerings.map((o): string => o.id), fixturePrefix],
     )
   ).rows;
@@ -113,14 +113,59 @@ export async function load(
   function card(i: Item, featured: boolean, angle?: string): SearchCard {
     const v = defined(byId.get(i.result.venueId));
     const rows = [...(details.get(i.result.offeringId) ?? []), ...(details.get(v.id) ?? [])];
+    const verified = (id: string, title: string): boolean => {
+      const proof = rows.filter(
+        (e): boolean => e.fact_key === 'identity' && (e.offering_id ?? e.venue_id) === id,
+      );
+      return (
+        proof.some((e): boolean => e.id === id + ':identity') &&
+        proof.every((e): boolean => e.normalized_value === title)
+      );
+    };
+    const identity = verified(v.id, v.name) && verified(i.result.offeringId, i.title);
     const sources = rows.filter(
       (e): boolean =>
-        e.fact_key === 'identity' && e.canonical_url.startsWith('https://demo.invalid/'),
+        identity &&
+        e.fact_key === 'source.kind' &&
+        e.canonical_url.startsWith('https://demo.invalid/') &&
+        rows.some(
+          (r): boolean =>
+            r.fact_key === 'identity' &&
+            r.source_id === e.source_id &&
+            r.offering_id === e.offering_id &&
+            r.venue_id === e.venue_id,
+        ) &&
+        !rows.some(
+          (r): boolean =>
+            r.source_id === e.source_id &&
+            r.offering_id === e.offering_id &&
+            r.fact_key === e.fact_key &&
+            r.normalized_value !== e.normalized_value,
+        ),
     );
-    const source =
-      sources.find((e): string | undefined => e.offering_id) ??
-      sources.find((e): boolean => e.canonical_url.includes('birthday')) ??
-      sources[0];
+    let source: SearchCard['source'];
+    for (const kind of ['offer', 'birthday', 'venue'] as const) {
+      if (kind === 'birthday' && criteria.occasion !== 'birthday') continue;
+      const row = sources.find(
+        (e): boolean =>
+          e.normalized_value === kind &&
+          (kind === 'venue' ? e.venue_id === v.id : e.offering_id === i.result.offeringId),
+      );
+      if (row) {
+        source = { kind, previewId: row.source_id };
+        break;
+      }
+    }
+    const highlights = rows.filter(
+      (e): boolean => e.fact_key === 'highlight' && e.offering_id === i.result.offeringId,
+    );
+    const first = highlights[0];
+    const highlight =
+      identity &&
+      first?.fact_key === 'highlight' &&
+      highlights.every((e): boolean => e.normalized_value === first.normalized_value)
+        ? { code: first.normalized_value, evidenceIds: highlights.map((e): string => e.id) }
+        : undefined;
     const labels: Record<string, string> = {
       outsideMeals: 'bring meals',
       outsideDrinks: 'bring drinks',
@@ -157,37 +202,34 @@ export async function load(
         (angle ? angle + ' — ' : '') +
         i.title +
         (strengths.length ? ' · Matches ' + strengths.join(', ') : ''),
-      source: source
-        ? {
-            kind: source.offering_id
-              ? 'offer'
-              : source.canonical_url.includes('birthday')
-                ? 'birthday'
-                : 'venue',
-            previewId: source.source_id,
-          }
-        : undefined,
-      evidence: rows.map(
-        ({
-          id,
-          excerpt,
-          source_id,
-          observed_at,
-          expires_at,
-        }): {
-          id: string;
-          excerpt: string;
-          source_id: string;
-          observed_at: string;
-          expires_at: string;
-        } => ({
-          id,
-          excerpt,
-          source_id,
-          observed_at: new Date(observed_at).toISOString(),
-          expires_at: new Date(expires_at).toISOString(),
-        }),
-      ),
+      source,
+      highlight,
+      evidence: rows
+        .filter(
+          (e): boolean =>
+            e.fact_key !== 'source.kind' && (e.fact_key !== 'highlight' || !!highlight),
+        )
+        .map(
+          ({
+            id,
+            excerpt,
+            source_id,
+            observed_at,
+            expires_at,
+          }): {
+            id: string;
+            excerpt: string;
+            source_id: string;
+            observed_at: string;
+            expires_at: string;
+          } => ({
+            id,
+            excerpt,
+            source_id,
+            observed_at: new Date(observed_at).toISOString(),
+            expires_at: new Date(expires_at).toISOString(),
+          }),
+        ),
     };
   }
   return { items, card, hydrate };

@@ -7,6 +7,40 @@ import type { OfferingEvaluation, OfferingFacts, ReasonCode } from './eligibilit
 import type { EffectiveSearchArea, SearchLocation } from './geography.js';
 import { effectiveSearchArea, searchLocation } from './geography.js';
 
+export const experienceCode = z.enum([
+  'takeHomePottery',
+  'clay',
+  'print',
+  'marble',
+  'mural',
+  'stencil',
+  'plants',
+  'stars',
+  'climb',
+  'jump',
+  'robot',
+  'sensor',
+  'bread',
+  'pretzel',
+  'rhythm',
+  'pond',
+  'puzzle',
+  'tote',
+  'craft',
+  'kite',
+  'football',
+  'forest',
+  'puppet',
+  'play',
+  'music',
+  'wood',
+  'pottery',
+  'baking',
+  'nature',
+  'art',
+  'printing',
+]);
+const highlight = z.object({ code: experienceCode, evidenceIds: z.array(z.string()).min(1) });
 export const searchRequest = z.strictObject({
   criteria: explorationCriteria,
   revision: z.int().nonnegative(),
@@ -29,6 +63,8 @@ export interface SearchCard extends OfferingEvaluation {
   district: string;
   /** Activity category used for diversity. */
   format: string;
+  /** Verified activity experience. */
+  highlight?: z.infer<typeof highlight>;
   /** Supported venue description. */
   description?: string;
   /** Whether the offer is a featured choice. */
@@ -57,7 +93,13 @@ export interface SearchCard extends OfferingEvaluation {
 // Validate the presentation fields without stripping additional evaluation facts.
 const count = z.int().nonnegative();
 const text = z.string();
+const ids = z.array(text);
 const cardFields = z.object({
+  highlight: highlight.optional(),
+  references: z.record(text, ids),
+  explanation: text,
+  eligibility: z.enum(['eligible', 'alternative', 'needsConfirmation']),
+  bookingAvailability: z.literal('unconfirmed'),
   name: text,
   title: text,
   offeringId: text,
@@ -68,10 +110,24 @@ const cardFields = z.object({
   featured: z.boolean(),
   description: text.optional(),
   requiredAdults: count.nullable(),
-  matches: z.array(z.object({ criterion: text, match: text, excessMinor: count.optional() })),
+  matches: z.array(
+    z.object({
+      criterion: text,
+      strength: text,
+      evidenceIds: ids,
+      match: z.enum(['strong', 'partial', 'unknown', 'mismatch']),
+      excessMinor: count.optional(),
+    }),
+  ),
   requirements: z.array(
     z.object({
       reasonCode: text,
+      status: z.enum(['satisfied', 'contradicted', 'unchecked', 'unresolved']),
+      evidenceIds: ids,
+      min: count.optional(),
+      max: count.optional(),
+      childrenPerAdult: count.optional(),
+      adultsMayLeave: z.boolean().optional(),
       sessions: sessionPolicy.optional(),
       hours: z.array(z.tuple([text, text])).optional(),
       durationMinutes: count.optional(),
@@ -85,6 +141,7 @@ const cardFields = z.object({
       source_id: text,
       id: text,
       excerpt: text,
+      expires_at: text.refine((t): boolean => Number.isFinite(Date.parse(t))),
       observed_at: text.refine((t): boolean => Number.isFinite(Date.parse(t))),
     }),
   ),
@@ -100,6 +157,9 @@ const cardFields = z.object({
     unresolvedCharges: z.array(text),
     components: z.array(
       z.object({
+        applied: z.boolean(),
+        charge: text,
+        evidenceIds: ids,
         amountMinor: count.nullable(),
         quantity: count.nullable(),
         subtotalMinor: count.nullable(),

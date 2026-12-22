@@ -1,7 +1,12 @@
 import { type EventDraft, eventDraft } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import type { PlaceResolution } from '@happykid/shared/geography';
-import { type PlanningIssue, type PlanRequest, type PlanResponse } from '@happykid/shared/planning';
+import {
+  comparisonIntent,
+  type PlanningIssue,
+  type PlanRequest,
+  type PlanResponse,
+} from '@happykid/shared/planning';
 
 import {
   containsQuote,
@@ -12,7 +17,7 @@ import {
   recorded,
   type RejectionReason,
 } from './planning/recordings.js';
-
+import { inferSuggestions } from './planning/suggestions.js';
 function localDate(value: string, today: string): string | undefined {
   const key = normalize(value);
   const start = new Date(today + 'T12:00Z');
@@ -73,6 +78,7 @@ const prompts: Record<Observation['field'], string> = {
   clear: 'Which preference should I remove?',
   action: 'Which area change do you want?',
   find: 'Would you like to search now?',
+  compare: 'Which activities would you like to compare?',
   question: 'Which activity and detail do you mean?',
   unsupported: 'Which preference would you like to change?',
 };
@@ -131,8 +137,18 @@ export async function interpret(
   const issues = new Set(pending.missing);
   const questions = new Set<string>();
   const rejected = new Set<PlanningIssue>();
+  const suggestions = q.conversationVersion ? inferSuggestions(q.message, today) : {};
+  const proposed = (field: Observation['field']): boolean =>
+    field === 'date'
+      ? !!suggestions.date
+      : field === 'children'
+        ? suggestions.childCount != null
+        : field === 'ages'
+          ? !!suggestions.childAges
+          : field === 'adults' && suggestions.adultCount != null;
   const reject = (edit: Observation, reason: RejectionReason): void => {
     report?.(edit.field, reason);
+    if (proposed(edit.field)) return;
     questions.add(prompts[edit.field]);
     const key = blockers[edit.field];
     if (
@@ -144,6 +160,7 @@ export async function interpret(
       rejected.add(key);
   };
   const candidates = observations.parse(await provider(q, reject)).filter((edit): boolean => {
+    if (proposed(edit.field)) return false;
     if (!containsQuote(q.message, edit.quote)) {
       reject(edit, 'quote_mismatch');
       return false;
@@ -188,16 +205,37 @@ export async function interpret(
     }
     return candidates.indexOf(defined(peers[0])) === index;
   });
-  if (!obs.length && !questions.size)
+  if (!obs.length && !questions.size && !Object.keys(suggestions).length)
     return unchanged(
       provider === recorded
         ? 'I couldn’t apply that. Try a recorded example or edit preferences below.'
         : 'Please rephrase or edit preferences below.',
     );
+  const comparison = obs.find((o): boolean => o.field === 'compare');
+  if (comparison && obs.length === 1) {
+    if (!q.conversationVersion || !q.hasCurrentResults)
+      return unchanged('Compare activities once the current results are ready.');
+    const [focus, ...references] = comparison.value.split('@');
+    const intent = comparisonIntent.safeParse({ focus, references });
+    if (
+      !intent.success ||
+      questions.size ||
+      !references.every((ref): boolean => containsQuote(comparison.quote, ref)) ||
+      !/\b(compare|comparison|difference|which|cheaper|better|versus|vs)\b/.test(
+        normalize(comparison.quote),
+      )
+    )
+      return unchanged(prompts.compare);
+    return { ...r, comparison: intent.data, pendingQuestion: q.pendingQuestion };
+  }
   let basis: Basis | undefined;
   let force = false;
   for (const edit of obs) {
     const { field, value: v, strength, quote } = edit;
+    if (field === 'compare') {
+      questions.add('Please compare the activities again after updating your preferences.');
+      continue;
+    }
     // Actions and references belong to the previous result set.
     if ((field === 'action' || field === 'question') && (obs.length > 1 || questions.size)) {
       questions.add(
@@ -428,7 +466,8 @@ export async function interpret(
     const ages = d.childAges,
       age = d.birthdayChildAge;
     if (Array.isArray(ages) ? !ages.includes(age) : age < ages.min || age > ages.max) {
-      notes.push('Do the ages include the birthday child? Check Children and ages.');
+      if (!suggestions.childAges)
+        notes.push('Do the ages include the birthday child? Check Children and ages.');
       d.childAges = null;
     }
   }
@@ -439,10 +478,23 @@ export async function interpret(
     d.childCount !== null &&
     d.childAges.length !== d.childCount
   ) {
-    d.childAges = c.childAges;
-    d.childCount = c.childCount;
-    questions.add('How many children will attend, and what are their ages?');
+    // An incomplete list of ages must not undo an independently supported headcount.
+    d.childAges =
+      Array.isArray(c.childAges) && c.childAges.length !== d.childCount ? null : c.childAges;
+    questions.add('What ages should I use for the whole group?');
     report?.('ages', 'conflicting_values');
+  }
+  if (Object.keys(suggestions).length) {
+    r.suggestions = suggestions;
+    if (suggestions.childCount != null && /friends?|classmates?/i.test(q.message))
+      notes.push(
+        'I’ve counted ' +
+          suggestions.childCount +
+          ' children including ' +
+          (/daughter/i.test(q.message) ? 'your daughter' : 'the birthday child') +
+          '.',
+      );
+    if (suggestions.date) issues.delete('date');
   }
   const parsed = eventDraft.safeParse(d);
   if (!parsed.success) return unchanged('Check the child count, ages and preferences together.');
@@ -452,7 +504,7 @@ export async function interpret(
   }
   for (const key of rejected) issues.add(key);
   const missing = (['occasion', 'location', 'date'] as const).filter(
-    (k): boolean => !d[k] && !rejected.has(k),
+    (k): boolean => !d[k] && !rejected.has(k) && !(k === 'date' && suggestions.date),
   );
   if (missing.length)
     notes.push(
@@ -464,7 +516,7 @@ export async function interpret(
               .join(' and ') +
             '.',
     );
-  if (issues.has('date') && d.date && !rejected.has('date'))
+  if (!suggestions.date && issues.has('date') && d.date && !rejected.has('date'))
     notes.push('Please choose one valid date.');
   if (issues.has('time') && !rejected.has('time')) notes.push('Which start time is required?');
   notes.push(...questions);
@@ -474,9 +526,16 @@ export async function interpret(
     r.pendingQuestion = pending;
   } else if (missing.length)
     r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
-  if (r.pendingQuestion || questions.size) r.outcome = 'clarification';
-  r.searchRequested = !missing.length && !issues.size && (force || !!Object.keys(r.patch).length);
-  r.reply = notes.join(' ') || (r.question || r.action ? '' : 'Preferences updated.');
+  if (r.suggestions || r.pendingQuestion || questions.size) r.outcome = 'clarification';
+  r.searchRequested =
+    !suggestions.date &&
+    !missing.length &&
+    !issues.size &&
+    (force || !!Object.keys(r.patch).length);
+  r.reply =
+    notes.join(' ') ||
+    (r.suggestions ? 'Please check my estimates.' : '') ||
+    (r.question || r.action ? '' : 'Preferences updated.');
   if (
     !q.conversationVersion &&
     (r.question ||

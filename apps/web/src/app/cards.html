@@ -1,3 +1,4 @@
+@let v = view();
 <article>
   <ng-template #artwork
     ><svg aria-hidden="true" viewBox="0 0 320 90" preserveAspectRatio="xMidYMid slice">
@@ -33,23 +34,23 @@
   <div class="picture"><ng-container *ngTemplateOutlet="artwork" /></div>
   <div class="compact">
     <strong class="quote"
-      >{{ total }}<small>{{ qualifier }}</small></strong
+      >{{ v.total }}<small>{{ v.qualifier }}</small></strong
     >
     <small>{{ c.name }}</small>
     <h3>{{ c.title }}</h3>
-    <p [class.warn]="!!warning">{{ warning || teaser }}</p>
+    <p [class.warn]="!!v.warning">{{ v.warning || v.teaser }}</p>
     <button (click)="detail.showModal()">View details <span aria-hidden="true">→</span></button>
   </div>
   <div class="inside">
     <small>{{ c.featured ? 'Featured · ' : '' }}{{ c.name }}</small>
     <h3>{{ c.title }}</h3>
     <p>
-      {{ c.district }} · {{ day(date()) }} · {{ slot }}<br />Confirm availability with the venue
+      {{ c.district }} · {{ day(date()) }} · {{ v.slot }}<br />Confirm availability with the venue
     </p>
-    @if (description) {
-      <p class="story">{{ description }}</p>
+    @if (v.description) {
+      <p class="story">{{ v.description }}</p>
     }
-    @for (r of rules; track r.reasonCode) {
+    @for (r of v.rules; track r.reasonCode) {
       <span class="tag">{{ labels[r.reasonCode] }} {{ range(r.min, r.max) }}</span>
     }
     @if (c.guidance) {
@@ -62,7 +63,7 @@
         m.criterion !== 'catering'
       ) {
         @if (m.excessMinor) {
-          <p class="warn">{{ excess(m.excessMinor, m.strength === 'required') }}</p>
+          <p class="warn">{{ v.excess(m.excessMinor, m.strength === 'required') }}</p>
         } @else if (m.differenceMinutes) {
           <p class="warn">
             {{ labels[m.criterion] }} · {{ m.differenceMinutes }} min outside your request
@@ -81,15 +82,15 @@
         }
       }
     }
-    @if (allowed) {
-      <p>✓ {{ allowed }}</p>
+    @if (v.allowed) {
+      <p>✓ {{ v.allowed }}</p>
     }
-    @for (p of policies; track p.key) {
+    @for (p of v.policies; track p.key) {
       @if (p.show && !p.value) {
         <p class="warn">{{ p.text }}</p>
       }
     }
-    <b>{{ supervision }}</b>
+    <b>{{ v.supervision }}</b>
     @for (q of c.uncertainties; track $index) {
       @if (
         q.blocking ||
@@ -113,7 +114,7 @@
     }
     <div class="cost">
       <strong>{{ price(c.price) }}</strong>
-      @for (r of rates; track $index) {
+      @for (r of v.rates; track $index) {
         @if (r.visible) {
           <div>{{ r.text }}</div>
         }
@@ -131,15 +132,9 @@
       }
     </div>
     <button (click)="detail.showModal()">View details</button>
-    @if (c.source && preview.length) {
-      <button class="link" (click)="source.showModal()">
-        {{
-          c.source.kind === 'offer'
-            ? 'Original offer'
-            : c.source.kind === 'birthday'
-              ? 'Birthday information'
-              : 'Venue website'
-        }}
+    @if (c.source && v.preview.length) {
+      <button class="link" (click)="proof = []; source.showModal()">
+        {{ v.sourceLabel }}
       </button>
     } @else {
       <p>No verified source available</p>
@@ -150,15 +145,31 @@
     <div class="hero"><ng-container *ngTemplateOutlet="artwork" /></div>
     <small>{{ c.name }} · {{ c.district }}</small>
     <h2>{{ c.title }}</h2>
-    <p class="story">{{ description || teaser }}</p>
+    <p class="story">{{ v.description || v.teaser }}</p>
+
+    @if (c.highlight && v.description) {
+      <button class="link" (click)="proof = c.highlight.evidenceIds; source.showModal()">
+        Experience source
+      </button>
+    }
+    @for (item of v.advantages; track $index) {
+      <p>
+        {{ item.text }}
+        <button class="link" (click)="proof = item.ids; source.showModal()">Source</button>
+      </p>
+    }
     <p>{{ c.address }}</p>
-    <p>{{ day(date()) }} · {{ slot }} · Confirm availability</p>
-    @if (warning) {
-      <p class="warn">{{ warning }}</p>
+    @if (canCompare()) {
+      <button [disabled]="disabled()" (click)="compare.emit(c)">Compare</button>
+    }
+    <button class="primary" [disabled]="disabled()" (click)="enquire.emit(c)">Draft enquiry</button>
+    <p>{{ day(date()) }} · {{ v.slot }} · Confirm availability</p>
+    @if (v.warning) {
+      <p class="warn">{{ v.warning }}</p>
     }
     <div class="estimate">
       <strong>{{ price(c.price) }}</strong>
-      @for (r of rates; track $index) {
+      @for (r of v.rates; track $index) {
         <p>{{ r.text }}{{ r.detail }}</p>
       }
       @for (u of c.price.unresolvedCharges; track u) {
@@ -179,7 +190,7 @@
     }
     @for (m of c.matches; track $index) {
       @if (m.excessMinor) {
-        <p class="warn">{{ excess(m.excessMinor, m.strength === 'required') }}</p>
+        <p class="warn">{{ v.excess(m.excessMinor, m.strength === 'required') }}</p>
       } @else if (m.differenceMinutes) {
         <p class="warn">
           {{ labels[m.criterion] }} · {{ m.differenceMinutes }} min outside your request
@@ -191,28 +202,25 @@
         </p>
       }
     }
-    @for (r of rules; track r.reasonCode) {
+    @for (r of v.rules; track r.reasonCode) {
       <p>{{ labels[r.reasonCode] }} {{ range(r.min, r.max) }}</p>
     }
-    <p>{{ supervision }}{{ adultRules ? ' · ' + adultRules : '' }}</p>
+    <p>{{ v.supervision }}{{ v.adultRules ? ' · ' + v.adultRules : '' }}</p>
     @if (c.amenities?.length) {
-      <p>Facilities · {{ amenities }}</p>
+      <p>Facilities · {{ v.amenities }}</p>
     }
     <h3>Food and drinks</h3>
-    @for (p of policies; track p.key) {
+    @for (p of v.policies; track p.key) {
       <p>{{ p.text }}</p>
     }
-    <p>Venue provides · {{ provided || 'Ask venue' }}</p>
-    @if (c.source && preview.length) {
-      <button class="primary" (click)="source.showModal()">
-        {{
-          c.source.kind === 'offer'
-            ? 'Original offer'
-            : c.source.kind === 'birthday'
-              ? 'Birthday information'
-              : 'Venue website'
-        }}
+    <p>Venue provides · {{ v.provided || 'Ask venue' }}</p>
+    @if (c.source && v.preview.length) {
+      <button class="primary" (click)="proof = []; source.showModal()">
+        {{ v.sourceLabel }}
       </button>
+    }
+    @if (!v.preview.length) {
+      <p>No verified source available</p>
     }
     @for (q of c.uncertainties; track $index) {
       <p>
@@ -232,11 +240,14 @@
   <dialog #source aria-label="Local source preview">
     <button class="close" (click)="source.close()">Close</button>
     <h2>{{ c.name }}</h2>
-    Local source preview · Synthetic example
-    @for (e of preview; track e.id) {
-      <p>
-        {{ e.excerpt }} <small>{{ day(e.observed_at) }}</small>
-      </p>
+    {{ c.title }} · Local source preview · Synthetic example
+    @for (e of proof.length ? c.evidence : v.preview; track e.id) {
+      @if (!proof.length || proof.includes(e.id)) {
+        <p>
+          {{ e.excerpt }}
+          <small>Checked {{ day(e.observed_at) }} · Review by {{ day(e.expires_at) }}</small>
+        </p>
+      }
     }
   </dialog>
 </article>

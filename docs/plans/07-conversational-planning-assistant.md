@@ -321,3 +321,9 @@ Windows · Intel Core i7-8700 · 16 GB RAM · Node 24.19.0 · local PostgreSQL t
 - The recorded interpreter covers scripted inputs. Mixed question/edit or action/edit turns ask the parent to split the request. An ambiguous non-food requirement can pause replacement results. Food stays advisory. The compact recorded-mode header reads “Recorded chat · Demo”.
 - Browser state transitions remain in the Angular planner. The offline runner checks selected turn-level fields and search decisions, with targeted assertions on price and results. The browser suite separately exercises interactions. These checks do not exhaust every manual/typed pairing, accessibility scenario, trace redaction path or race in the proposed matrix. No parent usability study was performed.
 - No live provider credentials or approved rates and spending limits were configured. No paid calls were made. The smoke check and both live passes remain unverified. Keep the live acceptance gate open.
+
+## Review follow-up
+
+When the area is missing, show “+ Event location” inside the estimate confirmation box. Use the footer only when the box is absent.
+
+Keep tentative estimates separate from the validated draft. For a child turning 11, three classmates and a seven-year-old sibling, offer five children and ages 7–11 for review. Explain the count and keep a supported total even if an age list is incomplete. Use the Bonn calendar to propose a weekday and date for relative week expressions. Show missing occasion, date and area controls immediately after a turn. Allow editing, confirming or skipping optional estimates. Wait for a confirmed date before searching and use only confirmed criteria. Cover recorded and simulated live responses plus mobile and desktop edits and search counts.

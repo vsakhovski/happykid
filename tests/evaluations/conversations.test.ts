@@ -208,13 +208,44 @@ const cases: Step[][] = [
     ],
     ['remove painting', { adultCount: 4, interests: [] }, true],
   ],
+  [
+    [
+      'Compare the first three',
+      {},
+      false,
+      { comparison: { focus: 'overall', references: ['first three'] } },
+    ],
+  ],
+  [['Compare the first two', {}, false, { comparison: { references: ['first two'] } }]],
+  [['Compare these', {}, false, { comparison: { references: [] } }]],
+  [['Which of these is cheaper?', {}, false, { comparison: { focus: 'price' } }]],
+  [
+    [
+      'Which would be better if we bring our own cake?',
+      {},
+      false,
+      { comparison: { focus: 'food' } },
+    ],
+  ],
+  [
+    [
+      'Compare Clay Studio with Paper House',
+      {},
+      false,
+      { comparison: { references: ['clay studio', 'paper house'] } },
+    ],
+  ],
+  [['Compare the first and third', {}, false, { comparison: { references: ['first', 'third'] } }]],
+  [['Compare ages', {}, false, { comparison: { focus: 'ages' } }]],
+  [['Compare supervision', {}, false, { comparison: { focus: 'supervision' } }]],
+  [['Compare start times', {}, false, { comparison: { focus: 'time' } }]],
 ];
 
 test(
-  '38 independent conversations through the planning and catalog routes',
+  '48 independent conversations through the planning and catalog routes',
   (): Promise<void> =>
     withCatalog(async (db): Promise<void> => {
-      expect(cases).toHaveLength(38);
+      expect(cases).toHaveLength(48);
       await restoreCatalog(db, await readFixtures());
       const app = buildApp({
         level: 'silent',
@@ -253,6 +284,7 @@ test(
             });
             const reply = planResponse.parse(result.json());
             expect(reply, message).toMatchObject({ revision, searchRequested: submit, ...extra });
+            if (index >= 38) expect(reply.patch).toEqual({});
             pendingQuestion = reply.pendingQuestion;
             criteria = eventDraft.parse({ ...criteria, ...reply.patch });
             expect(criteria, message).toMatchObject(expected);

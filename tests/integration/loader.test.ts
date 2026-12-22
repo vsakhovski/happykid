@@ -147,8 +147,8 @@ test('replays the baseline, repairs edits, drops obsolete fixtures and preserves
       places: 9,
       venues: 22,
       offerings: 45,
-      sources: 28,
-      evidence: 199,
+      sources: 29,
+      evidence: 278,
     });
     const initial = await snapshot(db);
     await loadFixtures(db);

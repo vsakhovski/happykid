@@ -665,3 +665,129 @@ input {
 .badges .chip button:last-child {
   min-width: 34px;
 }
+
+dialog.compare {
+  width: min(880px, 100%);
+  overflow-wrap: anywhere;
+}
+dialog.enquiry {
+  overflow-wrap: anywhere;
+}
+.enquiry textarea {
+  width: 100%;
+  height: 32dvh;
+  max-height: 50dvh;
+  padding: 12px;
+  border: 1px solid #93aca6;
+  display: block;
+  font-weight: 400;
+  line-height: 1.45;
+  resize: vertical;
+  field-sizing: fixed;
+}
+.difference {
+  padding: 12px 0;
+  border-top: 1px solid #d5e5dc;
+}
+.difference h3 {
+  margin: 0 0 8px;
+}
+.compare-columns {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+}
+.compare-columns > div,
+.choice {
+  padding: 12px;
+  background: #edf7f1;
+  border-radius: 14px;
+}
+.compare-columns small {
+  display: block;
+  color: #38645c;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.choice input {
+  width: 20px;
+  min-width: 20px;
+  margin: 0;
+}
+.choice:has(:checked) {
+  box-shadow: inset 0 0 0 2px #308275;
+}
+.compare details,
+.enquiry details {
+  margin: 10px 0;
+}
+.compare summary,
+.enquiry summary {
+  cursor: pointer;
+}
+@media (max-width: 540px) {
+  header:has(button:nth-of-type(2)) {
+    flex-wrap: wrap;
+  }
+  header:has(button:nth-of-type(2)) .mode {
+    order: 1;
+    margin: auto;
+  }
+  .compare-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .result-title {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .result-title h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .result-title button {
+    flex-shrink: 0;
+    max-width: 25%;
+    line-height: 1.15;
+  }
+  header:has(button:nth-of-type(2)) button {
+    padding: 0 3px;
+    font-size: 13px;
+  }
+}
+
+.review-estimates small {
+  display: block;
+}
+.review-estimates > div,
+.missing-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.review-estimates button,
+.missing-badges button {
+  margin: 3px 0;
+  font-size: 14px;
+  padding: 5px 10px;
+}
+.review-estimates .estimate-chip,
+.missing-badges button {
+  background: #fff3cd;
+  color: #654410;
+  border: 1px dashed #a87920;
+  border-radius: 20px;
+}
+.review-estimates .estimate-chip {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -13,6 +13,7 @@ import {
   venueSchema,
 } from '@happykid/shared/catalog';
 import { defined } from '@happykid/shared/defined';
+import { experienceCode } from '@happykid/shared/search';
 import { z } from 'zod';
 
 export const fixturePrefix = 'fixture:bonn:';
@@ -80,7 +81,17 @@ const evidence = z
     }),
     z.strictObject({
       ...observation,
-      fact_key: z.enum(['identity', 'highlight']),
+      fact_key: z.literal('highlight'),
+      normalized_value: experienceCode,
+    }),
+    z.strictObject({
+      ...observation,
+      fact_key: z.literal('source.kind'),
+      normalized_value: z.enum(['offer', 'birthday', 'venue']),
+    }),
+    z.strictObject({
+      ...observation,
+      fact_key: z.literal('identity'),
       normalized_value: z.string().trim().min(1),
     }),
     z.strictObject({
@@ -221,7 +232,7 @@ export function parseFixtures(input: unknown): Catalog {
       throw new FixtureError('missing_reference', field);
     if (
       (e.fact_key === 'description' && !venue) ||
-      (!['description', 'identity', 'highlight'].includes(e.fact_key) && !offer)
+      (!['description', 'identity', 'source.kind'].includes(e.fact_key) && !offer)
     ) {
       throw new FixtureError('invalid_subject', field);
     }
