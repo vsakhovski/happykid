@@ -216,7 +216,7 @@ test('live edits keep independent facts, clarify disputed values and resume once
       }),
     );
     const app = buildApp({
-      planning: planningProvider(pool, env, send),
+      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '12' }, send),
       check: async (): Promise<boolean> => true,
       sink: { write: (line): number => logs.push(line) },
     });
@@ -296,6 +296,24 @@ test('live edits keep independent facts, clarify disputed values and resume once
       });
       edits = [edit('compare', 'overall@forged', 'Compare the first two')];
       expect(await turn('Compare the first two')).not.toHaveProperty('comparison');
+      // A context echo is not evidence that the parent is changing an established fact.
+      const refinement = 'she likes to solve problems';
+      edits = [
+        edit('birthday', '', 'birthday'),
+        edit('children', '6', refinement),
+        edit('date', '2027-04-02', '2027-04-02'),
+        edit('description', 'solve problems', refinement),
+      ];
+      const refined = await turn(refinement);
+      expect(refined.pendingQuestion).toBeUndefined();
+      expect(refined.searchRequested).toBe(true);
+      expect(refined.reply).not.toMatch(/birthday|how many|which exact date/i);
+      expect(refined.patch).toEqual({
+        interests: [
+          { value: 'painting', strength: 'preferred' },
+          { value: 'puzzles', strength: 'preferred' },
+        ],
+      });
       const family =
         'Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7.';
       edits = [

@@ -91,12 +91,13 @@ export function priceText(p: SearchCard['price']): string {
 }
 /**
  * Describe start options and duration on the selected date.
+ * @param compact - Omit duration in the mobile preview.
  *
  * @param card - Displayed offer.
  * @param date - Local calendar date.
  * @returns Schedule summary.
  */
-export function slotText(card: SearchCard, date: string): string {
+export function slotText(card: SearchCard, date: string, compact = false): string {
   const req = card.requirements.find((r): boolean => r.reasonCode === 'schedule'),
     s = req?.sessions;
   const weekday = calendarDay(date).weekday;
@@ -119,6 +120,7 @@ export function slotText(card: SearchCard, date: string): string {
         : s?.mode === 'byArrangement'
           ? 'By arrangement'
           : 'Ask about timing';
+  if (compact) return times || 'Confirm start';
   return [times || 'Confirm start', length && (length % 60 ? length + ' min' : length / 60 + ' h')]
     .filter(Boolean)
     .join(' · ');
@@ -206,6 +208,9 @@ export class OfferView {
     if (p.unresolvedCharges.includes('adult_rate')) return 'Adult fee unknown';
     if (p.status === 'partial' && !this.total.startsWith('From')) return 'Subtotal';
     return '';
+  }
+  get startTimes(): string {
+    return slotText(this.c, this.date, true);
   }
   get slot(): string {
     return slotText(this.c, this.date);

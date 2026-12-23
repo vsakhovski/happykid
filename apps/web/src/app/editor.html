@@ -1,6 +1,6 @@
 <div class="row">
-  <h2>{{ group ? titles[group] : 'Edit preferences' }}</h2>
-  <button (click)="cancelled.emit()">Cancel</button>
+  <h2 tabindex="-1">{{ group ? titles[group] : 'Edit preferences' }}</h2>
+  <button (click)="cancelled.emit()">{{ group ? 'Cancel' : 'Close' }}</button>
 </div>
 @if (!group) {
   @for (sectionInfo of sections; track sectionInfo.tone) {
@@ -33,16 +33,22 @@
       }
     </section>
   }
-  <button class="primary wide" [attr.aria-expanded]="adding" (click)="adding = !adding">
-    Add preference
-  </button>
-  @if (adding) {
-    @for (g of extra; track g) {
-      <button class="menu" (click)="group = g">
-        {{ titles[g] }} <span aria-hidden="true">›</span>
-      </button>
+  <div #optionalSection class="optional-preferences">
+    <button
+      class="primary wide"
+      [attr.aria-expanded]="showOptional"
+      (click)="toggleOptional(optionalSection)"
+    >
+      {{ showOptional ? 'Hide optional preferences' : 'Show optional preferences' }}
+    </button>
+    @if (showOptional) {
+      @for (g of extra; track g) {
+        <button class="menu" (click)="group = g">
+          {{ titles[g] }} <span aria-hidden="true">›</span>
+        </button>
+      }
     }
-  }
+  </div>
   @if (wishes.length) {
     <button class="wide" (click)="group = 'priorities'">Review priorities</button>
   }
@@ -106,9 +112,9 @@
       @if (status().includes('unavailable')) {
         <button (click)="lookup()">Retry</button>
       }
-      @if (!query && d.location) {
+      @if (d.location && d.location.placeId === initial().draft.location?.placeId) {
         @if (canWiden()) {
-          <button (click)="expand.emit()">Widen to the Bonn area</button>
+          <button (click)="expand.emit()">Widen to Bonn and surroundings</button>
         }
         @if (returnArea()) {
           <button (click)="back.emit()">Back to {{ returnArea()?.split(' and ')?.[0] }}</button>

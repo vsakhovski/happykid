@@ -18,7 +18,7 @@ export const interests =
   );
 export const titles = {
   occasion: 'Occasion',
-  location: 'Area',
+  location: 'Event location',
   date: 'Date',
   children: 'Children and ages',
   adults: 'Adults',

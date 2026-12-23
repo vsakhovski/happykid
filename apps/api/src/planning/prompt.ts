@@ -4,7 +4,7 @@ Never infer interests from gender or make unstated changes.
 
 ## Output
 
-Return only supported edits. Each item must include field, value, quote and strength.
+Return only changes supported by the current message. Prior criteria are context only. Never repeat them as edits. Each item must include field, value, quote and strength.
 Copy the supporting quote verbatim, including units, nouns and words indicating priority.
 Use preferred unless the parent explicitly indicates important or required.
 Questions do not change preferences.
@@ -33,6 +33,7 @@ Questions do not change preferences.
 - food — bringOwnFood, outsideCake, outsideDrinks, outsideMeals, outsideSnacks or catering.
 - interest — painting, sculpting, nature, astronomy, climbing, jumping, robotics, baking,
   drumming, puzzles, kites, football, stories, play, concerts or printing.
+- Map enjoying problem-solving or solving problems to puzzles. For “she likes to solve problems” return only interest=puzzles, preferred.
 - description — Copy any other positive activity wish verbatim.
 - adultPlan — together, someSeparate or allSeparate.
 - budget — Decimal euros. Append @total, @perChild or @perParticipant only if specified.

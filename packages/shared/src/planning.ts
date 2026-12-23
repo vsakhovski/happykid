@@ -38,6 +38,7 @@ export const planRequest = z.strictObject({
   pendingQuestion: pending.optional(),
   hasCurrentResults: z.boolean(),
   conversationVersion: z.literal(2).optional(),
+  reviewingDate: z.literal(true).optional(),
   actions: z
     .array(z.enum(['widen', 'back', 'decline']))
     .max(3)

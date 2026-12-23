@@ -76,7 +76,7 @@ const prompts: Record<Observation['field'], string> = {
   food: 'You can review food options in preferences.',
   adultPlan: 'Should adults stay with the children or spend time separately?',
   clear: 'Which preference should I remove?',
-  action: 'Which area change do you want?',
+  action: 'How would you like to change the event location?',
   find: 'Would you like to search now?',
   compare: 'Which activities would you like to compare?',
   question: 'Which activity and detail do you mean?',
@@ -146,9 +146,45 @@ export async function interpret(
         : field === 'ages'
           ? !!suggestions.childAges
           : field === 'adults' && suggestions.adultCount != null;
+  // Context can be echoed by the model with an invented quote or the entire new message.
+  // Keep the rejection in diagnostics, but only ask about facts the parent actually raised.
+  const message = normalize(q.message);
+  const unrelated = (field: Observation['field']): boolean => {
+    switch (field) {
+      case 'birthday':
+      case 'groupActivity':
+        return (
+          !!c.occasion &&
+          !/\b(birthday|b[ -]?day|turns|turning|occasion|group activity|party|celebration)\b/.test(
+            message,
+          )
+        );
+      case 'adults':
+        return (
+          c.adultCount !== null &&
+          !/\d|\b(adults?|parents?|supervisors?|grown[- ]?ups?)\b/.test(message)
+        );
+      case 'children':
+        return (
+          c.childCount !== null &&
+          !/\d|\b(child|children|kids?|friends?|guests?|classmates?|siblings?|girls?|boys?|total|instead|more|fewer)\b/.test(
+            message,
+          )
+        );
+      case 'date':
+        return (
+          (!!c.date || !!q.reviewingDate) &&
+          !/\d|\b(date|when|today|tomorrow|weekend|week|month|day|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|later|earlier|reschedule|instead)\b/.test(
+            message,
+          )
+        );
+      default:
+        return false;
+    }
+  };
   const reject = (edit: Observation, reason: RejectionReason): void => {
     report?.(edit.field, reason);
-    if (proposed(edit.field)) return;
+    if (proposed(edit.field) || (reason !== 'conflicting_values' && unrelated(edit.field))) return;
     questions.add(prompts[edit.field]);
     const key = blockers[edit.field];
     if (
@@ -159,30 +195,44 @@ export async function interpret(
     )
       rejected.add(key);
   };
-  const candidates = observations.parse(await provider(q, reject)).filter((edit): boolean => {
-    if (proposed(edit.field)) return false;
-    if (!containsQuote(q.message, edit.quote)) {
-      reject(edit, 'quote_mismatch');
-      return false;
-    }
-    if (provider === recorded) return true;
-    const { field, value } = edit;
-    if (
-      field === 'unsupported' ||
-      (field === 'food' && !foods.includes(value)) ||
-      (field === 'interest' &&
-        (!interests.includes(value) || /\b(no|not|avoid|never|hate)\b/i.test(edit.quote))) ||
-      (field === 'description' &&
-        (edit.strength === 'required' || !containsQuote(edit.quote, value))) ||
-      (field === 'ages' &&
-        value.includes('-') &&
-        Number(value.split('-')[0]) > Number(value.split('-')[1]))
-    ) {
-      reject(edit, 'unsupported_value');
-      return false;
-    }
-    return true;
-  });
+  const candidates = observations
+    .parse(await provider(q, reject))
+    .map((edit): Observation => {
+      const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
+      if (
+        (edit.field === 'description' || edit.field === 'interest') &&
+        problemSolving.test(edit.value) &&
+        problemSolving.test(edit.quote) &&
+        !/\b(?:not|no|never|avoid|hate|dont|doesnt)\b/.test(message)
+      ) {
+        return { ...edit, field: 'interest', value: 'puzzles' };
+      }
+      return edit;
+    })
+    .filter((edit): boolean => {
+      if (proposed(edit.field)) return false;
+      if (!containsQuote(q.message, edit.quote)) {
+        reject(edit, 'quote_mismatch');
+        return false;
+      }
+      if (provider === recorded) return true;
+      const { field, value } = edit;
+      if (
+        field === 'unsupported' ||
+        (field === 'food' && !foods.includes(value)) ||
+        (field === 'interest' &&
+          (!interests.includes(value) || /\b(no|not|avoid|never|hate)\b/i.test(edit.quote))) ||
+        (field === 'description' &&
+          (edit.strength === 'required' || !containsQuote(edit.quote, value))) ||
+        (field === 'ages' &&
+          value.includes('-') &&
+          Number(value.split('-')[0]) > Number(value.split('-')[1]))
+      ) {
+        reject(edit, 'unsupported_value');
+        return false;
+      }
+      return true;
+    });
   // Two different values for a single field need clarification, regardless of model order.
   const slot = (edit: Observation): string => {
     if (edit.field === 'birthday' || edit.field === 'groupActivity') return 'occasion';
@@ -240,7 +290,7 @@ export async function interpret(
     if ((field === 'action' || field === 'question') && (obs.length > 1 || questions.size)) {
       questions.add(
         field === 'action'
-          ? 'Please confirm the area change separately.'
+          ? 'Please confirm the event location change separately.'
           : 'Please ask about the activity again using its title.',
       );
       continue;
@@ -286,8 +336,8 @@ export async function interpret(
       case 'date': {
         const date = localDate(v, today);
         if (!date) {
-          issues.add('date');
-          if (provider !== recorded) reject(edit, 'unsupported_value');
+          if (provider === recorded) issues.add('date');
+          else reject(edit, 'unsupported_value');
         } else {
           d.date = date;
           issues.delete('date');
@@ -428,7 +478,7 @@ export async function interpret(
           notes.push('Change cancelled.');
         } else if ((v === 'widen' || v === 'back' || v === 'decline') && q.actions?.includes(v))
           r.action = v;
-        else return unchanged('Choose an available area action.');
+        else return unchanged('Choose an available event location.');
         break;
       case 'find':
         force = true;
@@ -503,19 +553,18 @@ export async function interpret(
       Object.assign(r.patch, { [k]: parsed.data[k] });
   }
   for (const key of rejected) issues.add(key);
+  const reviewingDate = !!suggestions.date || (q.reviewingDate && !d.date);
   const missing = (['occasion', 'location', 'date'] as const).filter(
-    (k): boolean => !d[k] && !rejected.has(k) && !(k === 'date' && suggestions.date),
+    (k): boolean => !d[k] && !rejected.has(k) && !(k === 'date' && reviewingDate),
   );
-  if (missing.length)
-    notes.push(
-      missing.join() === 'location,date'
-        ? 'Where and when would you like to celebrate?'
-        : 'Please choose ' +
-            missing
-              .map((k): 'date' | 'occasion' | 'area' => (k === 'location' ? 'area' : k))
-              .join(' and ') +
-            '.',
-    );
+  if (missing.join() === 'location,date') {
+    notes.push('Where and when would you like to celebrate?');
+  } else {
+    const other = missing.filter((key): boolean => key !== 'location');
+    if (other.length) notes.push('Please choose ' + other.join(' and ') + '.');
+    if (missing.includes('location') && !issues.has('location'))
+      notes.push('Please select the city, district or ZIP for event location.');
+  }
   if (!suggestions.date && issues.has('date') && d.date && !rejected.has('date'))
     notes.push('Please choose one valid date.');
   if (issues.has('time') && !rejected.has('time')) notes.push('Which start time is required?');
@@ -528,10 +577,7 @@ export async function interpret(
     r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
   if (r.suggestions || r.pendingQuestion || questions.size) r.outcome = 'clarification';
   r.searchRequested =
-    !suggestions.date &&
-    !missing.length &&
-    !issues.size &&
-    (force || !!Object.keys(r.patch).length);
+    !reviewingDate && !missing.length && !issues.size && (force || !!Object.keys(r.patch).length);
   r.reply =
     notes.join(' ') ||
     (r.suggestions ? 'Please check my estimates.' : '') ||

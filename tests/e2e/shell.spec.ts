@@ -118,6 +118,13 @@ test('family chat, details, refinement and budget', async ({ page }): Promise<vo
   await page.screenshot({ path: test.info().outputPath('results.png') });
   const clay = current.locator('article').filter({ hasText: 'Demo Clay Studio' }).first();
   await expect(clay).toContainText('From €228');
+  const schedule = clay.locator('time:visible');
+  await expect(schedule).toContainText('18 Apr 2027 · 11:00');
+  const timeBottom = await schedule.evaluate((el): number => el.getBoundingClientRect().bottom);
+  const titleTop = await clay
+    .locator('h3:visible')
+    .evaluate((el): number => el.getBoundingClientRect().top);
+  expect(timeBottom).toBeLessThanOrEqual(titleTop);
   await expect(clay).toContainText('One adult must stay');
   if (page.viewportSize()?.width === 375)
     await expect(current.locator('article').nth(2)).toBeInViewport({ ratio: 1 });
@@ -161,58 +168,116 @@ test('family chat, details, refinement and budget', async ({ page }): Promise<vo
   await send('Remove the budget');
   await expect(clay).toContainText('€252 estimated total');
   await expect(page.locator('details').first()).toBeVisible();
+  page.once('dialog', async (dialog): Promise<void> => dialog.accept());
   await click('Reset');
   await expect(current).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
+test('badge recovery expires, pauses on focus and clears on a new edit', async ({
+  page,
+}): Promise<void> => {
+  await page.clock.install();
+  await page.goto('/');
+  const button = (name: string): import('@playwright/test').Locator =>
+    page.getByRole('button', { name, exact: true });
+  await button('Birthday').click();
+  await button('Remove Birthday').click();
+  const undo = button('Undo');
+  await undo.focus();
+  await page.clock.fastForward(9000);
+  await expect(undo).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.getByLabel('Your message').focus();
+  await page.clock.fastForward(8100);
+  await expect(undo).toHaveCount(0);
+  await button('Birthday').click();
+  await button('Remove Birthday').click();
+  await expect(undo).toBeVisible();
+  await button('Group activity').click();
+  await expect(undo).toHaveCount(0);
+});
 test('manual path, ambiguity, undo and widening', async ({ page }): Promise<void> => {
   await page.route('**/api/plan', (route): Promise<void> => route.abort());
   await page.goto('/');
   const click = (name: string): Promise<void> =>
     page.getByRole('button', { name, exact: true }).first().click();
   await click('Birthday');
-  await click('Choose date');
+  await click('+ Event date');
   await page.getByLabel('Celebration date').fill('2027-04-18');
   await click('Done');
   await click('+ Event location');
   const input = page.getByPlaceholder('Try Bonn or Beuel');
   await input.fill('Demo quarter');
-  await expect(page.getByText('Choose an area', { exact: true })).toBeVisible();
+  await expect(page.getByText('Select the event location', { exact: true })).toBeVisible();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Beuel / })
+    .click();
+  await expect(input).toHaveValue('Beuel');
   await input.fill('Bonn');
   await input.press('Enter');
   await expect(page.getByText('Find activities')).toHaveCount(0);
   await expect(page.locator('#current')).toContainText('20 venues');
+  page.once('dialog', async (dialog): Promise<void> => dialog.dismiss());
+  await click('Reset');
+  await expect(page.locator('#current')).toContainText('20 venues');
   await click('Remove Bonn and surroundings');
+  await expect(page.locator('footer .undo-notice')).toContainText('Bonn and surroundings removed.');
+  await expect(page.locator('main .undo-notice')).toHaveCount(0);
   await click('Undo');
   await click('Add or edit preferences');
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Bonn and surroundings', exact: true })
     .click();
+  await expect(input).toHaveValue('Bonn');
   await input.fill('Beuel');
   await expect(page.getByRole('dialog')).toContainText('Beuel and');
   await click('Done');
+  await expect(page.getByRole('heading', { name: 'Edit preferences' })).toBeVisible();
+  await click('Close');
+  const offer = page.locator('#current .widening-offer');
+  await expect(offer).toContainText('more venues');
+  await expect(offer.getByRole('button', { name: 'Widen to Bonn and surroundings' })).toBeVisible();
+  expect(
+    await offer.evaluate((el): boolean =>
+      [...document.querySelectorAll('#current article')].every(
+        (card): boolean => card.getBoundingClientRect().bottom <= el.getBoundingClientRect().top,
+      ),
+    ),
+  ).toBe(true);
   await click('Keep Beuel');
   await click('Beuel and neighbourhoods');
-  await click('Widen to the Bonn area');
+  await expect(input).toHaveValue('Beuel');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Widen to Bonn and surroundings' })
+    .click();
   await expect(page.locator('#current')).toContainText('20 venues');
   await click('Add or edit preferences');
-  await click('Add preference');
+  await click('Show optional preferences');
+  const lastOption = page.getByRole('dialog').getByRole('button', { name: 'Time and duration' });
+  await expect(lastOption).toBeInViewport({ ratio: 1 });
+  await click('Hide optional preferences');
+  await expect(lastOption).toHaveCount(0);
+  await click('Show optional preferences');
   await click('Adults');
   await page.getByLabel('Adults attending').fill('0');
   await page.keyboard.press('Enter');
-  await click('Add or edit preferences');
-  await click('Add preference');
+  await expect(page.getByRole('heading', { name: 'Edit preferences' })).toBeVisible();
   await click('Budget');
   await page.getByLabel('Budget basis').selectOption('total');
   await page.getByLabel('Amount in euros').fill('250.00');
   await click('Done');
+  await click('Close');
   await expect(page.locator('#current')).toContainText('Around €250 total');
   await click('Bonn and surroundings');
   await page.getByRole('dialog').getByText('Back to Beuel').click();
   await expect(page.locator('#current')).toContainText('in Beuel');
   await expect(page.locator('#current')).toContainText('Around €250 total');
+  await offer.getByRole('button', { name: 'Widen to Bonn and surroundings' }).click();
+  await expect(page.locator('#current')).toContainText('in Bonn and surroundings');
   for (const width of [320, 375, 430, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     expect(
@@ -237,11 +302,12 @@ test('advisory food, manual priorities and stale responses', async ({ page }): P
   const current = page.locator('#current');
   await expect(current).toContainText('17 venues');
   await click('Add or edit preferences');
-  await click('Add preference');
+  await click('Show optional preferences');
   await click('Food and drinks');
   await click('Bring snacks');
   await page.getByLabel('Bring snacks priority').selectOption('important');
   await click('Done');
+  await click('Close');
   await expect(current).toContainText('17 venues');
   await expect(current.locator('article')).toHaveCount(6);
   await click('Show more');
@@ -253,6 +319,7 @@ test('advisory food, manual priorities and stale responses', async ({ page }): P
     times: 1,
   });
   await click('Save priorities');
+  await click('Close');
   await expect(page.locator('footer')).toContainText('Search unavailable');
   await expect(current.locator('article')).toHaveCount(11);
   await click('Retry');
@@ -271,6 +338,7 @@ test('advisory food, manual priorities and stale responses', async ({ page }): P
   });
   await page.getByLabel('Your message').fill('Actually, eight children');
   await click('Send');
+  page.once('dialog', async (dialog): Promise<void> => dialog.accept());
   await click('Reset');
   await page.waitForTimeout(750);
   await expect(page.locator('article')).toHaveCount(0);
@@ -279,6 +347,7 @@ test('advisory food, manual priorities and stale responses', async ({ page }): P
 
 test('measure local edits and real search rendering', async ({ page }): Promise<void> => {
   await page.goto('/');
+  page.on('dialog', async (dialog): Promise<void> => dialog.accept());
   const measures = await page.evaluate(async (): Promise<{ edit: number; visible: number }> => {
     function element<T>(value: T | null | undefined): T {
       if (value == null) throw Error('Missing planner element');
@@ -332,7 +401,7 @@ test('contextual pickers, correction, time, location scope and keyboard', async 
   await click('Try an example');
   await page.keyboard.press('Enter');
   await expect(page.locator('main')).toContainText('counted 6');
-  await click('Choose date');
+  await click('+ Event date');
   await page.getByLabel('Celebration date').fill('2027-04-18');
   await click('Done');
   await click('+ Event location');
@@ -343,28 +412,26 @@ test('contextual pickers, correction, time, location scope and keyboard', async 
   await expect(page.getByRole('dialog')).toContainText('10 km');
   await area.fill('Bonn center');
   await expect(page.getByRole('dialog')).toContainText('Bonn-Zentrum');
+  await expect(area).toHaveValue('Bonn-Zentrum');
   await expect(page.getByLabel('Search area')).toHaveCount(0);
   await area.press('Enter');
   const current = page.locator('#current');
   await expect(current).toContainText('Bonn-Zentrum');
-  await expect(current).toContainText('Search the Bonn area');
+  await expect(current).toContainText('Widen to Bonn and surroundings');
   await click('Add or edit preferences');
-  await click('Add preference');
+  await click('Show optional preferences');
   await click('Children and ages');
   await page.getByLabel(/Children attending/).fill('5');
   await click('Done');
   await expect(current).toContainText('5 children');
-  await click('Add or edit preferences');
-  await click('Add preference');
   await click('Children and ages');
   await page.getByLabel(/Children attending/).fill('6');
   await click('Done');
-  await click('Add or edit preferences');
-  await click('Add preference');
   await click('Time and duration');
   await page.getByLabel('Earliest start').fill('11:00');
   await page.getByLabel('Latest start').fill('11:00');
   await click('Done');
+  await click('Close');
   await expect(current.locator('article').first()).toBeVisible();
   await expect(current).toContainText('11:00 (Nice to have)');
   await click('View details');
@@ -443,7 +510,7 @@ test('calendar and outside cancellation leave applied criteria unchanged', async
     page.getByRole('button', { name, exact: true }).first().click();
   await page.goto('/');
   await click('Birthday');
-  await click('Choose date');
+  await click('+ Event date');
   await expect(page.getByText('April 2027')).toBeVisible();
   await click('2027-04-18');
   await click('+ Event location');
@@ -458,10 +525,20 @@ test('calendar and outside cancellation leave applied criteria unchanged', async
   for (const heading of ['Required', 'Optional details', 'Preferred'])
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Adults', exact: true })).toHaveCount(0);
-  await click('Add preference');
+  await click('Show optional preferences');
   await click('Adults');
   await page.getByLabel('Adults attending').fill('3');
   await page.mouse.click(3, 3);
+  const list = page.getByRole('heading', { name: 'Edit preferences' });
+  await expect(list).toBeVisible();
+  await click('Adults');
+  await expect(page.getByLabel('Adults attending')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(list).toBeVisible();
+  await click('Adults');
+  await click('Cancel');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(calls).toBe(1);
   await expect(page.getByRole('button', { name: '18 Apr 2027', exact: true })).toBeVisible();
@@ -501,8 +578,22 @@ test('family discovery, card facts, held edits and a single resume', async ({
   expect(searches).toBe(2);
   await send('we must bring our own food');
   await expect(current).toContainText('Bring food (Important)');
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(current).not.toContainText('Bring food (Important)');
+  await expect(page.locator('.undo-notice')).toHaveCount(0);
+  await send('3 adults');
+  await expect(current).toContainText('3 adults');
+  await expect(page.locator('.undo-notice')).toHaveCount(0);
+  const previous = searches;
+  await send('eight children, four adults and painting');
+  await expect(current).toContainText('8 children');
+  await expect(current).toContainText('4 adults');
+  expect(searches).toBe(previous + 1);
+  await page.getByRole('button', { name: 'Restore previous preferences' }).click();
+  await expect(current).toContainText('3 adults');
+  await expect(current).toContainText('1 child');
+  await expect(current).toContainText('Bring food (Important)');
+  await expect(current.locator('details').first()).not.toContainText('painting');
+  await expect(page.locator('.undo-notice')).toHaveCount(0);
+  expect(searches).toBe(previous + 2);
 });
 
 test('compare without another search and protect the private enquiry', async ({
@@ -568,6 +659,7 @@ test('compare without another search and protect the private enquiry', async ({
   await draft.getByText('Regenerate', { exact: true }).click();
   await expect(body).toHaveValue(/5 adults/);
   await page.keyboard.press('Escape');
+  page.once('dialog', async (dialog): Promise<void> => dialog.accept());
   await btn('Reset').click();
   await expect(btn('Resume enquiry')).toHaveCount(0);
   expect(requests.join('')).not.toContain('private-test-sentinel');
@@ -630,7 +722,7 @@ test('manual comparison, evidence preview, copy and recovery without chat', asyn
   const click = async (name: string): Promise<void> =>
     page.getByRole('button', { name, exact: true }).first().click();
   await click('Birthday');
-  await click('Choose date');
+  await click('+ Event date');
   await page.getByLabel('Celebration date').fill('2027-04-18');
   await click('Done');
   await click('+ Event location');
@@ -715,6 +807,7 @@ test('untrusted evidence remains plain text and comparison never replays after r
   const pending = page.waitForRequest('**/api/plan');
   await input.press('Enter');
   const request = await pending;
+  page.once('dialog', async (dialog): Promise<void> => dialog.accept());
   await click('Reset');
   release();
   await request.response();
@@ -722,6 +815,42 @@ test('untrusted evidence remains plain text and comparison never replays after r
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('problem solving refines the confirmed birthday in Bonn without losing the date', async ({
+  page,
+}): Promise<void> => {
+  const searches: string[] = [];
+  page.on('request', (request): void => {
+    if (request.url().endsWith('/api/search')) searches.push(request.postData() ?? '');
+  });
+  await page.goto('/');
+  const input = page.getByLabel('Your message');
+  const send = async (message: string): Promise<void> => {
+    await input.fill(message);
+    await input.press('Enter');
+  };
+  await send(
+    'We need some Inspiration. Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7. What could be a suitable Event for this? Make us surprised!',
+  );
+  for (const name of ['Confirm 5 children', 'Confirm Ages 7–11', 'Confirm Fri, 16 Apr 2027']) {
+    await page.getByRole('button', { name }).click();
+  }
+  await send('Bonn');
+  const current = page.locator('#current');
+  await expect(current).toContainText('7 venues');
+  await expect(page.locator('main')).not.toContainText('Please choose date');
+  const cards = current.locator('article');
+  await expect(cards.filter({ hasText: 'Puzzle workshop' })).toHaveCount(1);
+  await expect(cards.first()).not.toContainText('Puzzle workshop');
+  await send('she likes to solve problems');
+  await expect(cards.first()).toContainText('Puzzle workshop');
+  await expect(page.locator('footer')).not.toContainText('Search paused');
+  await expect(current).toContainText('puzzles');
+  expect(searches).toHaveLength(2);
+  expect(JSON.parse(searches[1] ?? '{}').criteria).toEqual({
+    ...JSON.parse(searches[0] ?? '{}').criteria,
+    interests: [{ value: 'puzzles', strength: 'preferred' }],
+  });
+});
 test('review family estimates independently before searching', async ({ page }): Promise<void> => {
   const searches: string[] = [];
   page.on('request', (request): void => {
@@ -740,6 +869,28 @@ test('review family estimates independently before searching', async ({ page }):
   await expect(page.getByRole('button', { name: 'Confirm Ages 7–11' })).toBeVisible();
   const eventLocation = page.getByRole('button', { name: '+ Event location', exact: true });
   await expect(eventLocation).toHaveCount(1);
+  await expect(page.locator('main')).toContainText(
+    'Please select the city, district or ZIP for event location.',
+  );
+  await expect(page.getByText(/Remove group context/)).toHaveCount(0);
+  await expect(page.locator('.undo-notice')).toHaveCount(0);
+  const table = page.getByRole('table', { name: 'Event details' });
+  await expect(table.getByRole('row')).toHaveCount(4);
+  await expect(table.locator('.chip')).toHaveCount(3);
+  await expect(
+    table
+      .locator('.chip')
+      .filter({ hasText: '5 children' })
+      .getByRole('button', { name: 'Remove estimate 5 children' }),
+  ).toBeVisible();
+  await expect(table.getByRole('button', { name: '+ Event date' })).toHaveCount(0);
+  const rightEdges = await table
+    .getByRole('button', { name: /^Confirm / })
+    .evaluateAll((buttons): number[] =>
+      buttons.map((b): number => b.getBoundingClientRect().right),
+    );
+  expect(new Set(rightEdges).size).toBe(1);
+  await expect(table.getByRole('button', { name: /^Remove estimate/ })).toHaveCount(3);
   await expect(
     page.locator('.review-estimates').getByRole('button', { name: '+ Event location' }),
   ).toBeVisible();
@@ -748,13 +899,15 @@ test('review family estimates independently before searching', async ({ page }):
   await page.keyboard.press('Escape');
   await click('Confirm 5 children');
   await expect(page.getByRole('button', { name: '5 children', exact: true })).toBeVisible();
+  await expect(page.locator('.undo-notice')).toHaveCount(0);
   await click('Ages 7–11');
   await page.getByLabel('Ages or range').fill('7-12');
   await click('Done');
-  await click('+ Event location');
-  await page.getByPlaceholder('Try Bonn or Beuel').fill('Bonn');
-  await page.getByPlaceholder('Try Bonn or Beuel').press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await input.fill('Bonn');
+  await input.press('Enter');
+  await expect(page.locator('main')).toContainText('Bonn.');
+  await expect(page.locator('main')).not.toContainText('Please choose date');
+  await expect(page.getByRole('button', { name: 'Confirm Fri, 16 Apr 2027' })).toBeVisible();
   expect(searches).toHaveLength(0);
   await click('Confirm Fri, 16 Apr 2027');
   await expect(page.locator('#current')).toBeVisible();
@@ -765,16 +918,53 @@ test('review family estimates independently before searching', async ({ page }):
     childAges: { min: 7, max: 12 },
     date: '2027-04-16',
   });
+  page.once('dialog', async (dialog): Promise<void> => dialog.accept());
   await click('Reset');
+  let release!: () => void;
+  const hold = new Promise<void>((resolve): void => {
+    release = resolve;
+  });
+  await page.route(
+    '**/api/plan',
+    async (route): Promise<void> => {
+      await hold;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await input.fill('About 8 children');
   await input.press('Enter');
+  const loading = page.locator('.plan-loading');
+  await expect(loading).toContainText('Reading your plans');
+  expect(
+    await loading.evaluate((el): boolean => {
+      const box = el.getBoundingClientRect();
+      return (
+        Math.abs(box.x + box.width / 2 - innerWidth / 2) < 1 &&
+        Math.abs(box.y + box.height / 2 - innerHeight / 2) < 1
+      );
+    }),
+  ).toBe(true);
+  await expect(table).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: /^\+ (Occasion|Event date|Event location)$/ }),
+  ).toHaveCount(0);
+  release();
+  await expect(loading).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Confirm 8 children' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Occasion', exact: true })).toBeVisible();
-  await click('Skip 8 children');
-  await expect(page.locator('.review-estimates')).toHaveCount(0);
+  for (const name of ['+ Occasion', '+ Event date', '+ Event location']) {
+    await expect(table.getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(page.locator('footer').getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await click('Remove estimate 8 children');
+  await expect(table.locator('.chip')).toHaveCount(0);
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await expect(
+    page.locator('main').getByRole('button', { name: '+ Event location' }),
+  ).toBeVisible();
   await expect(
     page.locator('footer').getByRole('button', { name: '+ Event location' }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await eventLocation.click();
   await expect(page.getByPlaceholder('Try Bonn or Beuel')).toBeVisible();
 });

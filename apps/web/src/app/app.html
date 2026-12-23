@@ -83,7 +83,18 @@
       <button class="link" (click)="open()">Edit preferences</button>
     </div>
   </section>
+  <ng-template #undoNotice>
+    @if (undo() && !undo()?.removed) {
+      <div class="undo-notice" role="status">
+        <span>I updated several of your preferences.</span>
+        <button class="link" (click)="restore()">Restore previous preferences</button>
+      </div>
+    }
+  </ng-template>
   @for (t of turns(); track t) {
+    @if ($last && t.current && !stale) {
+      <ng-container [ngTemplateOutlet]="undoNotice" />
+    }
     <section class="turn" [class.user]="t.user" [id]="t.current ? 'current' : null">
       @if (t.current && result(); as r) {
         <div class="result-title">
@@ -114,7 +125,7 @@
             }
             @if (empty.wider && !r.widening) {
               <p>
-                Widening to the Bonn area adds no exact matches.
+                Searching Bonn and surroundings adds no exact matches.
                 @if (empty.wider.uncertain || empty.wider.alternatives) {
                   @if (empty.wider.uncertain) {
                     {{ empty.wider.uncertain }}
@@ -131,22 +142,6 @@
               </p>
             }
           </div>
-        }
-        @if (!stale && r.wideningTarget) {
-          @if (r.widening && !dismissed) {
-            <div [class.notice]="r.widening.prominence === 'prominent'">
-              {{ r.widening.additionalVenueCount }} more
-              {{ r.widening.additionalVenueCount === 1 ? 'venue matches' : 'venues match' }} in the
-              Bonn area with the same date and group.
-              @if (r.widening.unmet.length) {
-                Some important wishes have no confirmed local match.
-              }
-              <button (click)="dismissed = true">Keep {{ area.split(' and ')[0] }}</button>
-            </div>
-          }
-          @if (!dismissed || !r.emptySearch) {
-            <button (click)="widen()">Search the Bonn area</button>
-          }
         }
         @if (origin && !paused && (!stale || error())) {
           <button (click)="back()">Back to {{ origin.area.split(' and ')[0] }}</button>
@@ -177,7 +172,7 @@
             <button (click)="open('date')">Try another date</button>
           }
           @if (!r.emptySearch?.occasionOffers && !r.wideningTarget) {
-            <button (click)="open('location')">Choose another area</button>
+            <button (click)="open('location')">Change event location</button>
           }
           <details class="criteria">
             <summary>Search details</summary>
@@ -225,6 +220,30 @@
           @if (r.nextCursor) {
             <button [disabled]="!!busy()" (click)="find(true)">Show more</button>
           }
+          @if (r.wideningTarget && (!dismissed || !r.emptySearch)) {
+            @let offer = dismissed ? undefined : r.widening;
+            <div
+              [class.widening-offer]="!!offer"
+              [class.notice]="offer?.prominence === 'prominent'"
+            >
+              @if (offer) {
+                <p>
+                  {{ offer.additionalVenueCount }} more
+                  {{ offer.additionalVenueCount === 1 ? 'venue matches' : 'venues match' }} in Bonn
+                  and surroundings with the same date and group.
+                  @if (offer.unmet.length) {
+                    Some important wishes have no confirmed local match.
+                  }
+                </p>
+              }
+              <button [class.primary]="!!offer" (click)="widen()">
+                Widen to Bonn and surroundings
+              </button>
+              @if (offer) {
+                <button (click)="dismissed = true">Keep {{ area.split(' and ')[0] }}</button>
+              }
+            </div>
+          }
           @if (!r.emptySearch) {
             <div class="suggest">
               @if (needsAdults) {
@@ -248,44 +267,72 @@
       }
     </section>
   }
-  @if (estimates.length) {
-    <section class="bubble review-estimates" aria-label="Check estimates">
-      <strong>Does this look right?</strong>
-      <small>Confirm each estimate or select it to edit. Only confirmed values are used.</small>
-      @for (item of estimates; track item.key) {
-        <div>
-          <button class="estimate-chip" (click)="editEstimate(item.key)">{{ item.label }}</button>
-          <button
-            class="primary"
-            [attr.aria-label]="'Confirm ' + item.label"
-            (click)="confirm(item.key)"
-          >
-            Confirm
-          </button>
-          @if (item.key !== 'date') {
-            <button class="link" [attr.aria-label]="'Skip ' + item.label" (click)="skip(item.key)">
-              Skip
-            </button>
+  @if (!turns().at(-1)?.current || stale) {
+    <ng-container [ngTemplateOutlet]="undoNotice" />
+  }
+  @let rows = estimates;
+  @let missing = showMissing && (!d.occasion || !d.location || (!d.date && !suggestions.date));
+  @if (rows.length || missing) {
+    <section class="bubble review-estimates" aria-label="Review event details">
+      @if (rows.length) {
+        <strong>Does this look right?</strong>
+        <small>Select a value to edit it. Only confirmed values are used.</small>
+      } @else {
+        <strong>Complete your event details</strong>
+      }
+      <table aria-label="Event details">
+        <tbody>
+          @for (item of rows; track item.key) {
+            <tr>
+              <th scope="row">
+                <hk-preference-badge
+                  [label]="item.label"
+                  [estimate]="true"
+                  (edit)="editEstimate(item.key)"
+                  (remove)="removeEstimate(item.key)"
+                  >{{ item.label }}</hk-preference-badge
+                >
+              </th>
+              <td>
+                <button
+                  class="primary"
+                  [attr.aria-label]="'Confirm ' + item.label"
+                  (click)="confirm(item.key)"
+                >
+                  Confirm
+                </button>
+              </td>
+            </tr>
           }
-        </div>
-      }
-      @if (!d.location) {
-        <div class="missing-badges">
-          <button (click)="open('location')">+ Event location</button>
-        </div>
-      }
+          @if (missing) {
+            @if (!d.occasion) {
+              <tr>
+                <td colspan="2"><button (click)="open('occasion')">+ Occasion</button></td>
+              </tr>
+            }
+            @if (!d.date && !suggestions.date) {
+              <tr>
+                <td colspan="2"><button (click)="open('date')">+ Event date</button></td>
+              </tr>
+            }
+            @if (!d.location) {
+              <tr>
+                <td colspan="2"><button (click)="open('location')">+ Event location</button></td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
     </section>
   }
-  @if (composition) {
-    <button class="link" (click)="composition = undefined; stop()">
-      Remove group context ({{ composition }})
-    </button>
-  }
 </main>
+@if (busy() === readingPlan) {
+  <div class="plan-loading" role="status"><span aria-hidden="true"></span>{{ readingPlan }}</div>
+}
 <footer>
   <div class="sr" aria-live="polite">{{ turns().at(-1)?.message }}</div>
   <div aria-live="polite">
-    {{ busy() || error() }}
+    {{ busy() === readingPlan ? '' : busy() || error() }}
     @if (error()) {
       <button (click)="retry()">Retry</button>
     }
@@ -308,41 +355,37 @@
       <button (click)="answerBasis(unit)">{{ unit }}</button>
     }
   }
-  @if (chips.length || pending || turns().length || estimates.length) {
+  @if (chips.length) {
     @if (d.location && (!result() || stale)) {
       <small>{{ area }}</small>
     }
     <div class="badges">
       @for (b of visible; track b.key) {
-        <div class="chip">
-          <button [title]="b.label" [attr.aria-label]="b.label" (click)="open(b.group)">
-            {{ b.strength === 'important' ? '★ ' : b.strength === 'required' ? 'Must · ' : ''
-            }}{{ short(b) }}</button
-          ><button [attr.aria-label]="'Remove ' + b.label" (click)="remove(b)">×</button>
-        </div>
+        <hk-preference-badge [label]="b.label" (edit)="open(b.group)" (remove)="remove(b)">
+          {{ b.strength === 'important' ? '★ ' : b.strength === 'required' ? 'Must · ' : ''
+          }}{{ short(b) }}
+        </hk-preference-badge>
       }
       @if (chips.length > visible.length) {
         <button (click)="open()">+{{ chips.length - visible.length }} more</button>
       }
     </div>
-    @if (!ready) {
-      <div class="missing-badges">
-        @if (!d.occasion) {
-          <button (click)="open('occasion')">Occasion</button>
-        }
-        @if (!d.location && !estimates.length) {
-          <button (click)="open('location')">+ Event location</button>
-        }
-        @if (!d.date && !suggestions.date) {
-          <button (click)="open('date')">Choose date</button>
-        }
-      </div>
-    }
+  }
+  @if (undo()?.removed; as label) {
+    <div
+      class="undo-notice"
+      role="status"
+      #notice
+      (mouseenter)="pauseExpiry()"
+      (mouseleave)="!notice.matches(':focus-within') && scheduleExpiry()"
+      (focusin)="pauseExpiry()"
+      (focusout)="!notice.matches(':hover') && scheduleExpiry()"
+    >
+      <span>{{ label }} removed.</span>
+      <button class="link" (click)="restore()">Undo</button>
+    </div>
   }
   <div class="composer">
-    @if (undo) {
-      <button class="undo" (click)="restore()">Undo</button>
-    }
     <button aria-label="Add or edit preferences" (click)="open()">+</button>
     <textarea
       #input
@@ -359,7 +402,7 @@
 <dialog
   #sheet
   aria-label="Preferences"
-  (cancel)="close()"
+  (cancel)="$event.preventDefault(); close()"
   (click)="outside($event)"
   (keydown)="editorKey($event)"
 >
@@ -370,8 +413,8 @@
       [cache]="cache"
       [canWiden]="!!result()?.wideningTarget && !stale && !busy()"
       [returnArea]="paused ? undefined : origin?.area"
-      (expand)="close(); widen()"
-      (back)="close(); back()"
+      (expand)="widen(); close()"
+      (back)="back(); close()"
       (saved)="save($event)"
       (removed)="close(); remove($event)"
       (cancelled)="close()"

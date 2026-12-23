@@ -111,6 +111,7 @@ for (const msg of ['Bonn, 18 April 2027', 'Bonn, April 18, 2027'])
   record(msg, 'location:Bonn|date:18 April 2027');
 for (const [msg, edits] of Object.entries({
   'find activities': 'find',
+  'she likes to solve problems': 'interest:puzzles',
   'she loves painting': 'interest:painting',
   'painting is especially important': 'interest:painting:important',
   'we must bring our own meals': 'food:outsideMeals:important',

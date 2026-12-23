@@ -15,7 +15,7 @@ Deliver [FR-PLAN-01–03, FR-GEO-01–03, FR-SEARCH-01–05, FR-PRICE-01–03 an
 ### What the parent experiences
 
 1. **Start anywhere.** Show HappyKid, a visible **Internal demo** label, a short welcome, **Birthday**, **Group activity**, **Edit preferences** and **Try an example**. Explain that venues are synthetic and chat uses recorded examples. The example fills the composer for review. Only sending it changes the draft.
-2. **Describe the celebration.** “We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.” Show Birthday, 6 children, Ages 7–10, Bring food and Bring cake as editable preferences. Explain “I’ve counted six children including your daughter. Where and when would you like to celebrate?” Offer **+ Event location** and **Choose date** together.
+2. **Describe the celebration.** “We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.” Show Birthday, 6 children, Ages 7–10, Bring food and Bring cake as editable preferences. Explain “I’ve counted six children including your daughter. Where and when would you like to celebrate?” Offer **+ Event location** and **+ Event date** together.
 3. **Discover.** “Bonn, 18 April 2027” completes the request. Show the interpreted scope and date, then search once. Embed the results in the assistant’s next turn. Lead with the number of distinct venues and up to three different experiences. Tell the parent what makes them interesting and what to confirm.
 4. **Refine.** “She loves painting” updates the interest and refreshes the current search. Saving an editor automatically refreshes a complete search. A brief summary of the applied changes replaces a stream of messages about individual edits.
 5. **Inspect an offer.** Read the price calculation, conditions and original source preview. Closing returns to the same card and scroll position. Enquiry drafting follows in Phase 08.
@@ -37,7 +37,7 @@ I've counted six children including
 your daughter. Where and when would       [ Pottery illustration             ]
 you like to celebrate?                    Demo Clay Studio
                                           Paint a pottery keepsake
-[ + Event location ] [ Choose date ]           Bonn-Zentrum · Sun 18 Apr · 11:00
+[ + Event location ] [ + Event date ]           Bonn-Zentrum · Sun 18 Apr · 11:00
                                           2 hours · Confirm the slot
                                           Each child paints a ceramic piece
                                           to take home.
@@ -61,7 +61,7 @@ Retain the smiling sun, hills, cream background, deep green, warm yellow and sys
 
 ### Badges, editors and priorities
 
-Each supplied criterion has one accessible entry in the summary. Select its body to edit and use a separate, named remove button to clear it. Show **Undo** after removal, announce it and keep it available until the next draft change, submission or reset. Undo restores the previous value and its strength without overwriting later edits. Removing an essential leaves the last results readable and offers the missing editor.
+Each supplied criterion has one accessible entry in the summary. Select its body to edit and use a separate, named remove button to clear it. After a saved badge is removed, announce a temporary **Undo** above the composer. Expire it after eight seconds, pausing while hovered or focused. Clear it on the next change, submission or reset. Undo restores the previous value and its strength without overwriting later edits. Removing an essential leaves the last results readable and offers the missing editor.
 
 Use one field editor per related group. **Done** validates and commits together. **Cancel** discards temporary values. Allow editing strength in place and provide **Review priorities** in the full sheet for bulk changes with Save and Cancel. Show non-default importance with words or a labeled icon. Keep ranking weights private.
 
@@ -316,9 +316,9 @@ Browser timing for a birthday in Bonn on 18 April 2027 used one warm-up and ten 
 
 ### Follow-up · Faster refinement and compact mobile results
 
-- [x] Open a calendar immediately, accept valid entries with Enter, cancel outside clicks and isolate unsaved changes. The calendar initially shows the selected month or the demo month, April 2027, without assuming a day.
-- [x] Group essentials and must-haves under Required, other wishes under Preferred, and attendance facts under Optional details. Use color plus headings. Expand the editor list with **Add preference**.
-- [x] Refresh after the last essential and each committed change, removal or undo with a complete draft. Cancel superseded work. Manual location changes prefer the chosen district or ZIP. Widening still needs consent.
-- [x] Show compact mobile previews with illustration, price, title, benefit and a details action. The sheet includes source access, pricing, schedule, conditions and evidence. Keep the feed position on **Show more**.
+- [x] Return nested editors to Edit preferences after saving or cancelling, preserving the expanded list. Keep direct edits single-step. Open a calendar immediately, accept valid entries with Enter, cancel outside clicks and isolate unsaved changes. The calendar initially shows the selected month or the demo month, April 2027, without assuming a day.
+- [x] Group essentials and must-haves under Required, other wishes under Preferred, and attendance facts under Optional details. Use color plus headings. Use **Show optional preferences** and **Hide optional preferences** to toggle the list. Scroll the expanded options into view. Prefill the location input with the selected city, district or ZIP and keep the search scope in the hint.
+- [x] Refresh after the last essential and each committed change, removal or undo with a complete draft. Cancel superseded work. Manual location changes prefer the chosen district or ZIP. Place the widening invitation below the displayed venues with **Widen to Bonn and surroundings** and the local choice together inside it. Widening still needs consent.
+- [x] Show compact mobile previews with illustration, price, title, benefit, and a details action. Lead desktop and mobile cards with the selected date and published start options. Show a centered status indicator while reading a chat message. The sheet includes source access, pricing, schedule, conditions and evidence. Keep the feed position on **Show more**.
 
 **Follow-up verification** — The production build and all 86 unit, 25 integration and 18 Chromium tests passed. Checked all three featured sample previews in view at 320 × 640 and 375 × 720, unchanged feed scroll position across pagination, calendar selection, backdrop cancellation, Enter during area resolution, grouped preferences and reversible widening from the area editor. The database benchmark above is from the initial implementation. This change left the search engine and queries unchanged.

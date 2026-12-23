@@ -1,4 +1,13 @@
-import { Component, input, type OnDestroy, type OnInit, output, signal } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  inject,
+  input,
+  type OnDestroy,
+  type OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { type EventDraft, eventDraft, type Strength } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
@@ -44,7 +53,15 @@ export class Editor implements OnDestroy, OnInit {
   returnArea = input<string>();
   expand = output<void>();
   back = output<void>();
-  adding = false;
+  private readonly changes = inject(ChangeDetectorRef);
+  showOptional = false;
+  toggleOptional(section: HTMLElement): void {
+    this.showOptional = !this.showOptional;
+    if (this.showOptional) {
+      this.changes.detectChanges();
+      section.scrollIntoView({ block: 'nearest' });
+    }
+  }
   sections = [
     { name: 'Required', tone: 'essential', keys: ['occasion', 'date', 'location'] },
     { name: 'Preferred', tone: 'wish', keys: [] },
@@ -132,17 +149,32 @@ export class Editor implements OnDestroy, OnInit {
   private controller?: AbortController;
   ngOnInit(): void {
     this.group = this.start();
-    const { draft, area } = this.initial();
+    this.load(this.initial());
+  }
+  returnToList(value: Selection): void {
+    this.cancelLookup();
+    this.resolving = this.submitOnResolve = false;
+    this.choices.set([]);
+    this.status.set('');
+    this.error = '';
+    this.group = undefined;
+    this.load(value);
+  }
+  private load({ draft, area }: Selection): void {
+    this.priority = {};
     this.d = structuredClone(draft);
     this.area = area;
-    this.month = draft.date?.slice(0, 7) ?? this.month;
+    // Search scope belongs in the hint, only the place name or ZIP is editable.
+    this.query = area.replace(/(?: and (?:surroundings|neighbourhoods)| · [\d.]+ km)$/, '');
+    this.month = draft.date?.slice(0, 7) ?? '2027-04';
     const d = this.d,
       a = d.childAges;
     this.ages = !a ? '' : Array.isArray(a) ? a.join(', ') : a.min + '-' + a.max;
     this.description = d.activityDescription?.value ?? '';
     this.adult = d.adultPlan?.value ?? '';
     this.basis = d.budget?.basis ?? '';
-    if (d.budget && d.budget.basis !== 'flexible') this.amount = String(d.budget.amountMinor / 100);
+    this.amount =
+      d.budget && d.budget.basis !== 'flexible' ? String(d.budget.amountMinor / 100) : '';
     this.from = d.preferredTime?.value.earliest ?? '';
     this.until = d.preferredTime?.value.latest ?? '';
     this.min = d.durationMinutes?.value.min ?? null;
@@ -163,9 +195,10 @@ export class Editor implements OnDestroy, OnInit {
   }
   choose(p: PlaceOption): void {
     if (p.kind === 'postalCode' && !(this.radius > 0)) {
-      this.status.set('ZIP coverage unavailable. Try a named area.');
+      this.status.set('ZIP coverage unavailable. Try a city or district.');
       return;
     }
+    this.query = p.label;
     this.d.location = { kind: p.kind, placeId: p.placeId };
     this.d.locationPreference = p.kind === 'city' ? null : 'preferred';
     this.area =
@@ -189,7 +222,7 @@ export class Editor implements OnDestroy, OnInit {
     this.d.locationPreference = null;
     this.choices.set([]);
     const q = this.query.trim();
-    this.status.set(q ? 'Looking up area…' : '');
+    this.status.set(q ? 'Looking up event location…' : '');
     if (!q) return;
     const controller = (this.controller = new AbortController());
     this.timer = setTimeout(async (): Promise<void> => {
@@ -216,7 +249,7 @@ export class Editor implements OnDestroy, OnInit {
           this.status.set(
             r.status === 'unknown'
               ? 'Outside demo coverage. Try Bonn or a district.'
-              : 'Choose an area',
+              : 'Select the event location',
           );
         }
       } catch {
@@ -241,7 +274,8 @@ export class Editor implements OnDestroy, OnInit {
     try {
       const d = structuredClone(this.d);
       if (this.group === 'date' && !d.date) throw Error('Choose a date.');
-      if (this.group === 'location' && !d.location) throw Error('Choose a supported area.');
+      if (this.group === 'location' && !d.location)
+        throw Error('Please select the city, district or ZIP for event location.');
       if (this.group === 'children') {
         const a = this.ages.trim();
         if (a && !/^\d+(\s*[-–]\s*\d+|(?:\s*,\s*\d+)*)$/.test(a))

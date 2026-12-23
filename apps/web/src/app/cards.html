@@ -31,22 +31,22 @@
         <path d="M160 73Q132 54 151 47Q157 46 160 52Q166 42 174 50Q181 58 160 73" fill="#e36b5f" />
       }</svg
   ></ng-template>
+  <time class="card-schedule" [attr.datetime]="date()">{{ day(date()) }} · {{ v.slot }}</time>
   <div class="picture"><ng-container *ngTemplateOutlet="artwork" /></div>
   <div class="compact">
     <strong class="quote"
       >{{ v.total }}<small>{{ v.qualifier }}</small></strong
     >
+    <time [attr.datetime]="date()">{{ day(date()) }} · {{ v.startTimes }}</time>
     <small>{{ c.name }}</small>
     <h3>{{ c.title }}</h3>
     <p [class.warn]="!!v.warning">{{ v.warning || v.teaser }}</p>
-    <button (click)="detail.showModal()">View details <span aria-hidden="true">→</span></button>
+    <button (click)="detail.showModal()">View details</button>
   </div>
   <div class="inside">
     <small>{{ c.featured ? 'Featured · ' : '' }}{{ c.name }}</small>
     <h3>{{ c.title }}</h3>
-    <p>
-      {{ c.district }} · {{ day(date()) }} · {{ v.slot }}<br />Confirm availability with the venue
-    </p>
+    <p>{{ c.district }} · Confirm availability with the venue</p>
     @if (v.description) {
       <p class="story">{{ v.description }}</p>
     }

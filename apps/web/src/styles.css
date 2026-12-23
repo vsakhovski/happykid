@@ -139,6 +139,9 @@ button:hover {
   outline: 3px solid #b66b00;
   outline-offset: -3px;
 }
+.optional-preferences {
+  scroll-margin-block: 10px;
+}
 .wide,
 .menu {
   width: 100%;
@@ -284,6 +287,41 @@ footer > .wide {
   max-width: 720px;
   margin: auto;
 }
+.plan-loading {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px;
+  border-radius: 20px;
+  background: white;
+  box-shadow: 0 6px 36px #163f3833;
+  font-weight: 650;
+  pointer-events: none;
+}
+.plan-loading span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid #cfe7de;
+  border-top-color: #126052;
+  animation: plan-spin 0.8s linear infinite;
+}
+@keyframes plan-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-loading span {
+    animation: none;
+  }
+}
 .composer {
   border: 1px solid #abc8bd;
   border-radius: 24px;
@@ -306,6 +344,7 @@ textarea {
 .badges {
   gap: 4px;
 }
+.chip button,
 .badges button {
   margin: 0;
   background: none;
@@ -449,6 +488,25 @@ input {
   --tone: #405983;
   --wash: #edf2fc;
 }
+.widening-offer {
+  margin: 12px 0;
+  max-width: 640px;
+  padding: 12px 16px;
+  border: 1px solid #163f381b;
+  border-radius: 18px;
+}
+.widening-offer:not(.notice) {
+  background: #edf3e6;
+}
+.widening-offer p {
+  margin: 0 0 8px;
+}
+.card-schedule {
+  background: #e8f1eb;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 650;
+}
 .compact {
   display: none;
 }
@@ -529,7 +587,19 @@ input {
     margin: 4px 0 0;
     clear: both;
   }
+  .card-schedule {
+    display: none;
+  }
+  .compact time {
+    display: block;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.25;
+    margin-bottom: 2px;
+  }
   .compact button {
+    display: block;
+    font-size: 13px;
     min-height: 44px;
     background: transparent;
     color: #116555;
@@ -641,11 +711,18 @@ input {
   border-color: #bb8735;
 }
 
-.composer button.undo {
-  font-size: 12px;
-  width: auto;
-  padding: 0 6px;
-  border-radius: 12px;
+.undo-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 640px;
+  margin: 6px 0;
+  padding: 2px 10px;
+  border-radius: 14px;
+  background: #e8f1eb;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .badges button {
   min-height: 38px;
@@ -767,27 +844,35 @@ dialog.enquiry {
 .review-estimates small {
   display: block;
 }
-.review-estimates > div,
-.missing-badges {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+.review-estimates table {
+  width: 100%;
+  border-spacing: 0;
+  margin-top: 6px;
 }
-.review-estimates button,
-.missing-badges button {
+.review-estimates th {
+  text-align: left;
+}
+.review-estimates td:not([colspan]) {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+.review-estimates td button {
   margin: 3px 0;
-  font-size: 14px;
   padding: 5px 10px;
 }
-.review-estimates .estimate-chip,
-.missing-badges button {
+.review-estimates .chip,
+.review-estimates td[colspan] button {
   background: #fff3cd;
   color: #654410;
   border: 1px dashed #a87920;
   border-radius: 20px;
 }
-.review-estimates .estimate-chip {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.review-estimates .chip {
+  width: fit-content;
+}
+.review-estimates .chip button:first-child {
+  white-space: normal;
+  text-align: left;
+  font-size: 14px;
 }

@@ -1,4 +1,12 @@
-import { Component, type ElementRef, type OnInit, signal, ViewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  type ElementRef,
+  type OnDestroy,
+  type OnInit,
+  signal,
+  ViewChild,
+} from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { type Readiness, readiness } from '@happykid/shared';
 import { eventDraft, explorationCriteria } from '@happykid/shared/criteria';
@@ -20,10 +28,25 @@ import { Editor, type Selection } from './editor';
 import { Enquiry } from './enquiry';
 import { labels, priceText, resolveCard, slotText } from './offer-presentation';
 import { type Badge, badges, clearBadge, day, type Group, strengths } from './planner';
+import { PreferenceBadge } from './preference-badge';
 import { post, search } from './search-client';
 
 type SuggestionKey = keyof Suggestions;
 const suggestionKeys = ['childCount', 'childAges', 'adultCount', 'date'] as const;
+interface UndoState {
+  /** Accepted criteria and location label before the edit. */
+  before: Selection;
+  /** Location available through Back after a wider search. */
+  origin?: Selection;
+  /** Unanswered clarification to resume on restoration. */
+  pending?: PlanRequest['pendingQuestion'];
+  /** Estimates awaiting confirmation before the edit. */
+  suggestions: Suggestions;
+  /** Conversation context kept separate from search criteria. */
+  composition?: PlanRequest['groupComposition'];
+  /** Badge label for timed removal recovery. Omitted for compound chat edits. */
+  removed?: string;
+}
 interface Turn {
   /** Text displayed in the conversation. */
   message: string;
@@ -43,10 +66,18 @@ interface Turn {
 @Component({
   host: { '(window:resize)': 'resize()' },
   selector: 'hk-root',
-  imports: [ReactiveFormsModule, Editor, Card, Comparison, Enquiry],
+  imports: [
+    PreferenceBadge,
+    NgTemplateOutlet,
+    ReactiveFormsModule,
+    Editor,
+    Card,
+    Comparison,
+    Enquiry,
+  ],
   templateUrl: './app.html',
 })
-export class App implements OnInit {
+export class App implements OnInit, OnDestroy {
   @ViewChild(Editor) editor?: Editor;
   editorKey(e: KeyboardEvent): void {
     if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement) {
@@ -87,6 +118,7 @@ export class App implements OnInit {
     });
   }
   cancelChange(): void {
+    this.clearUndo();
     this.stop();
     this.pending = undefined;
     if (this.ready && (this.stale || !this.result())) void this.find();
@@ -102,13 +134,14 @@ export class App implements OnInit {
   turns = signal<Turn[]>([]);
   result = signal<SearchResult | null>(null);
   applied?: SearchRequest;
-  previous?: Selection;
-  undo?: Selection;
+  private undoTimer?: ReturnType<typeof setTimeout>;
+  readonly undo = signal<UndoState | undefined>(undefined);
   origin?: Selection;
   pending?: PlanRequest['pendingQuestion'];
   group?: Group;
   editing = false;
   job?: AbortController;
+  readonly readingPlan = 'Reading your plans…';
   busy = signal('');
   error = signal('');
   dismissed = false;
@@ -146,6 +179,7 @@ export class App implements OnInit {
   get selection(): Selection {
     return { draft: this.d, area: this.area };
   }
+  showMissing = false;
   suggestions: Suggestions = {};
   editingSuggestion?: SuggestionKey;
   get estimates(): { key: SuggestionKey; label: string }[] {
@@ -181,8 +215,10 @@ export class App implements OnInit {
     this.editingSuggestion = key;
     this.open(key === 'date' ? 'date' : key === 'adultCount' ? 'adults' : 'children');
   }
-  skip(key: SuggestionKey): void {
+  removeEstimate(key: SuggestionKey): void {
+    this.clearUndo();
     delete this.suggestions[key];
+    if (key === 'date' && this.ready && this.stale && !this.paused) void this.find();
   }
   confirm(key: SuggestionKey): void {
     const parsed = eventDraft.safeParse({ ...this.d, [key]: this.suggestions[key] });
@@ -246,14 +282,19 @@ export class App implements OnInit {
     )
       this.close();
   }
-  close(): void {
+  close(value = this.selection): void {
+    if (!this.group && this.editor?.group) {
+      this.editor.returnToList(value);
+      this.sheet.nativeElement.querySelector('h2')?.focus();
+      return;
+    }
     this.sheet.nativeElement.close();
     this.editing = false;
     this.editingSuggestion = undefined;
   }
   save(value: Selection): void {
     if (this.editingSuggestion) delete this.suggestions[this.editingSuggestion];
-    if (this.editing) this.close();
+    if (this.editing) this.close(value);
     if (this.pending?.kind === 'resolve') {
       const p = this.pending;
       const answered = (k: (typeof p.missing)[number]): boolean => {
@@ -287,17 +328,56 @@ export class App implements OnInit {
     if (JSON.stringify(this.d) !== JSON.stringify(value.draft)) this.change(value);
     else if (!this.paused && this.ready && (this.stale || !this.result())) void this.find();
   }
+  private snapshot(): UndoState {
+    return {
+      before: this.selection,
+      origin: this.origin,
+      pending: structuredClone(this.pending),
+      suggestions: { ...this.suggestions },
+      composition: this.composition,
+    };
+  }
   remove(b: Badge): void {
-    const before = this.selection;
-    this.previous = this.origin;
-    this.change({ draft: clearBadge(this.d, b), area: b.key === 'location' ? '' : this.area });
-    this.undo = before;
+    const saved = this.snapshot();
+    this.change(
+      { draft: clearBadge(this.d, b), area: b.key === 'location' ? '' : this.area },
+      false,
+    );
+    this.undo.set({ ...saved, removed: b.label });
+    this.scheduleExpiry();
+    if (this.ready && !this.paused) void this.find(false, false);
+  }
+  pauseExpiry(): void {
+    clearTimeout(this.undoTimer);
+  }
+  scheduleExpiry(): void {
+    this.pauseExpiry();
+    if (this.undo()?.removed) this.undoTimer = setTimeout((): void => this.clearUndo(), 8000);
+  }
+  private clearUndo(): void {
+    this.pauseExpiry();
+    this.undo.set(undefined);
+  }
+  ngOnDestroy(): void {
+    this.pauseExpiry();
+    clearTimeout(this.scrollTask);
+  }
+  private replacedPreferences(before: Selection): number {
+    const current = this.chips;
+    return badges(before.draft, before.area).filter((old): boolean => {
+      const next = current.find((b): boolean => b.key === old.key);
+      return old.label !== next?.label || old.strength !== next.strength;
+    }).length;
   }
   restore(): void {
-    if (this.undo) {
-      this.change(this.undo);
-      this.origin = this.previous;
-    }
+    const saved = this.undo();
+    if (!saved) return;
+    this.change(saved.before, false);
+    this.origin = saved.origin;
+    this.pending = saved.pending;
+    this.suggestions = saved.suggestions;
+    this.composition = saved.composition;
+    if (this.ready && !this.paused) void this.find(false, !saved.removed);
   }
   stop(): void {
     this.job?.abort();
@@ -307,7 +387,7 @@ export class App implements OnInit {
   }
   change(value: Selection, auto = true): void {
     this.stop();
-    this.undo = undefined;
+    this.clearUndo();
     if (this.pending?.kind === 'essentials') this.pending = undefined;
     if (value.area !== this.area) this.origin = undefined;
     const before = this.chips;
@@ -319,6 +399,7 @@ export class App implements OnInit {
       delete this.suggestions.childAges;
       delete this.suggestions.childCount;
     }
+    this.showMissing = true;
     this.draft.setValue(value.draft);
     this.area = value.area;
     this.revision++;
@@ -363,6 +444,13 @@ export class App implements OnInit {
       this.enquiry?.open(card, this.applied.criteria);
   }
   reset(): void {
+    if (
+      (this.result() || this.enquiry?.id || this.chips.length > 1) &&
+      !window.confirm(
+        'Reset your plan? This clears the conversation, preferences, results and any enquiry draft.',
+      )
+    )
+      return;
     this.suggestions = {};
     this.comparison?.clear();
     this.enquiry?.clear();
@@ -373,8 +461,9 @@ export class App implements OnInit {
     this.change({ draft: eventDraft.parse({}), area: '' });
     this.cache.clear();
     this.message.reset();
-    this.previous = this.origin = this.applied = undefined;
+    this.origin = this.applied = undefined;
     this.result.set(null);
+    this.showMissing = false;
     this.turns.set([]);
     this.away = false;
   }
@@ -393,6 +482,7 @@ export class App implements OnInit {
     this.scroll('.turn:last-child');
   }
   budget(): void {
+    this.clearUndo();
     this.pending = { kind: 'groupBudget' };
     this.say('What is your budget for everyone? Try “Around €250” or “Maximum €250”.');
   }
@@ -404,9 +494,11 @@ export class App implements OnInit {
       this.message.reset();
     }
     this.stop();
-    this.undo = undefined;
+    this.clearUndo();
     const job = (this.job = new AbortController());
-    this.busy.set('Reading your plans…');
+    const wasReviewing = this.showMissing;
+    this.showMissing = false;
+    this.busy.set(this.readingPlan);
 
     const actions: NonNullable<PlanRequest['actions']> = [];
     if (!this.stale && this.result()?.wideningTarget) {
@@ -421,6 +513,7 @@ export class App implements OnInit {
       groupComposition: this.composition,
       conversationVersion: 2,
       criteria: this.d,
+      reviewingDate: this.suggestions.date ? true : undefined,
       revision: this.revision,
       pendingQuestion: this.pending,
       hasCurrentResults: !!this.result() && !this.stale,
@@ -440,6 +533,7 @@ export class App implements OnInit {
       );
       if (job.signal.aborted || q.revision !== this.revision) return;
       if (r.revision !== q.revision) throw Error();
+      this.showMissing = true;
       if (r.comparison) {
         this.busy.set('');
         if (this.stale || !q.hasCurrentResults)
@@ -456,11 +550,10 @@ export class App implements OnInit {
       }
       const draft = eventDraft.parse({ ...this.d, ...r.patch });
       const changed = JSON.stringify(draft) !== JSON.stringify(this.d);
-      const before = this.selection;
       const place = r.place;
       if (place?.kind === 'postalCode' && !(radius > 0)) throw Error();
       if (changed) {
-        this.previous = this.origin;
+        const saved = this.snapshot();
         this.change(
           {
             draft,
@@ -475,7 +568,7 @@ export class App implements OnInit {
           },
           false,
         );
-        this.undo = before;
+        if (this.replacedPreferences(saved.before) >= 2) this.undo.set(saved);
       }
       this.busy.set('');
       this.pending = r.pendingQuestion;
@@ -529,6 +622,7 @@ export class App implements OnInit {
     } catch {
       if (!job.signal.aborted) {
         this.busy.set('');
+        this.showMissing = wasReviewing;
         this.retryMessage = message;
         this.error.set('Chat unavailable. Edit preferences or retry.');
       }
@@ -557,7 +651,7 @@ export class App implements OnInit {
     });
     this.origin = undefined;
   }
-  async find(page = false): Promise<void> {
+  async find(page = false, scrollToResults = true): Promise<void> {
     if (this.paused || !this.ready || this.busy() || (page && this.stale)) return;
     const old = this.result();
     const position = this.reading;
@@ -601,7 +695,8 @@ export class App implements OnInit {
                 : ''),
           )
           .join(' · ');
-        const scope = r.area.mode === 'metroWide' ? 'the Bonn area' : this.area.split(' and ')[0];
+        const scope =
+          r.area.mode === 'metroWide' ? 'Bonn and surroundings' : this.area.split(' and ')[0];
         const message = r.emptySearch
           ? 'No matching activities in ' + scope
           : !r.eligibleVenueCount && r.needsConfirmation.length
@@ -627,7 +722,7 @@ export class App implements OnInit {
               ' needing confirmation',
           },
         ]);
-        if (this.reading === position) this.scroll('#current');
+        if (scrollToResults && this.reading === position) this.scroll('#current');
       }
       this.result.set(r);
       if (this.enquiry?.id)
@@ -645,7 +740,7 @@ export class App implements OnInit {
         status === '409'
           ? 'Results changed. Restart from page one.'
           : status === '422'
-            ? 'Review your area and preferences.'
+            ? 'Review your event location and preferences.'
             : 'Search unavailable. Try again.',
       );
     }
@@ -673,7 +768,7 @@ export class App implements OnInit {
         '.',
     ];
     if (!info.occasionOffers)
-      return [...lines, 'The catalog has no activities for this occasion in the selected area.'];
+      return [...lines, 'The catalog has no activities for this occasion at this location.'];
     if (info.dateConflicts === info.occasionOffers)
       return [
         ...lines,
