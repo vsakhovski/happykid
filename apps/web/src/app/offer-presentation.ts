@@ -154,10 +154,25 @@ export class OfferView {
       ? experiences[h.code]
       : undefined;
   }
+  get reason(): string {
+    const matches = this.strongMatches;
+    const interest = matches.find((a): boolean => a.criterion === 'interest');
+    if (interest) return 'A good fit for fans of ' + interest.value + '.';
+    if (this.description) return this.description;
+    if (matches.some((a): boolean => a.criterion === 'budget'))
+      return 'The estimated price fits your budget.';
+    if (matches.some((a): boolean => a.criterion === 'ageGuidance'))
+      return 'A good fit for your age group.';
+    if (this.policies.some((p): boolean => p.key === 'outsideCake' && !!p.show && !!p.value))
+      return 'You can bring your own cake.';
+    return this.teaser === this.c.title
+      ? 'Explore ' + this.c.title + ' in ' + this.c.district + '.'
+      : this.teaser;
+  }
   get teaser(): string {
     return this.description ?? this.advantages[0]?.text ?? this.c.title;
   }
-  get advantages(): { text: string; ids: string[] }[] {
+  private get strongMatches(): SearchCard['matches'] {
     const c = this.c;
     return c.matches
       .filter(
@@ -168,7 +183,10 @@ export class OfferView {
       )
       .sort(
         (a, b): number => Number(b.strength !== 'preferred') - Number(a.strength !== 'preferred'),
-      )
+      );
+  }
+  get advantages(): { text: string; ids: string[] }[] {
+    return this.strongMatches
       .map((m): { text: string; ids: string[] } => ({
         text:
           m.criterion === 'interest'

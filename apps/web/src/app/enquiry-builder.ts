@@ -91,12 +91,16 @@ export function buildEnquiry(
   if (c.requiredAdults)
     questions.push('We understand that ' + view.supervision.toLowerCase() + '.');
   else if (c.requiredAdults === null) questions.push('How many adults need to stay?');
-  if (event.adultPlan)
+  if (adults !== 0 && !event.adultPlan)
+    questions.push(
+      'Can adults join the children, or are there separate activities for adults on site?',
+    );
+  if (adults !== 0 && event.adultPlan)
     questions.push(
       event.adultPlan.value === 'together'
         ? 'Can adults join the activity?'
         : event.adultPlan.value === 'someSeparate'
-          ? 'Can some adults spend time separately?'
+          ? 'What activities are available for adults who spend time separately?'
           : 'May all adults leave during the activity?',
     );
   const items = {
@@ -127,7 +131,7 @@ export function buildEnquiry(
     } else questions.push('What food can we bring, and is there space to eat together?');
   }
   for (const key of Object.keys(items) as (keyof typeof items)[]) {
-    if (!food?.[key]) continue;
+    if (key !== 'outsideCake' && !food?.[key]) continue;
     const policy = c.food?.[key];
     (policy === false ? denied : policy ? allowed : ask).push(items[key]);
   }
@@ -142,11 +146,11 @@ export function buildEnquiry(
         denied.join(' and ') +
         ' cannot be brought in, what alternatives are available?',
     );
-  if (food?.catering)
+  if (food?.catering || (!food?.bringOwnFood && !food?.outsideMeals && !food?.outsideSnacks))
     questions.push(
       c.food?.catering === false
         ? 'Which nearby food options would you suggest?'
-        : 'What catering options and prices are available?',
+        : 'What food and drinks do you offer, and how much do they cost?',
     );
   questions.push(
     'Could you confirm the ' +

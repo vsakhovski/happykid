@@ -1,4 +1,4 @@
-import { type EventDraft, eventDraft } from '@happykid/shared/criteria';
+import { type EventDraft, eventDraft, interests } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import type { PlaceResolution } from '@happykid/shared/geography';
 import {
@@ -8,6 +8,7 @@ import {
   type PlanResponse,
 } from '@happykid/shared/planning';
 
+import { dateRefinement } from './planning/calendar.js';
 import {
   containsQuote,
   type Interpreter,
@@ -51,10 +52,6 @@ const foods = [
   'outsideDrinks',
   'catering',
 ];
-const interests =
-  'painting sculpting nature astronomy climbing jumping robotics baking drumming puzzles kites football stories play concerts printing'.split(
-    ' ',
-  );
 const bases = ['total', 'perChild', 'perParticipant'] as const;
 type Basis = (typeof bases)[number];
 const prompts: Record<Observation['field'], string> = {
@@ -65,7 +62,7 @@ const prompts: Record<Observation['field'], string> = {
   turning: 'How old will the birthday child be?',
   ages: 'What ages should I use for the whole group?',
   location: 'Which city, district or ZIP should I use?',
-  date: 'Which exact date should I use, including the year?',
+  date: 'Which exact date should I use?',
   budget: 'What budget should I use, and is it for everyone or per person?',
   basis: 'Is the amount for everyone, per child or per person?',
   start: 'What start time should I use?',
@@ -149,6 +146,24 @@ export async function interpret(
   // Context can be echoed by the model with an invented quote or the entire new message.
   // Keep the rejection in diagnostics, but only ask about facts the parent actually raised.
   const message = normalize(q.message);
+  const dateEdit = q.conversationVersion ? dateRefinement(message, c.date, today) : undefined;
+  if (dateEdit) delete suggestions.date;
+  const tentative =
+    dateEdit?.confirm || /^(?:maybe|perhaps|possibly|what if|how about|what about)\b/.test(message);
+  // A named destination and a widen action can describe the same request.
+  const citywide =
+    /^(?:(?:maybe|perhaps|possibly|please) )?(?:widen|expand|broaden) (?:(?:the |our )?search )?to (?:the whole of |all of |the whole )?bonn(?: area)?$/.test(
+      message,
+    );
+  if (
+    citywide &&
+    !tentative &&
+    q.conversationVersion &&
+    q.actions?.includes('widen') &&
+    !q.pendingQuestion
+  )
+    return { ...r, action: 'widen' };
+
   const unrelated = (field: Observation['field']): boolean => {
     switch (field) {
       case 'birthday':
@@ -195,9 +210,34 @@ export async function interpret(
     )
       rejected.add(key);
   };
+  // A standalone list of known interests needs no model interpretation.
+  const likes = message
+    .match(/^(?:she|he|they|the kids|the children|my daughter|my son) (?:likes?|loves?) (.+)$/)?.[1]
+    ?.split(/,? and |, */);
+  const directInterests = likes?.every((value): boolean => interests.includes(value))
+    ? [...new Set(likes)].map((value): Observation => ({
+        field: 'interest',
+        value,
+        quote: q.message,
+        strength: 'preferred',
+      }))
+    : undefined;
   const candidates = observations
-    .parse(await provider(q, reject))
+    .parse(
+      dateEdit
+        ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
+        : citywide
+          ? [{ field: 'location', value: 'Bonn', quote: q.message, strength: 'preferred' }]
+          : (directInterests ?? (await provider(q, reject, today))),
+    )
     .map((edit): Observation => {
+      if (edit.field === 'location')
+        return { ...edit, value: edit.value.replace(/^(?:the whole of|all of|the whole)\s+/i, '') };
+      if (edit.field === 'interest' || edit.field === 'description') {
+        const value = normalize(edit.value);
+        if (interests.includes(value) && containsQuote(edit.quote, value))
+          return { ...edit, field: 'interest', value };
+      }
       const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
       if (
         (edit.field === 'description' || edit.field === 'interest') &&
@@ -207,6 +247,14 @@ export async function interpret(
       ) {
         return { ...edit, field: 'interest', value: 'puzzles' };
       }
+      // Keep a quoted wish outside the catalog as searchable free text.
+      if (
+        edit.field === 'interest' &&
+        !interests.includes(normalize(edit.value)) &&
+        containsQuote(edit.quote, edit.value) &&
+        !/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(edit.quote))
+      )
+        return { ...edit, field: 'description' };
       return edit;
     })
     .filter((edit): boolean => {
@@ -238,7 +286,19 @@ export async function interpret(
     if (edit.field === 'birthday' || edit.field === 'groupActivity') return 'occasion';
     return edit.field;
   };
+  const namedLocation = candidates.some((edit): boolean => edit.field === 'location');
+  // A tentative widening needs an editable destination, just like “Maybe Bonn”.
+  if (tentative && q.conversationVersion && !namedLocation && q.actions?.includes('widen')) {
+    for (const edit of candidates) {
+      if (edit.field === 'action' && edit.value === 'widen') {
+        edit.field = 'location';
+        edit.value = 'Bonn';
+        edit.strength = 'preferred';
+      }
+    }
+  }
   const obs = candidates.filter((edit, index): boolean => {
+    if (namedLocation && edit.field === 'action' && edit.value === 'widen') return false;
     if (provider === recorded || ['food', 'interest', 'clear'].includes(edit.field)) return true;
     const peers = candidates.filter((other): boolean => slot(other) === slot(edit));
     if (peers.length === 1) return true;
@@ -286,11 +346,21 @@ export async function interpret(
       questions.add('Please compare the activities again after updating your preferences.');
       continue;
     }
+    if (
+      field === 'action' &&
+      v === 'widen' &&
+      q.actions?.includes('widen') &&
+      !namedLocation &&
+      !questions.size
+    ) {
+      r.action = 'widen';
+      continue;
+    }
     // Actions and references belong to the previous result set.
     if ((field === 'action' || field === 'question') && (obs.length > 1 || questions.size)) {
       questions.add(
         field === 'action'
-          ? 'Please confirm the event location change separately.'
+          ? 'Which event location would you like to use?'
           : 'Please ask about the activity again using its title.',
       );
       continue;
@@ -334,13 +404,18 @@ export async function interpret(
         break;
       }
       case 'date': {
-        const date = localDate(v, today);
+        const calendar = dateEdit ?? dateRefinement(normalize(v), c.date, today);
+        const date = localDate(calendar?.value ?? v, today);
         if (!date) {
           if (provider === recorded) issues.add('date');
           else reject(edit, 'unsupported_value');
         } else {
-          d.date = date;
           issues.delete('date');
+          if (date !== c.date && (tentative || calendar?.confirm)) {
+            suggestions.date = date;
+            break;
+          }
+          d.date = date;
           notes.push(
             new Intl.DateTimeFormat('en-GB', {
               dateStyle: 'full',
@@ -534,6 +609,24 @@ export async function interpret(
     questions.add('What ages should I use for the whole group?');
     report?.('ages', 'conflicting_values');
   }
+  // Keep the current search active during a date-only proposal. For a compound
+  // edit, use the estimate table so unrelated questions survive confirmation.
+  const replacingDate =
+    c.date &&
+    suggestions.date &&
+    Object.keys(suggestions).length === 1 &&
+    obs.every((edit): boolean => edit.field === 'date') &&
+    !questions.size &&
+    !issues.size &&
+    pending.amount === undefined;
+  if (replacingDate) {
+    return {
+      ...r,
+      proposal: { date: suggestions.date },
+      outcome: 'clarification',
+      reply: 'Does this date work for you?',
+    };
+  }
   if (Object.keys(suggestions).length) {
     r.suggestions = suggestions;
     if (suggestions.childCount != null && /friends?|classmates?/i.test(q.message))
@@ -551,6 +644,27 @@ export async function interpret(
   for (const k of Object.keys(parsed.data) as (keyof EventDraft)[]) {
     if (JSON.stringify(parsed.data[k]) !== JSON.stringify(c[k]))
       Object.assign(r.patch, { [k]: parsed.data[k] });
+  }
+  if (q.conversationVersion && tentative && Object.keys(r.patch).length) {
+    // Don't commit the usable half of an incomplete tentative request.
+    if (issues.size || questions.size || r.action || pending.amount !== undefined)
+      return unchanged(
+        issues.has('date')
+          ? 'Please give one valid date and location together.'
+          : 'Please resolve open questions or try one change at a time.',
+      );
+    // Review the whole tentative turn together so dismissal cannot leave a partial edit.
+    const proposal = { ...r.patch, ...r.suggestions };
+    if (!eventDraft.safeParse({ ...c, ...proposal }).success)
+      return unchanged('Check the child count, ages and preferences together.');
+    delete r.suggestions;
+    return {
+      ...r,
+      proposal,
+      patch: {},
+      outcome: 'clarification',
+      reply: 'Please check the proposed change before I update your search.',
+    };
   }
   for (const key of rejected) issues.add(key);
   const reviewingDate = !!suggestions.date || (q.reviewingDate && !d.date);

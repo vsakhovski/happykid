@@ -24,6 +24,52 @@ const q = planRequest.parse({
   hasCurrentResults: false,
   message: '5 children',
 });
+test('message inspection pairs redacted chat content without provider metadata', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
+    const pool = {
+      connect: async (): Promise<{ query: typeof db.query; release(): void }> => ({
+        query: db.query.bind(db),
+        release(): void {},
+      }),
+    } as unknown as Pool;
+    const send = async (): Promise<Response> =>
+      Response.json({
+        status: 'completed',
+        output: [
+          { type: 'reasoning', text: 'private metadata' },
+          {
+            type: 'message',
+            content: [
+              { type: 'output_text', text: '{"edits":[]}', annotations: ['private metadata'] },
+            ],
+          },
+        ],
+        usage: { input_tokens: 100, output_tokens: 15 },
+      });
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY');
+    const output: string[] = [];
+    const writer = vi.spyOn(process.stderr, 'write').mockImplementation((chunk): boolean => {
+      output.push(String(chunk));
+      return true;
+    });
+    process.argv.push('--debug-openai-messages');
+    try {
+      Object.defineProperty(process.stderr, 'isTTY', { value: true, configurable: true });
+      const live = defined(planningProvider(pool, env, send).interpret);
+      await live({ ...q, message: 'hello ' + env.OPENAI_API_KEY });
+    } finally {
+      process.argv.pop();
+      writer.mockRestore();
+      if (tty) Object.defineProperty(process.stderr, 'isTTY', tty);
+      else Reflect.deleteProperty(process.stderr, 'isTTY');
+    }
+    const log = output.join('');
+    expect(log).toMatch(
+      /OpenAI request ([a-f0-9-]+)\][\s\S]*hello \[redacted\][\s\S]*OpenAI response \1\][\s\S]*"edits": \[\]/,
+    );
+    expect(log).not.toContain(env.OPENAI_API_KEY);
+    expect(log).not.toMatch(/private metadata|instructions|input_tokens/);
+  }));
 test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
   withCatalog(async (db): Promise<void> => {
     const pool = {
@@ -64,7 +110,19 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
         'unavailable',
       );
     }
-    expect(await live(q)).toEqual([edit]);
+    const refinement = planRequest.parse({
+      ...q,
+      criteria: {
+        interests: [{ value: 'painting' }, { value: 'unlisted personal text' }],
+        food: { outsideCake: 'preferred' },
+        activityDescription: { value: 'private activity notes' },
+      },
+    });
+    expect(await live(refinement)).toEqual([edit]);
+    const submitted = JSON.parse(String(defined(send.mock.calls[0])[1]?.body)).input;
+    expect(JSON.parse(submitted)).toMatchObject({ interests: ['painting'], food: ['outsideCake'] });
+    expect(submitted).not.toContain('private activity notes');
+    expect(submitted).not.toContain('unlisted personal text');
     const { schema } = JSON.parse(String(defined(send.mock.calls[0])[1]?.body)).text.format;
     expect(schema).toMatchObject({
       type: 'object',

@@ -12,8 +12,11 @@ async function main(): Promise<void> {
   const geography = createGeography(pool, settings);
   const { createSearch } = await import('./search/index.js');
   const { planningProvider } = await import('./planning/live.js');
+  const planning = planningProvider(pool);
+  const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
   const app = buildApp({
-    planning: planningProvider(pool),
+    planning,
+    today: planning.mode === 'live' ? (): string => calendar.format(new Date()) : undefined,
     radius: settings.DEFAULT_POSTAL_RADIUS_KM,
     search: createSearch(pool, settings.DEFAULT_POSTAL_RADIUS_KM),
     level: settings.LOG_LEVEL,

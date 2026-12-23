@@ -1,5 +1,6 @@
 import type { Suggestions } from '@happykid/shared/planning';
 
+import { weekdays } from './calendar.js';
 import { normalize } from './recordings.js';
 
 /** Derive reviewable estimates from a single statement without modifying search criteria.
@@ -28,9 +29,7 @@ export function inferSuggestions(message: string, today: string): Suggestions {
     const days = Number(relative[1]) * (relative[2]?.startsWith('week') ? 7 : 1);
     target.setUTCDate(target.getUTCDate() + days);
     if (relative[3]) {
-      const weekday = 'sunday monday tuesday wednesday thursday friday saturday'
-        .split(' ')
-        .indexOf(relative[3]);
+      const weekday = weekdays.indexOf(relative[3]);
       target.setUTCDate(target.getUTCDate() + ((weekday - target.getUTCDay() + 7) % 7));
     }
     result.date = target.toISOString().slice(0, 10);

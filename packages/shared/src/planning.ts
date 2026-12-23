@@ -80,6 +80,7 @@ export const comparisonIntent = z.strictObject({
 export const planResponse = z.strictObject({
   revision,
   patch,
+  proposal: patch.optional(),
   action: z.enum(['widen', 'back', 'decline']).optional(),
   groupComposition: z.enum(['boys', 'girls', 'mixed']).nullish(),
   suggestions: suggestions.optional(),

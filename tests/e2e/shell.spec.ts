@@ -135,11 +135,13 @@ test('family chat, details, refinement and budget', async ({ page }): Promise<vo
   await expect(page.getByRole('dialog', { name: 'Local source preview' })).toBeVisible();
   await page.keyboard.press('Escape');
   await click('Close');
+  await expect(current.locator('article')).toHaveCount(3);
+  await expect(page.locator('footer .chip')).toHaveCount(7);
   const more = page.getByRole('button', { name: 'Show more' });
   await more.scrollIntoViewIfNeeded();
   const scroll = await page.locator('main').evaluate((el): number => el.scrollTop);
   await more.click();
-  await expect(current.locator('article')).toHaveCount(11);
+  await expect(current.locator('article')).toHaveCount(13);
   await expect
     .poll((): Promise<number> => page.locator('main').evaluate((el): number => el.scrollTop))
     .toBe(scroll);
@@ -163,7 +165,13 @@ test('family chat, details, refinement and budget', async ({ page }): Promise<vo
   await send('Around €250');
   await expect(clay).toContainText('€2 above target');
   await send('Maximum €250');
-  await page.getByRole('button', { name: /Other options/ }).click();
+  await expect(current).toContainText('Max €250');
+  while (await more.count()) {
+    const cards = page.locator('#current article');
+    const before = await cards.count();
+    await more.click();
+    await expect(cards.nth(before)).toBeAttached();
+  }
   await expect(clay).toContainText('€2 above your maximum');
   await send('Remove the budget');
   await expect(clay).toContainText('€252 estimated total');
@@ -309,9 +317,9 @@ test('advisory food, manual priorities and stale responses', async ({ page }): P
   await click('Done');
   await click('Close');
   await expect(current).toContainText('17 venues');
-  await expect(current.locator('article')).toHaveCount(6);
+  await expect(current.locator('article')).toHaveCount(3);
   await click('Show more');
-  await expect(current.locator('article')).toHaveCount(11);
+  await expect(current.locator('article')).toHaveCount(13);
   await click('Add or edit preferences');
   await click('Review priorities');
   await page.getByLabel('Bring snacks priority').selectOption('preferred');
@@ -321,7 +329,7 @@ test('advisory food, manual priorities and stale responses', async ({ page }): P
   await click('Save priorities');
   await click('Close');
   await expect(page.locator('footer')).toContainText('Search unavailable');
-  await expect(current.locator('article')).toHaveCount(11);
+  await expect(current.locator('article')).toHaveCount(13);
   await click('Retry');
   await expect(current).toContainText('17 venues');
   await page.route('**/api/search', (route): Promise<void> => route.fulfill({ status: 409 }), {
@@ -464,9 +472,9 @@ test('keyboard search, card artwork, larger text and a delayed replacement', asy
   expect(await page.locator('footer').evaluate((f): number => f.clientHeight)).toBeLessThanOrEqual(
     162,
   );
-  for (let i = 1; i <= 3; i++) {
+  for (const total of [13, 21]) {
     await activate('Show more');
-    await expect(current.locator('article')).toHaveCount(Math.min(20, (i + 1) * 5) + 1);
+    await expect(current.locator('article')).toHaveCount(total);
   }
   const art = await page
     .locator('article svg')
@@ -631,7 +639,25 @@ test('compare without another search and protect the private enquiry', async ({
   await send('Compare the first three');
   const compare = page.getByRole('dialog', { name: 'Compare activities' });
   await expect(compare).toBeVisible();
-  await expect(compare.getByText('Draft enquiry', { exact: true })).toHaveCount(3);
+  await expect(compare.locator('tbody tr:last-child button')).toHaveText([
+    'Draft enquiry',
+    'Draft enquiry',
+    'Draft enquiry',
+  ]);
+  await expect(compare.locator('details')).toHaveCount(0);
+  await expect(compare.getByText('Price details', { exact: true })).toHaveCount(3);
+  await expect(compare).not.toContainText(/Local source preview|Original offer|Venue website/);
+  await expect(compare.getByText(/Last checked .*\d{2}:\d{2}/)).toHaveCount(3);
+  await expect(compare).toContainText('About the venue');
+  await expect(compare).toContainText('Personalised explanations are coming soon');
+  expect(await compare.evaluate((el): boolean => el.scrollHeight <= el.clientHeight)).toBe(true);
+  expect(
+    await compare
+      .locator('.table-scroll')
+      .evaluate((el): boolean => el.scrollHeight > el.clientHeight),
+  ).toBe(true);
+  await expect(compare).not.toContainText('Ask about catering');
+  await expect(compare.locator('tbody tr').filter({ hasText: 'Catering ·' })).toHaveCount(1);
   expect(requests.length).toBe(count + 1);
   expect(await compare.evaluate((el): boolean => el.scrollWidth <= el.clientWidth)).toBe(true);
   await compare.getByText('Draft enquiry', { exact: true }).first().click();
@@ -639,6 +665,7 @@ test('compare without another search and protect the private enquiry', async ({
   const body = draft.getByLabel('Message', { exact: true });
   await expect(body).toHaveValue(/6 children.*7–10.*4 adults/);
   await expect(body).toHaveValue(/cake/);
+  await expect(body).toHaveValue(/activities for adults/);
   await body.fill('private-test-sentinel');
   await draft.getByText('Copy all', { exact: true }).click();
   await expect(draft).toContainText('Clipboard unavailable');
@@ -671,6 +698,9 @@ test('measure local comparison and enquiry after warm-up', async ({ page }): Pro
   await box.fill('Bonn, 18 April 2027');
   await box.press('Enter');
   await expect(page.getByRole('button', { name: 'Compare activities' })).toBeVisible();
+  await page.locator('#current .select-offer input').evaluateAll((nodes): void => {
+    for (const node of nodes) if (node instanceof HTMLInputElement) node.click();
+  });
   const metrics = await page.evaluate(async (): Promise<number[]> => {
     const frame = (): Promise<void> =>
       new Promise((resolve): number =>
@@ -736,13 +766,19 @@ test('manual comparison, evidence preview, copy and recovery without chat', asyn
     'Review by',
   );
   await page.keyboard.press('Escape');
-  await details.getByText('Compare', { exact: true }).click();
+  await details.getByText('Select for comparison').click();
   const compare = page.getByRole('dialog', { name: 'Compare activities' });
-  await expect(compare.getByRole('checkbox', { checked: true })).toHaveCount(1);
-  await compare.getByRole('checkbox', { checked: false }).first().check();
-  await compare.getByText('Compare selected (2)').click();
+  const button = page.getByRole('button', { name: 'Compare activities' });
+  await expect(button).toBeDisabled();
+  await expect(page.locator('#current').getByRole('checkbox', { checked: true })).toHaveCount(1);
+  await page.locator('#current').getByRole('checkbox', { checked: false }).first().click();
+  await expect(page.locator('#current').getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await button.click();
   await expect(compare.getByText('Draft enquiry')).toHaveCount(2);
-  await page.keyboard.press('Escape');
+  await expect(compare.locator('th svg')).toHaveCount(2);
+  await page.mouse.click(2, 2);
+  await expect(compare).toBeHidden();
+  await page.locator('#current article .picture').first().click();
   await details.getByText('Draft enquiry').click();
   const draft = page.getByRole('dialog', { name: 'Venue enquiry' });
   await draft.getByLabel('Subject').fill('My edited subject');
@@ -839,7 +875,7 @@ test('problem solving refines the confirmed birthday in Bonn without losing the 
   await expect(current).toContainText('7 venues');
   await expect(page.locator('main')).not.toContainText('Please choose date');
   const cards = current.locator('article');
-  await expect(cards.filter({ hasText: 'Puzzle workshop' })).toHaveCount(1);
+  await expect(cards).toHaveCount(3);
   await expect(cards.first()).not.toContainText('Puzzle workshop');
   await send('she likes to solve problems');
   await expect(cards.first()).toContainText('Puzzle workshop');
@@ -850,6 +886,10 @@ test('problem solving refines the confirmed birthday in Bonn without losing the 
     ...JSON.parse(searches[0] ?? '{}').criteria,
     interests: [{ value: 'puzzles', strength: 'preferred' }],
   });
+  await send('Compare the first three');
+  const dialog = page.getByRole('dialog', { name: 'Compare activities' });
+  await expect(dialog).toContainText('Ask whether the children can try puzzles');
+  await expect(dialog).not.toContainText('Ask venue about Activity');
 });
 test('review family estimates independently before searching', async ({ page }): Promise<void> => {
   const searches: string[] = [];
@@ -905,7 +945,11 @@ test('review family estimates independently before searching', async ({ page }):
   await click('Done');
   await input.fill('Bonn');
   await input.press('Enter');
-  await expect(page.locator('main')).toContainText('Bonn.');
+  await expect(
+    page
+      .locator('footer .badges')
+      .getByRole('button', { name: 'Bonn and surroundings', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('main')).not.toContainText('Please choose date');
   await expect(page.getByRole('button', { name: 'Confirm Fri, 16 Apr 2027' })).toBeVisible();
   expect(searches).toHaveLength(0);
@@ -935,16 +979,8 @@ test('review family estimates independently before searching', async ({ page }):
   await input.fill('About 8 children');
   await input.press('Enter');
   const loading = page.locator('.plan-loading');
-  await expect(loading).toContainText('Reading your plans');
-  expect(
-    await loading.evaluate((el): boolean => {
-      const box = el.getBoundingClientRect();
-      return (
-        Math.abs(box.x + box.width / 2 - innerWidth / 2) < 1 &&
-        Math.abs(box.y + box.height / 2 - innerHeight / 2) < 1
-      );
-    }),
-  ).toBe(true);
+  await expect(loading).toContainText('Reading your plan');
+  await expect(page.locator('footer .badge-area .plan-loading')).toBeVisible();
   await expect(table).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: /^\+ (Occasion|Event date|Event location)$/ }),
@@ -1024,15 +1060,336 @@ test('budget uncertainty in comparison asks for the missing attendance', async (
   await box.press('Enter');
   await click('For everyone');
   await expect(page.locator('#current')).toContainText('Max €250');
+  const more = page.getByRole('button', { name: 'Show more' });
+  while (await more.count()) {
+    const cards = page.locator('#current article');
+    const before = await cards.count();
+    await more.click();
+    await expect(cards.nth(before)).toBeAttached();
+  }
+  await page
+    .locator('#current article')
+    .filter({ hasText: 'Paint a pottery keepsake' })
+    .locator('.picture')
+    .click();
+  await click('Select for comparison');
+  await expect(page.locator('#current').getByRole('checkbox', { checked: true })).toHaveCount(1);
+  await page.locator('#current').getByRole('checkbox', { checked: false }).first().click();
+  await expect(page.locator('#current').getByRole('checkbox', { checked: true })).toHaveCount(2);
   await click('Compare activities');
   const sheet = page.getByRole('dialog', { name: 'Compare activities' });
-  await sheet.getByText('Change activities').click();
-  const checked = sheet.getByRole('checkbox', { checked: true });
-  await expect(checked).toHaveCount(3);
-  await checked.first().uncheck();
-  await checked.first().uncheck();
-  await sheet.getByRole('checkbox', { name: /Paint a pottery keepsake/ }).check();
-  await sheet.getByText('Compare selected (2)').click();
   await expect(sheet).toContainText('Specify Adults attending');
   await expect(sheet).not.toContainText('Specify Budget');
+});
+
+test('pick up to three from the results and refine the same plan', async ({
+  page,
+}): Promise<void> => {
+  const submitted: string[] = [];
+  page.on('request', (request): void => {
+    if (request.url().endsWith('/api/search')) submitted.push(request.postData() ?? '');
+  });
+  await page.goto('/');
+  const input = page.getByLabel('Your message');
+  const send = async (message: string): Promise<void> => {
+    await input.fill(message);
+    await input.press('Enter');
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+  };
+  await page.getByRole('button', { name: 'Birthday', exact: true }).click();
+  await send('Bonn, 18 April 2027');
+  const current = page.locator('#current');
+  const cards = current.locator('article');
+  const compare = page.getByRole('button', { name: 'Compare activities' });
+  await expect(cards).toHaveCount(3);
+  await expect(compare).toBeDisabled();
+  const first = cards.first();
+  if (page.viewportSize()?.width === 375) {
+    const picture = first.locator('.picture');
+    const session = await page.context().newCDPSession(page);
+    const press = async (): Promise<void> => {
+      // Results may scroll into place between the cancelled and completed gestures.
+      const box = await picture.boundingBox();
+      if (!box) throw Error('Expected a visible card illustration');
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box.x + 12, y: box.y + 12 }],
+      });
+    };
+    await press();
+    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await page.waitForTimeout(550);
+    await expect(first).not.toHaveClass(/selected/);
+    await press();
+    await expect(first).toHaveClass(/selected/);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.detach();
+  } else await first.getByRole('checkbox').check();
+  await expect(first.getByRole('checkbox')).toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(compare).toBeDisabled();
+  await cards.nth(1).getByRole('checkbox').check();
+  await expect(compare).toBeEnabled();
+  await cards.nth(2).getByRole('checkbox').check();
+  await current.getByRole('button', { name: 'Show more' }).click();
+  await expect(cards).toHaveCount(13);
+  await expect(cards.nth(3).getByRole('checkbox')).toBeDisabled();
+  await compare.click();
+  const dialog = page.getByRole('dialog', { name: 'Compare activities' });
+  await expect(dialog.getByRole('columnheader')).toHaveCount(3);
+  await expect(dialog.locator('tbody tr').nth(1).getByRole('cell')).toHaveCount(3);
+  await page.screenshot({ path: test.info().outputPath('compare.png') });
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeHidden();
+  await send('She loves painting');
+  await expect(current).toContainText('painting');
+  await expect(compare).toBeDisabled();
+  await send('4 adults');
+  await expect(current).toContainText('4 adults');
+  await send('puzzles instead of painting');
+  await expect(current).toContainText('puzzles');
+  expect(submitted).toHaveLength(5);
+  expect(JSON.parse(submitted[4] ?? '{}').criteria).toEqual({
+    ...JSON.parse(submitted[0] ?? '{}').criteria,
+    adultCount: 4,
+    interests: [{ value: 'puzzles', strength: 'preferred' }],
+  });
+});
+
+test('chat widens Beuel once and confirms tentative refinements in place', async ({
+  page,
+}): Promise<void> => {
+  const calls: string[] = [];
+  page.on('request', (req): void => {
+    if (req.url().endsWith('/api/search')) calls.push(req.postData() ?? '');
+  });
+  await page.goto('/');
+  const button = (name: string): import('@playwright/test').Locator =>
+    page.getByRole('button', { name, exact: true });
+  const send = async (value: string): Promise<void> => {
+    await page.getByLabel('Your message').fill(value);
+    const response = page.waitForResponse('**/api/plan');
+    await button('Send').click();
+    await response;
+    await expect(button('Send')).toBeEnabled();
+  };
+  await button('Birthday').click();
+  await send('Beuel');
+  await send('18 April 2027');
+  await expect(button('Beuel and neighbourhoods')).toBeVisible();
+  await expect.poll((): number => calls.length).toBe(1);
+  await send('Maybe widen');
+  await button('Remove estimate Bonn').click();
+  await send('Maybe Bonn, 24 April');
+  await button('Remove estimate Bonn · 24 Apr 2027').click();
+  await expect(button('Beuel and neighbourhoods')).toBeVisible();
+  await expect(button('18 Apr 2027')).toBeVisible();
+  expect(calls.length).toBe(1);
+  await send('widen search to the whole of bonn');
+  await expect(button('Bonn and surroundings')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(
+    /Search paused|Review location|confirm the event location change separately/i,
+  );
+  await expect.poll((): number => calls.length).toBe(2);
+  expect(JSON.parse(calls[1] ?? '{}').criteria).toEqual({
+    ...JSON.parse(calls[0] ?? '{}').criteria,
+    location: { kind: 'city', placeId: 'fixture:bonn:city' },
+  });
+  await send('Beuel');
+  await send('Maybe Bonn');
+  await expect(button('Confirm Bonn')).toBeVisible();
+  await expect(button('Beuel and neighbourhoods')).toBeVisible();
+  await expect(page.locator('footer')).not.toContainText('Search paused');
+  await expect.poll((): number => calls.length).toBe(3);
+  await button('Confirm Bonn').click();
+  await expect(button('Bonn and surroundings')).toBeVisible();
+  await expect(button('Send')).toBeEnabled();
+  await expect.poll((): number => calls.length).toBe(4);
+  await send('Perhaps 3 adults');
+  await button('Remove estimate 3 adults').click();
+  await expect(button('Confirm 3 adults')).toHaveCount(0);
+  await expect(button('Bonn and surroundings')).toBeVisible();
+  expect(calls.length).toBe(4);
+  await send('Perhaps 4 adults');
+  await button('Confirm 4 adults').click();
+  await expect(button('4 adults')).toBeVisible();
+  await expect(button('Send')).toBeEnabled();
+  await expect.poll((): number => calls.length).toBe(5);
+  await send('demo quarter');
+  await expect(
+    page.locator('.review-estimates').getByRole('button', { name: /^Confirm / }),
+  ).toHaveCount(2);
+  await expect(page.locator('footer')).not.toContainText('Search paused');
+  await page
+    .locator('.review-estimates')
+    .getByRole('button', { name: /^Confirm / })
+    .first()
+    .click();
+  await expect(button('Send')).toBeEnabled();
+  await expect.poll((): number => calls.length).toBe(6);
+  await send('Maybe Bonn, 24 April');
+  await expect(button('Confirm Bonn · 24 Apr 2027')).toBeVisible();
+  expect(calls.length).toBe(6);
+  await button('Confirm Bonn · 24 Apr 2027').click();
+  await expect(button('Send')).toBeEnabled();
+  expect(calls.length).toBe(7);
+  expect(JSON.parse(calls[6] ?? '{}').criteria).toEqual({
+    ...JSON.parse(calls[5] ?? '{}').criteria,
+    location: { kind: 'city', placeId: 'fixture:bonn:city' },
+    date: '2027-04-24',
+  });
+});
+
+test('restoring an earlier search refreshes its criteria and clears pending changes', async ({
+  page,
+}): Promise<void> => {
+  const criteria: unknown[] = [];
+  page.on('request', (req): void => {
+    if (req.url().endsWith('/api/search')) criteria.push(req.postDataJSON().criteria);
+  });
+  await page.goto('/');
+  const button = (name: string): import('@playwright/test').Locator =>
+    page.getByRole('button', { name, exact: true });
+  const send = async (value: string): Promise<void> => {
+    const response = page.waitForResponse('**/api/plan');
+    await page.getByLabel('Your message').fill(value);
+    await button('Send').click();
+    await response;
+    await expect(button('Send')).toBeEnabled();
+  };
+  await button('Birthday').click();
+  await send('Bonn, 18 April 2027');
+  await expect(page.locator('#current article')).toHaveCount(3);
+  let release!: () => void;
+  const wait = new Promise<void>((resolve): void => {
+    release = resolve;
+  });
+  await page.route(
+    '**/api/plan',
+    async (route): Promise<void> => {
+      await wait;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.getByLabel('Your message').fill('She loves painting');
+  await button('Send').click();
+  const overlay = page.locator('.plan-loading');
+  await expect(overlay).toBeVisible();
+  expect(
+    await overlay.evaluate((el): boolean => {
+      const rect = el.getBoundingClientRect();
+      const badges = document.querySelector('.badges')?.getBoundingClientRect();
+      return !!badges && rect.top <= badges.top && rect.bottom >= badges.bottom;
+    }),
+  ).toBe(true);
+  await expect(overlay.locator('.plan-spinner')).toHaveCSS('animation-name', 'plan-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(overlay.locator('.plan-spinner')).toHaveCSS('animation-name', 'none');
+  release();
+  await expect(page.locator('#current')).toContainText('painting');
+  await send('maximum €250');
+  await expect(page.locator('footer')).toContainText('Search paused');
+  const earlier = page.locator('details').filter({ hasText: 'Earlier search' }).first();
+  await earlier.locator('summary').click();
+  await earlier.getByRole('button', { name: 'Restore this search' }).click();
+  await expect.poll((): number => criteria.length).toBe(3);
+  expect(criteria[2]).toEqual(criteria[0]);
+  await expect(page.locator('footer')).not.toContainText(/painting|Search paused/);
+  await expect(page.locator('#current article')).toHaveCount(3);
+  await expect(page.getByText(/^Earlier search/)).toHaveCount(2);
+  await expect(page.getByText(/^Earlier search/).last()).toContainText('Added painting');
+});
+
+test('date refinements preserve the current plan and only search for accepted dates', async ({
+  page,
+}): Promise<void> => {
+  const searches: string[] = [];
+  page.on('request', (request): void => {
+    if (request.url().endsWith('/api/search')) searches.push(request.postData() ?? '');
+  });
+  const button = (name: string): import('@playwright/test').Locator =>
+    page.getByRole('button', { name, exact: true });
+  const send = async (value: string): Promise<void> => {
+    const response = page.waitForResponse('**/api/plan');
+    await page.getByLabel('Your message').fill(value);
+    await button('Send').click();
+    await response;
+    await expect(button('Send')).toBeEnabled();
+  };
+  await page.goto('/');
+  await button('Birthday').click();
+  await send('4 adults');
+  await send('Bonn, 18 April');
+  await expect(page.locator('#current article')).toHaveCount(3);
+  await send('Change the event date to 24 April 2027');
+  await expect(button('24 Apr 2027')).toBeVisible();
+  await expect.poll((): number => searches.length).toBe(2);
+  const original = JSON.parse(searches[0] ?? '{}').criteria;
+  expect(JSON.parse(searches[1] ?? '{}').criteria).toEqual({ ...original, date: '2027-04-24' });
+  await send('Maybe move it to 25 April');
+  await expect(button('Confirm 25 Apr 2027')).toBeVisible();
+  await expect(button('24 Apr 2027')).toBeVisible();
+  await expect(page.locator('footer')).not.toContainText('Search paused');
+  await expect(page.locator('#current')).not.toContainText('previous search');
+  await button('25 Apr 2027').click();
+  await expect(page.getByLabel('Celebration date')).toHaveValue('2027-04-25');
+  await page.keyboard.press('Escape');
+  expect(searches).toHaveLength(2);
+  await button('Confirm 25 Apr 2027').click();
+  await expect.poll((): number => searches.length).toBe(3);
+  expect(JSON.parse(searches[2] ?? '{}').criteria).toEqual({ ...original, date: '2027-04-25' });
+  await expect(page.getByText(/^Earlier search/).last()).toContainText('18 Apr 2027 → 24 Apr 2027');
+  await send('Maybe 26 April 2027');
+  await button('Remove estimate 26 Apr 2027').click();
+  await send('Move it to next weekend');
+  await expect(button('Choose a new date')).toBeVisible();
+  await button('Keep 25 Apr 2027').click();
+  await expect(button('25 Apr 2027')).toBeVisible();
+  await expect(page.locator('#current')).not.toContainText('previous search');
+  expect(searches).toHaveLength(3);
+});
+
+test('shows every detected interest, including animals, above the composer', async ({
+  page,
+}): Promise<void> => {
+  const searches: string[] = [];
+  page.on('request', (r): void => {
+    if (r.url().endsWith('/api/search')) searches.push(r.postData() ?? '');
+  });
+  await page.goto('/');
+  const send = async (message: string): Promise<void> => {
+    const response = page.waitForResponse('**/api/plan');
+    await page.getByLabel('Your message').fill(message);
+    await page.getByLabel('Your message').press('Enter');
+    await response;
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+  };
+  await page.getByRole('button', { name: 'Birthday', exact: true }).click();
+  await send('Bonn, 18 April');
+  await send('She likes painting, puzzles and climbing');
+  const badges = page.locator('footer .badges');
+  const badge = (name: string): import('@playwright/test').Locator =>
+    badges.getByRole('button', { name, exact: true });
+  await badges.evaluate((el): void => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await send('she likes animals');
+  await expect(badge('animals')).toBeInViewport();
+  for (const interest of ['animals', 'painting', 'puzzles', 'climbing'])
+    await expect(badge(interest)).toHaveCount(1);
+  await expect.poll((): number => searches.length).toBe(3);
+  expect(JSON.parse(searches[2] ?? '{}').criteria.interests).toContainEqual({
+    value: 'animals',
+    strength: 'preferred',
+  });
+  await badge('animals').click();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'animals', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await badge('Remove animals').click();
+  await expect(badge('animals')).toHaveCount(0);
+  await expect(badge('painting')).toBeVisible();
+  await expect.poll((): number => searches.length).toBe(4);
 });

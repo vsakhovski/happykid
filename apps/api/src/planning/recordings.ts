@@ -1,6 +1,8 @@
 import { type PlanRequest, sample } from '@happykid/shared/planning';
 import { z } from 'zod';
 
+import { dateRefinement } from './calendar.js';
+
 export const fields = [
   'birthday',
   'groupActivity',
@@ -48,6 +50,7 @@ export type RejectionReason =
 export type Interpreter = (
   q: PlanRequest,
   reject?: (edit: Observation, reason: RejectionReason) => void,
+  today?: string,
 ) => Promise<Observations>;
 /**
  * Compare supporting text across typographic variations without matching fragments of words or numbers.
@@ -111,6 +114,7 @@ for (const msg of ['Bonn, 18 April 2027', 'Bonn, April 18, 2027'])
   record(msg, 'location:Bonn|date:18 April 2027');
 for (const [msg, edits] of Object.entries({
   'find activities': 'find',
+  'puzzles instead of painting': 'clear:painting|interest:puzzles',
   'she likes to solve problems': 'interest:puzzles',
   'she loves painting': 'interest:painting',
   'painting is especially important': 'interest:painting:important',
@@ -167,6 +171,7 @@ for (const [msg, edits] of Object.entries({
   'per person': 'basis:perParticipant',
   'for everyone': 'basis:total',
   'remove the budget': 'clear:budget',
+  'remove animals': 'clear:animals',
   'remove painting': 'clear:painting',
   'remove drinks': 'clear:outsideDrinks',
   'bring snacks': 'food:outsideSnacks',
@@ -182,16 +187,31 @@ for (const [msg, edits] of Object.entries({
  * Replay supported synthetic conversation turns.
  *
  * @param q - Current planner request.
+ * @param _reject - Unused provider callback for unsupported observations.
+ * @param today - Local calendar day for recognizing dates in compound messages.
  * @returns Observations grounded in the message.
  */
-export const recorded: Interpreter = async (q): Promise<Observations> => {
-  const key = normalize(q.message);
+export const recorded: Interpreter = async (
+  q,
+  _reject,
+  today = '2027-04-01',
+): Promise<Observations> => {
+  const key = normalize(q.message).replace(/^(?:maybe|perhaps|possibly) +/, '');
   let edits = examples.get(key);
-  const count = key.match(/^(\d+) (children|adults)$/);
+  const attendance = /^(\d+) (children|adults)$/;
+  const count = key.match(attendance);
   const budget = key.match(/^(around|maximum) €(\d+(?:[.,]\d{1,2})?)$/);
   const place = key.match(
     /^(only |preferably |in )?(bonn(?: center)?|beuel|demo quarter|godesberg|bad godesberg|\d{5})$/,
   );
+  const compound = key.match(/^(bonn(?: center)?|beuel|godesberg|bad godesberg|\d{5}), (.+)$/);
+  if (compound?.[2]) {
+    const detail = compound[2];
+    const participants = detail.match(attendance);
+    const prefix = 'location:' + compound[1] + '|';
+    if (participants) edits = prefix + participants[2] + ':' + participants[1];
+    else if (dateRefinement(detail, q.criteria.date, today)) edits = prefix + 'date:' + detail;
+  }
   if (count) edits = count[2] + ':' + count[1];
   if (budget) edits = 'budget:' + budget[2] + (budget[1] === 'maximum' ? ':required' : '');
   if (place)

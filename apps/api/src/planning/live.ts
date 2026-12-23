@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { defaultPlanningTimeoutMs, planningTimeoutMs } from '@happykid/shared';
+import { interests } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import { metrics } from '@opentelemetry/api';
 import type { Pool } from 'pg';
@@ -277,11 +278,12 @@ export function planningProvider(
   )
     return { mode: 'unavailable' as const, interpret: unavailable };
   const timeoutMs = timeout.data;
+  const messagesOnly = process.argv.includes('--debug-openai-messages');
   const debug =
     !run &&
     env.NODE_ENV !== 'production' &&
     process.stderr.isTTY &&
-    process.argv.includes('--debug-openai');
+    (messagesOnly || process.argv.includes('--debug-openai'));
   if (debug)
     process.stderr.write(
       'OpenAI inspection enabled for this session. Use fictional messages only.\n',
@@ -352,7 +354,7 @@ export function planningProvider(
       client.release();
     }
   }
-  const interpret: Interpreter = async (q, reject): Promise<Observations> => {
+  const interpret: Interpreter = async (q, reject, today = '2027-04-01'): Promise<Observations> => {
     const day = new Date().toISOString().slice(0, 10),
       start = performance.now();
     let outcome = 'failure';
@@ -367,12 +369,19 @@ export function planningProvider(
         instructions: planningPrompt,
         max_output_tokens: output,
         input: JSON.stringify({
-          today: '2027-04-01',
+          today,
           occasion,
           date,
           childCount,
           adultCount,
           budgetBasis: budget?.basis,
+          interests: q.criteria.interests
+            .map((wish): string => wish.value)
+            .filter((value): boolean => interests.includes(value)),
+          food: Object.keys(q.criteria.food ?? {}),
+          adultPlan: q.criteria.adultPlan?.value,
+          preferredTime: q.criteria.preferredTime?.value,
+          durationMinutes: q.criteria.durationMinutes?.value,
           pending: q.pendingQuestion,
           actions: q.actions,
           message: q.message,
@@ -384,11 +393,17 @@ export function planningProvider(
       await account(day);
       const debugId = debug ? randomUUID() : undefined;
       if (debugId)
-        inspect(debugId, 'request', {
-          method: 'POST',
-          path: '/v1/responses',
-          body: JSON.parse(body),
-        });
+        inspect(
+          debugId,
+          'request',
+          messagesOnly
+            ? { message: q.message }
+            : {
+                method: 'POST',
+                path: '/v1/responses',
+                body: JSON.parse(body),
+              },
+        );
       stage = 'provider';
       providerStart = performance.now();
       deadline = AbortSignal.timeout(timeoutMs);
@@ -424,7 +439,8 @@ export function planningProvider(
       stage = 'validation';
       const raw = Buffer.concat(chunks).toString();
       const data = JSON.parse(raw);
-      if (debugId) inspect(debugId, 'response', { status: response.status, body: data });
+      if (debugId && !messagesOnly)
+        inspect(debugId, 'response', { status: response.status, body: data });
       const tokensIn = data.usage?.input_tokens,
         tokensOut = data.usage?.output_tokens;
       if ([tokensIn, tokensOut].every((v): boolean => Number.isSafeInteger(v) && v >= 0)) {
@@ -436,6 +452,16 @@ export function planningProvider(
       const parts = data.output
         ?.filter((x: { type: string }): boolean => x.type === 'message')
         .flatMap((x: { content: unknown[] }): unknown[] => x.content);
+      if (debugId && messagesOnly) {
+        inspect(debugId, 'response', {
+          content:
+            parts?.map((part: { type: string; text?: string; refusal?: string }): unknown => {
+              if (part?.type === 'output_text') return { text: part.text };
+              if (part?.type === 'refusal') return { refusal: part.refusal };
+              return null;
+            }) ?? [],
+        });
+      }
       if (data.status !== 'completed' || parts?.length !== 1 || parts[0].type !== 'output_text')
         throw Error('invalid response');
       const { edits: result } = planningOutput.parse(JSON.parse(parts[0].text));

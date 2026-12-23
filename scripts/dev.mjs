@@ -32,8 +32,11 @@ try {
   );
   process.exit(1);
 }
-const debugOpenAI = process.argv.includes('--debug-openai') && process.env.PLANNING_MODE === 'live';
-const api = fork('apps/api/dist/server.js', debugOpenAI ? ['--debug-openai'] : [], {
+const debugOpenAI =
+  process.env.PLANNING_MODE === 'live'
+    ? process.argv.filter((arg) => arg === '--debug-openai' || arg === '--debug-openai-messages')
+    : [];
+const api = fork('apps/api/dist/server.js', debugOpenAI, {
   execArgv: [],
 });
 let web;

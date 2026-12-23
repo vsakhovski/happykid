@@ -53,6 +53,25 @@ test(
       const initial = await search(request(family));
       resultFields.parse(initial);
       expect(initial.eligibleOfferingCount).toBe(20);
+      const planner = searchRequest.parse({ ...request(family), layout: 'planner' });
+      const seen = new Set<string>();
+      let batch = await search(planner);
+      expect(new Set(batch.recommendations.map((c): string => c.venueId)).size).toBe(3);
+      await expect(search({ ...request(family), cursor: batch.nextCursor })).rejects.toBeInstanceOf(
+        Restart,
+      );
+      for (const size of [3, 10, 8]) {
+        const cards = [
+          ...batch.recommendations,
+          ...batch.needsConfirmation,
+          ...(batch.alternatives ?? []),
+        ];
+        expect(cards).toHaveLength(size);
+        for (const card of cards) seen.add(card.offeringId);
+        if (batch.nextCursor) batch = await search({ ...planner, cursor: batch.nextCursor });
+      }
+      expect(seen.size).toBe(21);
+      expect(batch.nextCursor).toBeUndefined();
       const wishes = { bringOwnFood: 'preferred', outsideCake: 'preferred' };
       const tests: [object, number, number][] = [
         [{}, 17, 1],
@@ -289,6 +308,18 @@ test('verified sources, price comparisons and private enquiry details', (): Prom
     const inquiry = buildEnquiry(visit, small).body;
     expect(inquiry).toMatch(/5 children.*11/);
     expect(inquiry).toContain('10:30');
+    expect(inquiry).toMatch(/food (and drinks|options)/i);
+    expect(inquiry).toContain('cake');
+    expect(inquiry).toContain('activities for adults');
+    expect(buildEnquiry(visit, { ...small, adultCount: 0 }).body).not.toContain(
+      'activities for adults',
+    );
+    const restricted = buildEnquiry(
+      { ...visit, food: { outsideCake: false, catering: false } },
+      small,
+    ).body;
+    expect(restricted).toContain('outside cake cannot be brought in');
+    expect(restricted).toContain('nearby food options');
     expect(inquiry).not.toMatch(/youngest|0 adults|aged /);
     expect(buildEnquiry(paper, { ...criteria, adultCount: 0 }).body).toContain('No adults');
     await db.query(

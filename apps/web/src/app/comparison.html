@@ -1,89 +1,87 @@
-<dialog #sheet class="compare" aria-label="Compare activities">
-  <button class="close" (click)="sheet.close()">Close</button>
-  <h2>Compare activities</h2>
-  <p>{{ date ? day(date) : '' }} · Confirm availability with each venue</p>
-  @if (selecting) {
-    <p role="status">{{ hint || 'Choose two or three activities.' }}</p>
-    <button class="primary" [disabled]="ids.length < 2" (click)="show()">
-      Compare selected ({{ ids.length }})
-    </button>
-    @for (c of cards; track c.offeringId) {
-      <label class="choice"
-        ><input
-          type="checkbox"
-          [checked]="ids.includes(c.offeringId)"
-          [disabled]="ids.length === 3 && !ids.includes(c.offeringId)"
-          (change)="toggle(c.offeringId)"
-        /><span
-          >{{ c.title }} · {{ c.name }}<br />{{ price(c.price) }} ·
-          <small>{{
-            c.eligibility === 'eligible'
-              ? 'Recommended'
-              : c.eligibility === 'alternative'
-                ? 'Other option'
-                : 'Worth checking'
-          }}</small></span
-        ></label
-      >
+<dialog
+  #sheet
+  class="compare"
+  aria-label="Compare activities"
+  (click)="$event.target === sheet && sheet.close()"
+>
+  <div>
+    <button class="close" (click)="sheet.close()">Close</button>
+    <h2>Compare activities</h2>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Selected activities">
+    @if (date) {
+      <p>{{ day(date) }} · Confirm availability with each venue</p>
     }
-    @if (ids.length === 3) {
-      <p>Remove one activity to choose another.</p>
+    @if (summary) {
+      <p class="comparison-note">{{ summary }}</p>
     }
-  } @else {
-    <button (click)="selecting = true">Change activities</button>
-    @if (focus === 'overall') {
-      <div class="notice">
-        @if (lead) {
-          <p>{{ lead }}</p>
-        }
-        <p>{{ summary }}</p>
-      </div>
-    }
-    @for (row of differences; track row.label) {
-      <section class="difference">
-        <h3>{{ row.label }}</h3>
-        @if (row.key === 'price' && focus !== 'overall') {
-          <p>{{ summary }}</p>
-        }
-        <div class="compare-columns">
+    <table>
+      <thead>
+        <tr>
           @for (v of offers; track v.c.offeringId) {
-            <div>
-              <small>{{ v.c.name }} · {{ v.c.title }}</small>
-              <div>{{ row.values[$index] || '—' }}</div>
-            </div>
+            <th scope="col">
+              <hk-activity-art [card]="v.c" />{{ v.c.name }}<small>{{ v.c.title }}</small>
+            </th>
           }
-        </div>
-      </section>
-    }
-    @if (common.length) {
-      <details>
-        <summary>What they have in common</summary>
-        @for (row of common; track row.label) {
-          <p>{{ row.label }} · {{ row.values[0] }}</p>
-        }
-      </details>
-    }
-    @for (v of offers; track v.c.offeringId) {
-      <h3>{{ v.c.title }} · {{ v.c.name }}</h3>
-      <p>{{ v.c.address }}</p>
-      <details>
-        <summary>Price details</summary>
-        @for (r of v.rates; track $index) {
-          <p>{{ r.text }}{{ r.detail }}</p>
-        }
-      </details>
-      @if (v.preview.length) {
-        <details>
-          <summary>{{ v.sourceLabel }}</summary>
-          Local source preview · Synthetic example
-          @for (e of v.preview; track e.id) {
-            <p>{{ e.excerpt }} · {{ day(e.observed_at) }}</p>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="fit-note">
+          <td [attr.colspan]="offers.length">
+            <strong>Why might these activities be a perfect fit for you?</strong>
+            <small>Personalised explanations are coming soon.</small>
+          </td>
+        </tr>
+        @for (row of rows; track $index) {
+          <tr>
+            @for (v of offers; track v.c.offeringId) {
+              @let value = row.values[$index] || '';
+              <td
+                [class.positive]="(row.key === 'strengths' || row.key === 'experience') && !!value"
+                [class.uncertain]="uncertain(row.key, value)"
+                [class.emphasis]="row.key === 'price' || row.key === focus"
+              >
+                <span class="sr">{{ row.label }} </span>
+                @if (row.key === 'strengths' && value) {
+                  ✓
+                }
+                @if (row.key === 'description' && v.c.description) {
+                  <small>Original venue description</small>
+                }
+                {{ value || '—' }}
+              </td>
+            }
+          </tr>
+          @if (row.key === 'price') {
+            <tr>
+              @for (v of offers; track v.c.offeringId) {
+                <td>
+                  <strong>Price details</strong>
+                  @for (r of v.rates; track $index) {
+                    <p>{{ r.text }}{{ r.detail }}</p>
+                  } @empty {
+                    <p class="uncertain">Ask the venue for a breakdown.</p>
+                  }
+                </td>
+              }
+            </tr>
           }
-        </details>
-      } @else {
-        <p>No verified source available</p>
-      }
-      <button class="primary" (click)="enquire.emit(v.c)">Draft enquiry</button>
-    }
-  }
+        }
+        <tr>
+          @for (v of offers; track v.c.offeringId) {
+            <td>
+              {{ v.c.address }}
+            </td>
+          }
+        </tr>
+        <tr>
+          @for (v of offers; track v.c.offeringId) {
+            <td>
+              <button class="primary" (click)="enquire.emit(v.c)">Draft enquiry</button>
+            </td>
+          }
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </dialog>

@@ -101,12 +101,12 @@
           <h2>{{ t.message }}</h2>
           @if (!stale && canCompare) {
             <button
-              class="link"
+              class="link compare-button"
               aria-label="Compare activities"
-              [disabled]="!!busy()"
+              [disabled]="!!busy() || selected.length < 2"
               (click)="compare()"
             >
-              Compare
+              Compare ({{ selected.length }}/3)
             </button>
           }
           @if (stale) {
@@ -118,6 +118,15 @@
             </button>
           }
         </div>
+        @if (!stale && canCompare) {
+          <small class="selection-hint" role="status">
+            @if (selected.length === 3) {
+              Remove a selection to choose another activity.
+            } @else {
+              <span>Hold a card to select it for comparison.</span>
+            }
+          </small>
+        }
         @if (r.emptySearch; as empty) {
           <div class="bubble">
             @for (line of emptyExplanation; track line) {
@@ -155,8 +164,10 @@
             @for (c of r.recommendations; track c.offeringId) {
               <hk-card
                 [canCompare]="canCompare"
+                [selected]="selected.includes(c)"
+                [selectionCount]="selected.length"
                 [disabled]="stale || !!busy()"
-                (compare)="compare($event)"
+                (compare)="toggleCard($event)"
                 (enquire)="enquire($event)"
                 [class.featured]="c.featured"
                 [card]="c"
@@ -187,8 +198,10 @@
               @for (c of r.needsConfirmation; track c.offeringId) {
                 <hk-card
                   [canCompare]="canCompare"
+                  [selected]="selected.includes(c)"
+                  [selectionCount]="selected.length"
                   [disabled]="stale || !!busy()"
-                  (compare)="compare($event)"
+                  (compare)="toggleCard($event)"
                   (enquire)="enquire($event)"
                   [card]="c"
                   [date]="applied!.criteria.date"
@@ -198,23 +211,21 @@
           }
         </div>
         @if (r.alternatives?.length) {
-          <button (click)="showOther = !showOther" [attr.aria-expanded]="showOther">
-            Other options · {{ r.alternativeOfferingCount }}
-          </button>
-          @if (showOther) {
-            <div class="grid alternatives">
-              @for (c of r.alternatives; track c.offeringId) {
-                <hk-card
-                  [canCompare]="canCompare"
-                  [disabled]="stale || !!busy()"
-                  (compare)="compare($event)"
-                  (enquire)="enquire($event)"
-                  [card]="c"
-                  [date]="applied!.criteria.date"
-                />
-              }
-            </div>
-          }
+          <h2>Other options · {{ r.alternativeOfferingCount }}</h2>
+          <div class="grid alternatives">
+            @for (c of r.alternatives; track c.offeringId) {
+              <hk-card
+                [canCompare]="canCompare"
+                [selected]="selected.includes(c)"
+                [selectionCount]="selected.length"
+                [disabled]="stale || !!busy()"
+                (compare)="toggleCard($event)"
+                (enquire)="enquire($event)"
+                [card]="c"
+                [date]="applied!.criteria.date"
+              />
+            }
+          </div>
         }
         @if (!stale) {
           @if (r.nextCursor) {
@@ -259,8 +270,13 @@
         }
       } @else if (t.summary) {
         <details>
-          <summary>Earlier search · {{ t.message }}</summary>
-          {{ t.summary }}
+          <summary>Earlier search · {{ t.trigger }} · {{ t.message }}</summary>
+          <p>{{ t.summary }}</p>
+          @if (t.saved; as saved) {
+            <button class="primary" [disabled]="!!busy()" (click)="restoreSearch(saved)">
+              Restore this search
+            </button>
+          }
         </details>
       } @else {
         <div class="bubble">{{ t.message }}</div>
@@ -271,10 +287,17 @@
     <ng-container [ngTemplateOutlet]="undoNotice" />
   }
   @let rows = estimates;
+  @let places = placeChoices;
+  @let changes = proposal ? [proposal] : places;
+  @let pickDate = problems.length === 1 && problems.includes('date') && d.date;
   @let missing = showMissing && (!d.occasion || !d.location || (!d.date && !suggestions.date));
-  @if (rows.length || missing) {
-    <section class="bubble review-estimates" aria-label="Review event details">
-      @if (rows.length) {
+  @if (rows.length || changes.length || missing || pickDate) {
+    <section
+      class="bubble review-estimates"
+      aria-label="Review event details"
+      [inert]="busy() === readingPlan"
+    >
+      @if (rows.length || changes.length) {
         <strong>Does this look right?</strong>
         <small>Select a value to edit it. Only confirmed values are used.</small>
       } @else {
@@ -282,6 +305,28 @@
       }
       <table aria-label="Event details">
         <tbody>
+          @for (item of changes; track $index) {
+            <tr>
+              <th scope="row">
+                <hk-preference-badge
+                  [label]="item.label"
+                  [estimate]="true"
+                  (edit)="editChange(item)"
+                  (remove)="dismissChange(item)"
+                  >{{ item.label }}</hk-preference-badge
+                >
+              </th>
+              <td>
+                <button
+                  class="primary"
+                  [attr.aria-label]="'Confirm ' + item.label"
+                  (click)="confirmChange(item)"
+                >
+                  Confirm
+                </button>
+              </td>
+            </tr>
+          }
           @for (item of rows; track item.key) {
             <tr>
               <th scope="row">
@@ -304,18 +349,26 @@
               </td>
             </tr>
           }
+          @if (pickDate) {
+            <tr>
+              <td><button (click)="open('date')">Choose a new date</button></td>
+              <td>
+                <button class="link" (click)="cancelChange()">Keep {{ day(pickDate) }}</button>
+              </td>
+            </tr>
+          }
           @if (missing) {
-            @if (!d.occasion) {
+            @if (!d.occasion && !proposal?.selection.draft.occasion) {
               <tr>
                 <td colspan="2"><button (click)="open('occasion')">+ Occasion</button></td>
               </tr>
             }
-            @if (!d.date && !suggestions.date) {
+            @if (!d.date && !suggestions.date && !proposal?.selection.draft.date) {
               <tr>
                 <td colspan="2"><button (click)="open('date')">+ Event date</button></td>
               </tr>
             }
-            @if (!d.location) {
+            @if (!d.location && !places.length && !proposal?.selection.draft.location) {
               <tr>
                 <td colspan="2"><button (click)="open('location')">+ Event location</button></td>
               </tr>
@@ -326,9 +379,6 @@
     </section>
   }
 </main>
-@if (busy() === readingPlan) {
-  <div class="plan-loading" role="status"><span aria-hidden="true"></span>{{ readingPlan }}</div>
-}
 <footer>
   <div class="sr" aria-live="polite">{{ turns().at(-1)?.message }}</div>
   <div aria-live="polite">
@@ -341,7 +391,7 @@
       <button (click)="scroll('#current')">Back to current results</button>
     }
   </div>
-  @if (paused) {
+  @if (paused && !pickDate && (!places.length || problems.length > 1)) {
     <div role="status">
       Search paused
       @for (k of problems; track k) {
@@ -355,22 +405,30 @@
       <button (click)="answerBasis(unit)">{{ unit }}</button>
     }
   }
-  @if (chips.length) {
-    @if (d.location && (!result() || stale)) {
-      <small>{{ area }}</small>
+  @let readingMessage = busy() === readingPlan;
+  <div class="badge-area">
+    @if (chips.length) {
+      <div [inert]="readingMessage">
+        @if (d.location && (!result() || stale)) {
+          <small>{{ area }}</small>
+        }
+        <div #badgeList class="badges">
+          @for (b of chips; track b.key) {
+            <hk-preference-badge [label]="b.label" (edit)="open(b.group)" (remove)="remove(b)">
+              {{ b.strength === 'important' ? '★ ' : b.strength === 'required' ? 'Must · ' : ''
+              }}{{ b.label }}
+            </hk-preference-badge>
+          }
+        </div>
+      </div>
     }
-    <div class="badges">
-      @for (b of visible; track b.key) {
-        <hk-preference-badge [label]="b.label" (edit)="open(b.group)" (remove)="remove(b)">
-          {{ b.strength === 'important' ? '★ ' : b.strength === 'required' ? 'Must · ' : ''
-          }}{{ short(b) }}
-        </hk-preference-badge>
-      }
-      @if (chips.length > visible.length) {
-        <button (click)="open()">+{{ chips.length - visible.length }} more</button>
-      }
-    </div>
-  }
+    @if (readingMessage) {
+      <div class="plan-loading" role="status">
+        <span class="plan-spinner" aria-hidden="true"></span>
+        {{ readingPlan }}
+      </div>
+    }
+  </div>
   @if (undo()?.removed; as label) {
     <div
       class="undo-notice"

@@ -25,6 +25,7 @@ class ApiLogController extends Fastify.LogController {
 }
 
 type Options = {
+  today?: () => string;
   planning?: ReturnType<typeof import('./planning/live.js').planningProvider>;
   radius?: number;
   search?: ReturnType<typeof createSearch>;
@@ -57,6 +58,7 @@ async function boundedCheck(check: () => Promise<boolean>): Promise<boolean> {
  * @returns Configured Fastify application.
  */
 export function buildApp({
+  today,
   planning,
   radius,
   search,
@@ -146,7 +148,7 @@ export function buildApp({
                 ? lookup(query, spans.get(request))
                 : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
             planning?.interpret,
-            undefined,
+            today?.(),
             (field, reason): void =>
               request.log.warn(
                 { event: 'planning.validation_failed', field, reason },

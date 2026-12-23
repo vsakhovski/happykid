@@ -45,6 +45,7 @@ export const searchRequest = z.strictObject({
   criteria: explorationCriteria,
   revision: z.int().nonnegative(),
   cursor: z.string().min(1).max(8192).optional(),
+  layout: z.literal('planner').optional(),
 });
 export type SearchRequest = z.infer<typeof searchRequest>;
 /**

@@ -33,6 +33,26 @@ import { post, search } from './search-client';
 
 type SuggestionKey = keyof Suggestions;
 const suggestionKeys = ['childCount', 'childAges', 'adultCount', 'date'] as const;
+interface ProposedChange {
+  /** Changes to review before committing the draft. */
+  label: string;
+  /** Open the shared editor for this group, or the full form for a compound edit. */
+  group?: Group;
+  /** Validated candidate, separate from applied criteria. */
+  selection: Selection;
+}
+type Place = NonNullable<PlanResponse['place']>;
+function areaLabel(place: Place, radius: number): string {
+  if (place.kind === 'postalCode' && !(radius > 0)) throw Error();
+  return (
+    place.label +
+    (place.kind === 'postalCode'
+      ? ' · ' + radius + ' km'
+      : place.kind === 'district'
+        ? ' and neighbourhoods'
+        : ' and surroundings')
+  );
+}
 interface UndoState {
   /** Accepted criteria and location label before the edit. */
   before: Selection;
@@ -52,7 +72,11 @@ interface Turn {
   message: string;
   /** Whether the parent wrote this turn. */
   user?: boolean;
-  /** Snapshot of applied preferences. */
+  /** Search inputs only. Restoring reruns search without retaining cards or cursors. */
+  saved?: Pick<UndoState, 'before' | 'origin' | 'composition'>;
+  /** Differences from the preceding successful search. */
+  trigger?: string;
+  /** Summary of applied preferences. */
   summary?: string;
   /** Whether this turn hosts the active results. */
   current?: boolean;
@@ -64,7 +88,6 @@ interface Turn {
  * `<hk-root />`
  */
 @Component({
-  host: { '(window:resize)': 'resize()' },
   selector: 'hk-root',
   imports: [
     PreferenceBadge,
@@ -90,7 +113,7 @@ export class App implements OnInit, OnDestroy {
   mode = 'fixture';
   private providerTimeoutMs?: number;
   composition?: PlanRequest['groupComposition'];
-  showOther = false;
+  selected: SearchCard[] = [];
   get paused(): boolean {
     return this.pending?.kind === 'resolve' && this.pending.missing.length > 0;
   }
@@ -123,6 +146,7 @@ export class App implements OnInit, OnDestroy {
     this.pending = undefined;
     if (this.ready && (this.stale || !this.result())) void this.find();
   }
+  readonly day = day;
   readonly text = messages;
   readonly sample = sample;
   state = signal<Readiness['status'] | 'loading'>('loading');
@@ -141,11 +165,12 @@ export class App implements OnInit, OnDestroy {
   group?: Group;
   editing = false;
   job?: AbortController;
-  readonly readingPlan = 'Reading your plans…';
+  readonly readingPlan = 'Reading your plan…';
   busy = signal('');
   error = signal('');
   dismissed = false;
-  recent = '';
+  @ViewChild('badgeList') badgeList?: ElementRef<HTMLElement>;
+  private recent = new Set<string>();
   away = false;
   retryPage = false;
   retryMessage = '';
@@ -205,7 +230,51 @@ export class App implements OnInit, OnDestroy {
       });
     return rows;
   }
+  proposal?: ProposedChange;
+  private editingProposal?: Selection;
+  private postalRadius = 0;
+  get placeChoices(): ProposedChange[] {
+    const p = this.pending;
+    if (p?.kind !== 'resolve' || !p.missing.includes('location')) return [];
+    return (p.places ?? []).map((place): ProposedChange => ({
+      label: place.label,
+      group: 'location',
+      selection: {
+        area: areaLabel(place, this.postalRadius),
+        draft: {
+          ...this.d,
+          location: { kind: place.kind, placeId: place.placeId },
+          locationPreference: place.kind === 'city' ? null : (p.intent ?? null),
+        },
+      },
+    }));
+  }
+  dismissChange(change: ProposedChange): void {
+    if (this.proposal) {
+      this.proposal = undefined;
+      return;
+    }
+    const p = this.pending;
+    if (p?.kind !== 'resolve') return;
+    p.places = p.places?.filter(
+      (place): boolean => place.placeId !== change.selection.draft.location?.placeId,
+    );
+    if (p.places?.length) return;
+    delete p.intent;
+    p.missing = p.missing.filter((key): boolean => key !== 'location');
+    if (!p.missing.length && p.amount == null) this.cancelChange();
+  }
+  editChange(change: ProposedChange): void {
+    this.editingProposal = change.selection;
+    this.open(change.group);
+  }
+  confirmChange(change: ProposedChange): void {
+    this.group = change.group;
+    this.proposal = undefined;
+    this.save(change.selection);
+  }
   get editorSelection(): Selection {
+    if (this.editingProposal) return this.editingProposal;
     const key = this.editingSuggestion;
     return key
       ? { ...this.selection, draft: { ...this.d, [key]: this.suggestions[key] } }
@@ -243,26 +312,8 @@ export class App implements OnInit, OnDestroy {
   get chips(): Badge[] {
     return badges(this.d, this.area).sort(
       (a, b): number =>
-        Number(b.key === this.recent) - Number(a.key === this.recent) ||
+        Number(this.recent.has(b.key)) - Number(this.recent.has(a.key)) ||
         Number(a.key === 'occasion') - Number(b.key === 'occasion'),
-    );
-  }
-  short(b: Badge): string | undefined {
-    if (b.key === 'childCount') return b.label.replace('children', 'kids');
-    if (b.key === 'bringOwnFood') return 'Bring food';
-    if (b.key === 'location') return b.label.split(' and ')[0];
-    if (b.key === 'date') return b.label.slice(0, -5);
-    return b.label;
-  }
-  viewport = signal([innerWidth, innerHeight]);
-  resize(): void {
-    this.viewport.set([innerWidth, innerHeight]);
-  }
-  get visible(): Badge[] {
-    this.viewport();
-    return this.chips.slice(
-      0,
-      innerHeight <= 680 ? 2 : innerWidth < 370 ? 3 : innerWidth < 700 ? 5 : 8,
     );
   }
   open(group?: Group): void {
@@ -291,8 +342,10 @@ export class App implements OnInit, OnDestroy {
     this.sheet.nativeElement.close();
     this.editing = false;
     this.editingSuggestion = undefined;
+    this.editingProposal = undefined;
   }
   save(value: Selection): void {
+    if (this.editingProposal) this.proposal = undefined;
     if (this.editingSuggestion) delete this.suggestions[this.editingSuggestion];
     if (this.editing) this.close(value);
     if (this.pending?.kind === 'resolve') {
@@ -369,6 +422,15 @@ export class App implements OnInit, OnDestroy {
       return old.label !== next?.label || old.strength !== next.strength;
     }).length;
   }
+  restoreSearch(saved: NonNullable<Turn['saved']>): void {
+    if (this.busy()) return;
+    this.pending = undefined;
+    this.suggestions = {};
+    this.change(saved.before, false);
+    this.origin = saved.origin;
+    this.composition = saved.composition;
+    void this.find();
+  }
   restore(): void {
     const saved = this.undo();
     if (!saved) return;
@@ -388,6 +450,7 @@ export class App implements OnInit, OnDestroy {
   change(value: Selection, auto = true): void {
     this.stop();
     this.clearUndo();
+    this.proposal = undefined;
     if (this.pending?.kind === 'essentials') this.pending = undefined;
     if (value.area !== this.area) this.origin = undefined;
     const before = this.chips;
@@ -404,40 +467,63 @@ export class App implements OnInit, OnDestroy {
     this.area = value.area;
     this.revision++;
     this.enquiry?.refresh();
-    this.recent =
-      this.chips.find(
-        (b): boolean =>
-          !before.some(
-            (a): boolean => a.key === b.key && a.label === b.label && a.strength === b.strength,
-          ),
-      )?.key ?? '';
+    this.recent = new Set(
+      this.chips
+        .filter(
+          (b): boolean =>
+            !before.some(
+              (a): boolean => a.key === b.key && a.label === b.label && a.strength === b.strength,
+            ),
+        )
+        .map((b): string => b.key),
+    );
+    if (this.recent.size) this.badgeList?.nativeElement.scrollTo(0, 0);
     if (auto && this.ready && !this.paused) void this.find();
   }
   @ViewChild(Comparison) comparison?: Comparison;
   @ViewChild(Enquiry) enquiry?: Enquiry;
-  private displayed(all = false): SearchCard[] {
+  private displayed(): SearchCard[] {
     const r = this.result();
-    return r
-      ? [
-          ...r.recommendations,
-          ...r.needsConfirmation,
-          ...(all || this.showOther ? (r.alternatives ?? []) : []),
-        ]
-      : [];
+    return r ? [...r.recommendations, ...r.needsConfirmation, ...(r.alternatives ?? [])] : [];
   }
   get canCompare(): boolean {
     const r = this.result();
     return (
       !!r &&
-      r.recommendations.length +
-        r.needsConfirmation.length +
-        (this.showOther ? (r.alternatives?.length ?? 0) : 0) >=
-        2
+      r.recommendations.length + r.needsConfirmation.length + (r.alternatives?.length ?? 0) >= 2
     );
   }
-  compare(card?: SearchCard, intent?: PlanResponse['comparison'], cards = this.displayed()): void {
-    if (cards.length >= 2 && this.applied && !this.stale && !this.busy())
-      this.comparison?.open(cards, this.applied.criteria.date, card, intent);
+  toggleCard(card: SearchCard): void {
+    if (this.stale || this.busy()) return;
+    if (this.selected.includes(card))
+      this.selected = this.selected.filter((c): boolean => c !== card);
+    else if (this.selected.length < 3) this.selected = [...this.selected, card];
+  }
+  compare(intent?: PlanResponse['comparison']): void {
+    if (!this.applied || this.stale || this.busy()) return;
+    if (intent?.references.length) {
+      const cards = this.displayed();
+      const refs = intent.references;
+      const first =
+        refs.length === 1 ? refs[0]?.toLowerCase().match(/^first (two|three|2|3)$/) : null;
+      const count = first ? (['two', '2'].includes(first[1] ?? '') ? 2 : 3) : refs.length;
+      const matches = first
+        ? cards.slice(0, count)
+        : refs.flatMap((ref): SearchCard[] => {
+            const found = resolveCard(cards, ref);
+            return found ? [found] : [];
+          });
+      if (matches.length !== count || new Set(matches).size !== count || count < 2 || count > 3) {
+        this.say('Choose two or three displayed activities, or use their exact titles.');
+        return;
+      }
+      this.selected = matches;
+    }
+    if (this.selected.length < 2) {
+      this.say('Select two or three activities to compare, or ask me to compare the first two.');
+      return;
+    }
+    this.comparison?.open(this.selected, this.applied.criteria.date, intent);
   }
   enquire(card: SearchCard): void {
     if (this.applied && !this.stale && !this.busy())
@@ -456,7 +542,7 @@ export class App implements OnInit, OnDestroy {
     this.enquiry?.clear();
     this.pending = undefined;
     this.composition = undefined;
-    this.showOther = false;
+    this.selected = [];
     clearTimeout(this.scrollTask);
     this.change({ draft: eventDraft.parse({}), area: '' });
     this.cache.clear();
@@ -543,31 +629,56 @@ export class App implements OnInit, OnDestroy {
             this.say('Show at least two activities to compare them.');
             return;
           }
-          this.say('Choose activities to review their differences.');
-          this.compare(undefined, r.comparison, displayed);
+          this.compare(r.comparison);
         }
         return;
       }
-      const draft = eventDraft.parse({ ...this.d, ...r.patch });
+      const draft = eventDraft.parse({ ...this.d, ...(r.proposal ?? r.patch) });
+      const widening = r.action === 'widen' && this.result()?.wideningTarget;
+      const area = widening
+        ? 'Bonn and surroundings'
+        : r.place
+          ? areaLabel(r.place, radius)
+          : this.area;
+      if (widening) {
+        draft.location = widening;
+        draft.locationPreference = null;
+      }
       const changed = JSON.stringify(draft) !== JSON.stringify(this.d);
-      const place = r.place;
-      if (place?.kind === 'postalCode' && !(radius > 0)) throw Error();
+      this.proposal = undefined;
+      if (r.proposal && changed) {
+        const previous = this.chips;
+        const next = badges(draft, r.place?.label ?? area);
+        const updates = next.filter(
+          (b): boolean =>
+            !previous.some(
+              (a): boolean => a.key === b.key && a.label === b.label && a.strength === b.strength,
+            ),
+        );
+        const removed = previous.filter(
+          (a): boolean => !next.some((b): boolean => b.key === a.key),
+        );
+        const groups = new Set([...updates, ...removed].map((b): Group => b.group));
+        this.proposal = {
+          selection: { draft, area },
+          label: [
+            ...updates.map((b): string =>
+              b.strength ? b.label + ' (' + strengths[b.strength] + ')' : b.label,
+            ),
+            ...removed.map((b): string => 'Remove ' + b.label),
+          ].join(' · '),
+          group: groups.size === 1 ? [...groups][0] : undefined,
+        };
+        this.busy.set('');
+        this.say(r.reply);
+        this.scroll('.review-estimates');
+        return;
+      }
+      this.postalRadius = radius;
       if (changed) {
         const saved = this.snapshot();
-        this.change(
-          {
-            draft,
-            area: place
-              ? place.label +
-                (place.kind === 'postalCode'
-                  ? ' · ' + radius + ' km'
-                  : place.kind === 'district'
-                    ? ' and neighbourhoods'
-                    : ' and surroundings')
-              : this.area,
-          },
-          false,
-        );
+        this.change({ draft, area }, false);
+        if (widening) this.origin = saved.before;
         if (this.replacedPreferences(saved.before) >= 2) this.undo.set(saved);
       }
       this.busy.set('');
@@ -575,7 +686,7 @@ export class App implements OnInit, OnDestroy {
       Object.assign(this.suggestions, r.suggestions);
       if (r.groupComposition !== undefined) this.composition = r.groupComposition;
       this.say(r.reply);
-      if (r.suggestions && !r.reply) this.scroll('.review-estimates');
+      if (this.placeChoices.length || (r.suggestions && !r.reply)) this.scroll('.review-estimates');
       if (r.question) {
         const card = this.stale ? undefined : resolveCard(displayed, r.question.reference);
         if (!card) this.say('Which activity do you mean? Please use its title.');
@@ -610,7 +721,6 @@ export class App implements OnInit, OnDestroy {
           this.say(card.title + ' · ' + answer);
         }
       }
-      if (r.action === 'widen') return this.widen();
       if (r.action === 'back') return this.back();
       if (r.action === 'decline') this.dismissed = true;
       if (
@@ -657,7 +767,7 @@ export class App implements OnInit, OnDestroy {
     const position = this.reading;
     const req: SearchRequest = page
       ? { ...defined(this.applied), cursor: old?.nextCursor }
-      : { criteria: explorationCriteria.parse(this.d), revision: this.revision };
+      : { criteria: explorationCriteria.parse(this.d), revision: this.revision, layout: 'planner' };
     clearTimeout(this.scrollTask);
     this.stop();
     this.retryPage = page;
@@ -682,19 +792,31 @@ export class App implements OnInit, OnDestroy {
           ];
         }
       } else {
-        this.showOther = r.eligibleVenueCount < 3;
+        this.selected = [];
         this.comparison?.clear();
         this.applied = req;
         this.dismissed = false;
-        const summary = this.chips
-          .map(
-            (b): string =>
-              b.label +
-              (b.strength
-                ? ' (' + (b.key === 'location' ? b.strength : strengths[b.strength]) + ')'
-                : ''),
-          )
-          .join(' · ');
+        const label = (b: Badge): string =>
+          b.label +
+          (b.strength
+            ? ' (' + (b.key === 'location' ? b.strength : strengths[b.strength]) + ')'
+            : '');
+        const active = this.chips;
+        const summary = active.map(label).join(' · ');
+        const previous = this.turns().find((turn): boolean => !!turn.current)?.saved?.before;
+        const before = previous ? badges(previous.draft, previous.area) : [];
+        const changes = active.flatMap((b): string[] => {
+          const old = before.find((entry): boolean => entry.key === b.key);
+          if (!old) return ['Added ' + label(b)];
+          return label(old) === label(b) ? [] : [label(old) + ' → ' + label(b)];
+        });
+        for (const b of before) {
+          if (!active.some((entry): boolean => entry.key === b.key))
+            changes.push('Removed ' + label(b));
+        }
+        const trigger = previous
+          ? changes.join(' · ') || 'Same criteria'
+          : 'First search · ' + day(req.criteria.date);
         const scope =
           r.area.mode === 'metroWide' ? 'Bonn and surroundings' : this.area.split(' and ')[0];
         const message = r.emptySearch
@@ -712,6 +834,12 @@ export class App implements OnInit, OnDestroy {
           ...list.map((t): Turn => (t.current ? { ...t, current: false } : t)),
           {
             current: true,
+            trigger,
+            saved: {
+              before: { draft: req.criteria, area: this.area },
+              origin: this.origin,
+              composition: this.composition,
+            },
             message,
             summary:
               summary +
@@ -727,7 +855,7 @@ export class App implements OnInit, OnDestroy {
       this.result.set(r);
       if (this.enquiry?.id)
         this.enquiry.refresh(
-          this.displayed(true).find((c): boolean => c.offeringId === this.enquiry?.id),
+          this.displayed().find((c): boolean => c.offeringId === this.enquiry?.id),
           req.criteria,
         );
       this.busy.set('');

@@ -1,4 +1,4 @@
-import { type EventDraft, eventDraft, type Strength } from '@happykid/shared/criteria';
+import { type EventDraft, eventDraft, interests, type Strength } from '@happykid/shared/criteria';
 export const foods = {
   bringOwnFood: 'Bring food',
   outsideCake: 'Bring cake',
@@ -12,10 +12,7 @@ export const plans = {
   someSeparate: 'Some adults separate',
   allSeparate: 'All adults separate',
 };
-export const interests =
-  'painting sculpting nature astronomy climbing jumping robotics baking drumming puzzles kites football stories play concerts printing'.split(
-    ' ',
-  );
+export { interests };
 export const titles = {
   occasion: 'Occasion',
   location: 'Event location',

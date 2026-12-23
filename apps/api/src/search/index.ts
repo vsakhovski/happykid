@@ -95,7 +95,7 @@ export function createSearch(
   // Only immutable recorded vectors indexed by content. Never retain search text.
   const vectors = new Map<string, number[]>();
   return async function search(
-    { criteria: c, revision, cursor }: SearchRequest,
+    { criteria: c, revision, cursor, layout }: SearchRequest,
     parent?: Span,
   ): Promise<SearchResult> {
     const start = performance.now();
@@ -235,7 +235,7 @@ export function createSearch(
       return x.count - y.count || x.severity - y.severity;
     });
     duration.record((performance.now() - rankStart) / 1000, { operation: 'rank' });
-    const fingerprint = digest([ranked.map(id), pending.map(id), other.map(id)]);
+    const fingerprint = digest([layout, ranked.map(id), pending.map(id), other.map(id)]);
     if (prior && prior.fingerprint !== fingerprint) throw new Restart();
     const picks = prior ? [] : await curate(ranked, curator);
     const featured =
@@ -257,11 +257,18 @@ export function createSearch(
     const target = geo.wideningTarget;
     const emptySearch = all.length === 0 ? explainEmpty(items, local, !!target) : undefined;
     const wider = emptySearch?.wider;
-    await hydrate([
-      ...ordered.slice(page * 5, page * 5 + 5),
-      ...other.slice(page * 3, page * 3 + 3),
-      ...pending.slice(page * 3, page * 3 + 3),
-    ]);
+    // The planner shares one page budget across all three eligibility groups.
+    const planner = layout === 'planner';
+    const offset = page === 0 ? 0 : 3 + (page - 1) * 10;
+    const end = offset + (page === 0 ? 3 : 10);
+    const slice = (items: Item[], preceding: number, legacySize: number): Item[] => {
+      if (!planner) return items.slice(page * legacySize, (page + 1) * legacySize);
+      return items.slice(Math.max(0, offset - preceding), Math.max(0, end - preceding));
+    };
+    const recommendations = slice(ordered, 0, 5);
+    const checking = slice(pending, ordered.length, 3);
+    const alternativesPage = slice(other, ordered.length + pending.length, 3);
+    await hydrate([...recommendations, ...checking, ...alternativesPage]);
     const result: SearchResult = {
       revision,
       area: geo.area,
@@ -274,20 +281,16 @@ export function createSearch(
       limitingReasons: [...reasons].map(
         ([reasonCode, count]): { reasonCode: ReasonCode; count: number } => ({ reasonCode, count }),
       ),
-      recommendations: ordered
-        .slice(page * 5, page * 5 + 5)
-        .map((i): SearchCard =>
-          card(
-            i,
-            featured.includes(id(i)),
-            picks.find((p): boolean => p.offeringId === id(i))?.angle,
-          ),
+      recommendations: recommendations.map((i): SearchCard =>
+        card(
+          i,
+          featured.includes(id(i)),
+          picks.find((p): boolean => p.offeringId === id(i))?.angle,
         ),
+      ),
       alternativeOfferingCount: other.length,
-      alternatives: other.slice(page * 3, page * 3 + 3).map((i): SearchCard => card(i, false)),
-      needsConfirmation: pending
-        .slice(page * 3, page * 3 + 3)
-        .map((i): SearchCard => card(i, false)),
+      alternatives: alternativesPage.map((i): SearchCard => card(i, false)),
+      needsConfirmation: checking.map((i): SearchCard => card(i, false)),
     };
     if (target && outside.length) {
       const important = new Set<string>(),
@@ -310,8 +313,9 @@ export function createSearch(
         };
     }
     if (
-      (page + 1) * 5 < ordered.length ||
-      (page + 1) * 3 < Math.max(pending.length, other.length)
+      planner
+        ? end < all.length
+        : (page + 1) * 5 < ordered.length || (page + 1) * 3 < Math.max(pending.length, other.length)
     ) {
       const payload = Buffer.from(
         JSON.stringify({ page: page + 1, featured, vector, fingerprint }),

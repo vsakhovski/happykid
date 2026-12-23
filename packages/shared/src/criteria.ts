@@ -3,6 +3,11 @@ import { z } from 'zod';
 import { identifier } from './catalog.js';
 import { geographicCriteria, searchLocation } from './geography.js';
 
+export const interests =
+  'painting sculpting animals nature astronomy climbing jumping robotics baking drumming puzzles kites football stories play concerts printing'.split(
+    ' ',
+  );
+
 export const strength = z.enum(['preferred', 'important', 'required']);
 export type Strength = z.infer<typeof strength>;
 
