@@ -114,6 +114,24 @@ for (const msg of ['Bonn, 18 April 2027', 'Bonn, April 18, 2027'])
   record(msg, 'location:Bonn|date:18 April 2027');
 for (const [msg, edits] of Object.entries({
   'find activities': 'find',
+  geburtstag: 'birthday',
+  kindergeburtstag: 'birthday',
+  'six children and two adults': 'children:6|adults:2',
+  'sechs kinder und zwei erwachsene': 'children:6|adults:2',
+  'six children und zwei erwachsene': 'children:6|adults:2',
+  'maximum €25 per child': 'budget:25@perChild:required',
+  'höchstens 25 euro pro kind': 'budget:25@perChild:required',
+  'höchstens 25 euro per child': 'budget:25@perChild:required',
+  'kein klettern': 'unsupported',
+  'we want to bring our own cake': 'food:outsideCake',
+  'wir möchten unseren eigenen kuchen mitbringen': 'food:outsideCake',
+  'wir wohnen in düsseldorf, feiern aber in köln': 'location:Köln',
+  'we live in düsseldorf but celebrate in köln': 'location:Köln',
+  'wir mögen malen': 'interest:Malen',
+  'suche erweitern': 'action:widen',
+  'bitte suche erweitern': 'action:widen',
+  zurück: 'action:back',
+  'pro kind': 'basis:perChild',
   'puzzles instead of painting': 'clear:painting|interest:puzzles',
   'she likes to solve problems': 'interest:puzzles',
   'she loves painting': 'interest:painting',
@@ -248,7 +266,7 @@ export const recorded: Interpreter = async (
   _reject,
   today = '2027-04-01',
 ): Promise<Observations> => {
-  const key = normalize(q.message).replace(/^(?:maybe|perhaps|possibly) +/, '');
+  const key = normalize(q.message).replace(/^(?:maybe|perhaps|possibly|vielleicht) +/, '');
   let edits = examples.get(key);
   const attendance = /^(\d+) (children|adults)$/;
   const count = key.match(attendance);
@@ -279,7 +297,8 @@ export const recorded: Interpreter = async (
     )
   )
     edits = 'date:' + key;
-  const remove = key.match(/^remove (?:interest )?(.+)$/)?.[1];
+  const remove =
+    key.match(/^remove (?:interest )?(.+)$/)?.[1] ?? key.match(/^(.+?) (?:bitte )?entfernen$/)?.[1];
   if (
     !edits &&
     remove &&

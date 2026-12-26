@@ -1,6 +1,6 @@
 import { type EventDraft, eventDraft, interests } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
-import type { PlaceResolution } from '@happykid/shared/geography';
+import type { PlaceResolution, SearchLocation } from '@happykid/shared/geography';
 import {
   comparisonIntent,
   type PlanningIssue,
@@ -10,6 +10,7 @@ import {
 
 import { dateRefinement } from './planning/calendar.js';
 import { editStrength, excluded, offerQuestion, permitsEdit } from './planning/intent.js';
+import { evidence } from './planning/language.js';
 import {
   containsQuote,
   type Interpreter,
@@ -106,7 +107,7 @@ const blockers: Partial<Record<Observation['field'], PlanningIssue>> = {
  */
 export async function interpret(
   q: PlanRequest,
-  lookup: (query: string) => Promise<PlaceResolution>,
+  lookup: (query: string, widerThan?: SearchLocation) => Promise<PlaceResolution>,
   provider: Interpreter = recorded,
   today = '2027-04-01',
   report?: (field: Observation['field'], reason: RejectionReason) => void,
@@ -153,23 +154,22 @@ export async function interpret(
   // The provider may quote just the value. Check the original turn for a tentative
   // question after a conversational lead-in, without matching words inside a title.
   const hypothetical =
-    /(?:^|[,.!?;:] *)(?:(?:and|but|or|so) )?(?:what if|how about|what about)\b/.test(message);
-  const tentative =
-    dateEdit?.confirm || hypothetical || /^(?:maybe|perhaps|possibly|vielleicht)\b/.test(message);
-  // A named destination and a widen action can describe the same request.
-  const citywide =
-    /^(?:(?:maybe|perhaps|possibly|please) )?(?:widen|expand|broaden) (?:(?:the |our )?search )?to (?:the whole of |all of |the whole )?bonn(?: area)?$/.test(
+    /(?:^|[,.!?;:] *)(?:(?:and|but|or|so|und|aber) )?(?:what if|how about|what about|was wäre wenn|wie wäre es)\b/.test(
       message,
     );
-  if (
-    citywide &&
-    !tentative &&
-    q.conversationVersion &&
-    q.actions?.includes('widen') &&
-    c.locationPreference !== 'required' &&
-    !q.pendingQuestion
-  )
-    return { ...r, action: 'widen' };
+  const tentative =
+    dateEdit?.confirm || hypothetical || /^(?:maybe|perhaps|possibly)\b/.test(evidence(message));
+  // A named destination and a widen action can describe the same request.
+  const namedExpansion = q.message
+    .trim()
+    .match(
+      /^(?:(?:maybe|perhaps|possibly|please|bitte|vielleicht) )?(?:(?:widen|expand|broaden) (?:(?:the |our )?search )?to (?:the whole of |all of |the whole )?|(?:suche (?:erweitern )?auf |erweitere die suche auf |suche in ganz )(?:ganz )?)([\p{L}\d -]+?)(?: erweitern)?[.?!]*$/iu,
+    )?.[1];
+  const destination =
+    namedExpansion &&
+    !/\b(and|und|oder|or|but|aber|nicht|not|für|for|with|mit|am|on)\b/i.test(namedExpansion)
+      ? namedExpansion
+      : undefined;
 
   const unrelated = (field: Observation['field']): boolean => {
     switch (field) {
@@ -242,11 +242,11 @@ export async function interpret(
   const extracted = observations.parse(
     dateEdit
       ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
-      : citywide
-        ? [{ field: 'location', value: 'Bonn', quote: q.message, strength: 'preferred' }]
+      : destination
+        ? [{ field: 'location', value: destination, quote: q.message, strength: 'preferred' }]
         : (directEdits ?? (await provider(q, reject, today))),
   );
-  const fact = offerQuestion(message);
+  const fact = offerQuestion(evidence(message));
   if (
     fact &&
     q.conversationVersion &&
@@ -271,10 +271,13 @@ export async function interpret(
       pendingQuestion: q.pendingQuestion,
     };
   }
-  const access = /\b(?:wheelchair|step[- ]free) (?:access|accessible|entry)\b/.test(message);
+  const access =
+    /\b(?:(?:wheelchair|step[- ]free) (?:access|accessible|entry)|barrierefrei\w*|rollstuhl\w*)\b/.test(
+      message,
+    );
   if (access) {
     questions.add('I cannot verify wheelchair access. Please check with the venue.');
-    if (/\b(?:must|need|required|require|essential|only)\b/.test(message))
+    if (/\b(?:must|need|required|require|essential|only)\b/.test(evidence(message)))
       rejected.add('activities');
   }
   const candidates = extracted
@@ -290,7 +293,7 @@ export async function interpret(
         (edit.field === 'description' || edit.field === 'interest') &&
         problemSolving.test(edit.value) &&
         problemSolving.test(edit.quote) &&
-        !/\b(?:not|no|never|avoid|hate|dont|doesnt)\b/.test(message)
+        !/\b(?:not|no|never|avoid|hate|dont|doesnt)\b/.test(evidence(message))
       ) {
         return { ...edit, field: 'interest', value: 'puzzles' };
       }
@@ -313,7 +316,7 @@ export async function interpret(
         return false;
       if (
         field === 'unsupported' &&
-        /\b(invited|confirmed|children|kids)\b/.test(normalize(edit.quote)) &&
+        /\b(invited|confirmed|children|kids)\b/.test(evidence(normalize(edit.quote))) &&
         edit.strength !== 'required'
       ) {
         questions.add(prompts.children);
@@ -337,7 +340,7 @@ export async function interpret(
         questions.add('I cannot verify that condition. Please check with the venue.');
         if (
           edit.strength === 'required' &&
-          !/\b(food|cake|catering|snacks?|drinks?|meals?)\b/.test(normalize(edit.quote))
+          !/\b(food|cake|catering|snacks?|drinks?|meals?)\b/.test(evidence(normalize(edit.quote)))
         )
           rejected.add('activities');
         return false;
@@ -365,12 +368,23 @@ export async function interpret(
     return edit.field;
   };
   const namedLocation = candidates.some((edit): boolean => edit.field === 'location');
-  // A tentative widening needs an editable destination, just like “Maybe Bonn”.
-  if (tentative && q.conversationVersion && !namedLocation && q.actions?.includes('widen')) {
+  // A proposal needs the catalog label and ID. A committed widen uses the current search response.
+  let widerPlace: PlaceResolution | undefined;
+  if (
+    tentative &&
+    q.conversationVersion &&
+    !namedLocation &&
+    candidates.some((edit): boolean => edit.field === 'action' && edit.value === 'widen')
+  ) {
+    if (!q.actions?.includes('widen') || !c.location || c.locationPreference === 'required')
+      return unchanged(prompts.location);
+    widerPlace = await lookup('', c.location);
+    if (widerPlace.status !== 'resolved' || widerPlace.places[0].kind !== 'city')
+      return unchanged(prompts.location);
     for (const edit of candidates) {
       if (edit.field === 'action' && edit.value === 'widen') {
         edit.field = 'location';
-        edit.value = 'Bonn';
+        edit.value = widerPlace.places[0].label;
         edit.strength = 'preferred';
       }
     }
@@ -412,7 +426,7 @@ export async function interpret(
       questions.size ||
       !references.every((ref): boolean => containsQuote(comparison.quote, ref)) ||
       !/\b(compare|comparison|difference|which|cheaper|better|versus|vs)\b/.test(
-        normalize(comparison.quote),
+        evidence(normalize(comparison.quote)),
       )
     )
       return unchanged(prompts.compare);
@@ -511,7 +525,7 @@ export async function interpret(
         break;
       }
       case 'location': {
-        const loc = await lookup(v);
+        const loc = widerPlace ?? (await lookup(v));
         const intent =
           strength === 'required'
             ? 'required'
@@ -525,7 +539,7 @@ export async function interpret(
           notes.push(
             loc.places.length
               ? 'Choose ' + loc.places.map((p): string => p.label).join(' or ') + '.'
-              : 'Use a supported Bonn district, city or ZIP with its default distance.',
+              : 'That destination is outside current coverage. Please choose another city, district or ZIP.',
           );
           break;
         }

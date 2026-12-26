@@ -6,7 +6,7 @@ This specification replaces the optional trial proposal. A working live interpre
 
 ## 1. Outcome and scope
 
-An adult tester can describe a fictional birthday in unfamiliar English, correct it, refer to a visible activity and understand what changed. A model interprets the message. HappyKid validates proposed changes and uses the same deterministic search, evidence, pricing, recorded curator and fixture embeddings as the form.
+An adult tester can describe a fictional birthday in English, German or a mix of both, correct it, refer to a visible activity and understand what changed. A model interprets the message. HappyKid validates proposed changes and uses the same deterministic search, evidence, pricing, recorded curator and fixture embeddings as the form.
 
 Example with an established birthday plan, area and date:
 
@@ -32,7 +32,7 @@ Use loopback for local servers. Check the intended local application origin for 
 
 Keep the [planning prompt](../../apps/api/src/planning/prompt.ts) in an `md` tagged template. Prettier wraps Markdown at 100 columns. Reflow changes the prompt hash. Compare the compiled instructions and schema against the [Milestone 1 baseline](07-prompt-refactoring.md#milestone-1-verification).
 
-The six sections cover the interpreter's role, conversation continuity, evidence, participants, search criteria and structured actions. They support English messages with original place names and postal codes. Catalog coverage stays in the application. Continue to use fictional data only, including when testing unfamiliar locations. Fake transport verifies the request format. Testing extraction quality requires a separately authorized live run.
+The six sections cover the interpreter's role, conversation continuity, evidence, participants, search criteria and structured actions. They support English, German and mixed-language messages with original place names and postal codes. Replies and controls remain in English. Catalog coverage stays in the application. Continue to use fictional data only, including when testing unfamiliar locations. Fake transport verifies the request format. Testing extraction quality requires a separately authorized live run.
 
 Reuse `POST /api/plan` and the [Phase 07 observation contract](07-conversational-planning-assistant.md#one-planning-request). Use Node’s built-in `fetch` with the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create). No additional SDK, agent framework, tools, live curator, extra generation, provider-managed conversation or second search path.
 

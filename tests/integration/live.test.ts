@@ -300,7 +300,7 @@ test('live edits keep independent facts, clarify disputed values and resume once
       }),
     );
     const app = buildApp({
-      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '20' }, send),
+      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '40' }, send),
       check: async (): Promise<boolean> => true,
       sink: { write: (line): number => logs.push(line) },
     });
@@ -467,6 +467,53 @@ test('live edits keep independent facts, clarify disputed values and resume once
       expect(access.reply).toMatch(/wheelchair access/i);
       expect(access.searchRequested).toBe(false);
       expect(access.pendingQuestion?.kind).toBe('resolve');
+
+      Object.assign(criteria, { childCount: 4, adultCount: 1 });
+      edits = [edit('children', '6', 'sechs Kinder'), edit('adults', '2', 'zwei Erwachsene')];
+      expect((await turn('Sechs Kinder und zwei Erwachsene')).patch).toEqual({
+        childCount: 6,
+        adultCount: 2,
+      });
+      edits = [edit('children', '7', 'sieben Kinder'), edit('adults', '0', 'keine Erwachsenen')];
+      expect((await turn('Sieben Kinder and keine Erwachsenen')).patch).toEqual({
+        childCount: 7,
+        adultCount: 0,
+      });
+      edits = [edit('budget', '25.50@perChild', 'Höchstens 25,50 Euro pro Kind', 'required')];
+      expect((await turn('Höchstens 25,50 Euro pro Kind')).patch.budget).toEqual({
+        amountMinor: 2550,
+        basis: 'perChild',
+        strength: 'required',
+      });
+      edits = [edit('budget', '30@total', 'maximal 30 Euro pro Kind', 'required')];
+      expect((await turn('maximal 30 Euro pro Kind')).patch).toEqual({});
+      edits = [edit('start', '1530', 'um 15:30 Uhr'), edit('duration', '120', 'zwei Stunden')];
+      expect((await turn('um 15:30 Uhr für zwei Stunden')).patch).toMatchObject({
+        preferredTime: { value: { earliest: '15:30' } },
+        durationMinutes: { value: { min: 120 } },
+      });
+      edits = [edit('interest', 'Malen', 'Malen')];
+      expect((await turn('Sie mag Malen')).patch.interests).toContainEqual({
+        value: 'Malen',
+        strength: 'preferred',
+      });
+      edits = [edit('clear', 'interest:Malen', 'Malen bitte nicht entfernen')];
+      expect((await turn('Malen bitte nicht entfernen')).patch).toEqual({});
+      edits = [edit('clear', 'interest:Malen', 'Malen bitte entfernen')];
+      expect(
+        (await turn('Malen bitte entfernen')).patch.interests?.map((w): string => w.value),
+      ).not.toContain('Malen');
+      edits = [edit('interest', 'Klettern', 'Klettern')];
+      expect((await turn('Kein Klettern')).patch).toEqual({});
+      edits = [edit('food', 'outsideDrinks', 'eigene Getränke')];
+      expect((await turn('Wir möchten eigene Getränke mitbringen')).patch.food?.outsideDrinks).toBe(
+        'preferred',
+      );
+      edits = [edit('food', 'outsideCake', 'Kuchen')];
+      expect((await turn('Dürfen wir Kuchen mitbringen?')).question?.field).toBe('cake');
+      expect((await turn('Kein Kuchen')).patch).toEqual({});
+      edits = [edit('date', 'tomorrow', 'Morgen')];
+      expect((await turn('Lieber am Morgen')).patch).toEqual({});
     } finally {
       await app.close();
     }

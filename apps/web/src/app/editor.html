@@ -101,7 +101,7 @@
     @case ('location') {
       <label
         >City, district or ZIP<input
-          placeholder="Try Bonn or Beuel"
+          placeholder="Try {{ market.city }} or Beuel"
           [(ngModel)]="query"
           (input)="query = $any($event.target).value; lookup()"
       /></label>
@@ -114,7 +114,7 @@
       }
       @if (d.location && d.location.placeId === initial().draft.location?.placeId) {
         @if (canWiden()) {
-          <button (click)="expand.emit()">Widen to Bonn and surroundings</button>
+          <button (click)="expand.emit()">Widen to {{ market.city }} and surroundings</button>
         }
         @if (returnArea()) {
           <button (click)="back.emit()">Back to {{ returnArea()?.split(' and ')?.[0] }}</button>

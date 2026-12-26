@@ -1,10 +1,12 @@
 import type { EventDraft, Strength } from '@happykid/shared/criteria';
 import type { PlanResponse } from '@happykid/shared/planning';
 
+import { evidence } from './language.js';
 import { containsQuote, normalize, type Observation } from './recordings.js';
 
 const foodTerms: Record<string, RegExp> = {
-  bringOwnFood: /\b(?:own food|outside food|bring (?:some |our |the )?food|food from home)\b/,
+  bringOwnFood:
+    /\b(?:own food|outside food|food bring|bring (?:some |our |the )?food|food from home)\b/,
   outsideCake: /\bcakes?\b/,
   outsideMeals: /\b(meals?|lunch|dinner|pizza)\b/,
   outsideSnacks: /\bsnacks?\b/,
@@ -51,12 +53,25 @@ function clearTarget(value: string, text: string): boolean {
  * @returns Whether the evidence permits applying this observation.
  */
 export function permitsEdit(edit: Observation, message: string): boolean {
-  const text = normalize(edit.quote);
+  const original = normalize(edit.quote);
+  const text = evidence(original);
+  const rawMessage = message;
+  message = evidence(message);
   const { field, value } = edit;
   if (field === 'clear') {
     if (/\b(?:dont|do not|never|cannot|cant)\s+(?:remove|clear|forget|drop|cancel)\b/.test(message))
       return false;
-    const removal = text.match(
+    if (/\b(?:nicht|niemals|kein\w*)\b/.test(rawMessage)) return false;
+    const german = original.match(
+      /^(?:bitte )?(?:entferne|lösche|streiche) (.+)$|^(.+?) (?:bitte )?(?:entfernen|löschen|streichen)$/,
+    );
+    if (german) {
+      const target =
+        (german[1] ?? german[2] ?? '').split(/\b(?:aber|behalten|behalte|stattdessen)\b|[.;]/)[0] ??
+        '';
+      return clearTarget(value, value.startsWith('interest:') ? target : evidence(target));
+    }
+    const removal = (value.startsWith('interest:') ? original : text).match(
       /\b(?:remove|clear|forget|drop|without|cancel|instead of|no longer (?:need|want)|dont (?:need|want))\b(.+)/,
     );
     const target = removal?.[1]?.split(/\b(?:but|keep|retain|leave|add|preserve)\b|[.;]/)[0];
@@ -67,12 +82,16 @@ export function permitsEdit(edit: Observation, message: string): boolean {
       /\b(?:find|search|show|look|suggest|recommend)\b/.test(text) &&
       !/\b(?:dont|do not|never)\b/.test(message)
     );
-  if (field === 'food')
-    return (
-      Object.hasOwn(foodTerms, value) &&
-      !!foodTerms[value]?.test(text) &&
-      !/\b(?:no|never|avoid|dont|not)\b/.test(text)
-    );
+  if (field === 'food') {
+    const term = Object.hasOwn(foodTerms, value) ? foodTerms[value] : undefined;
+    if (!term?.test(text)) return false;
+    // A provider can quote just the item and leave out the parent's negation.
+    return !message
+      .split(/[,;.!?]|\b(?:and|but|aber)\b/)
+      .some(
+        (part): boolean => term.test(part) && /\b(?:no|never|avoid|dont|not|without)\b/.test(part),
+      );
+  }
   if (field === 'location' || (field === 'action' && value === 'widen')) {
     if (
       /\b(?:dont|do not|never|not|avoid) (?:want to |please )?(?:widen|expand|broaden|search|move|change|switch)\b|\b(?:what happens|how many|would there|should we|why)\b/.test(
@@ -82,11 +101,22 @@ export function permitsEdit(edit: Observation, message: string): boolean {
       return false;
     if (field === 'location')
       return (
+        !/\b(?:nicht|niemals) (?:in |nach |auf )?$/.test(
+          rawMessage.split(normalize(value))[0] ?? '',
+        ) &&
+        !/\b(?:nicht|niemals) (?:erweitern|ausweiten|vergrößern)\b/.test(rawMessage) &&
         containsQuote(edit.quote, value) &&
-        !/\b(?:not|except|avoid) (?:in )?$/.test(message.split(normalize(value))[0] ?? '')
+        !/\b(?:not|except|avoid) (?:in )?$/.test(rawMessage.split(normalize(value))[0] ?? '')
       );
   }
-  if (field === 'action' && value === 'widen')
+  if (field === 'action' && value === 'widen') {
+    if (/\b(?:nicht|niemals|kein\w*)\b/.test(rawMessage)) return false;
+    if (
+      /^(?:bitte |vielleicht )?(?:(?:die )?suche |suchgebiet )?(?:bitte )?(?:erweitern|ausweiten|vergrößern|erweitere(?: die suche)?)$/.test(
+        rawMessage,
+      )
+    )
+      return true;
     return (
       /\b(widen|whole|surroundings|broader|expand|elsewhere)\b/.test(text) &&
       /^(?:(?:please|lets|yes|maybe|perhaps|possibly|and|what if|how about|can we|could we|can you|could you)[, ]+){0,3}(?:widen|expand|broaden|search|try|look|include|go)\b/.test(
@@ -94,6 +124,7 @@ export function permitsEdit(edit: Observation, message: string): boolean {
       ) &&
       !/\b(no|not|never|dont)\b/.test(text)
     );
+  }
   return true;
 }
 
@@ -134,10 +165,11 @@ export function offerQuestion(
  */
 export function excluded(edit: Observation, message: string): boolean {
   if (!['interest', 'description', 'unsupported'].includes(edit.field)) return false;
-  const negative = /\b(?:no|not|never|avoid|hate|dont|doesnt|kein(?:e|en|em|er|es)?)\b/;
+  const negative =
+    /\b(?:no|not|never|avoid|hate|dont|doesnt|nicht|niemals|ohne|vermeiden|kein(?:e|en|em|er|es)?)\b/;
   const value = normalize(edit.value || edit.quote);
   return message
-    .split(/[,;.!?]|\b(?:and|but)\b/)
+    .split(/[,;.!?]|\b(?:and|but|und|aber)\b/)
     .some((part): boolean => negative.test(part) && containsQuote(part, value));
 }
 
@@ -148,7 +180,7 @@ export function excluded(edit: Observation, message: string): boolean {
  * @returns The priority supported by the request and previous plan.
  */
 export function editStrength(draft: EventDraft, edit: Observation): Strength {
-  const text = normalize(edit.quote);
+  const text = evidence(normalize(edit.quote));
   if (
     /\b(?:prefer|preferably|flexible|no longer required|instead of required|only a preference|not a must)\b/.test(
       text,

@@ -1,4 +1,4 @@
-import { placeResolution } from '@happykid/shared/geography';
+import { placeResolution, type SearchLocation } from '@happykid/shared/geography';
 import type pg from 'pg';
 
 import { fixturePrefix } from '../catalog/fixtures.js';
@@ -14,11 +14,13 @@ export type Database = pg.Pool | pg.PoolClient;
  *
  * @param db - Database query service.
  * @param query - Destination entered by the parent.
+ * @param widerThan - Resolve the market city for this active local search instead of matching text.
  * @returns Resolution and matching places.
  */
 export async function lookupPlaces(
   db: Database,
   query: string,
+  widerThan?: SearchLocation,
 ): Promise<import('@happykid/shared/geography').PlaceResolution> {
   const { rows } = await db.query<LookupPlace>(
     `
@@ -32,6 +34,18 @@ export async function lookupPlaces(
   );
   for (const row of rows) {
     if (row.parentLabel == null) delete row.parentLabel;
+  }
+  if (widerThan) {
+    const origin = rows.find(
+      (place): boolean => place.placeId === widerThan.placeId && place.kind === widerThan.kind,
+    );
+    const city = rows.find((place): boolean => place.placeId === cityId && place.kind === 'city');
+    if (!origin || origin.kind === 'city' || !city)
+      return { status: 'unknown', reason: 'unknown_place', places: [] };
+    return {
+      status: 'resolved',
+      places: [{ kind: 'city', placeId: city.placeId, label: city.label }],
+    };
   }
   return placeResolution.parse(resolvePlace(query, rows));
 }

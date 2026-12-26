@@ -7,6 +7,7 @@ import { metrics } from '@opentelemetry/api';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
+import { evidence } from './language.js';
 import { planningPrompt } from './prompt.js';
 import {
   containsQuote,
@@ -59,7 +60,8 @@ export class PlanningFailure extends Error {
 // An observed quote is necessary but insufficient for numerical or binding edits.
 function supported(edit: Observations[number], birthday: boolean, message = edit.quote): boolean {
   const { quote, field, value } = edit;
-  const text = normalize(quote);
+  const original = normalize(quote);
+  const text = evidence(original);
   if (!text) return false;
   const words =
     'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
@@ -116,6 +118,8 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
       )
     );
   if (field === 'start') {
+    const clock = numbers.match(/\b(\d{1,2})(?:[:.](\d\d))?\s*uhr\b/);
+    if (clock) return value === defined(clock[1]).padStart(2, '0') + (clock[2] ?? '00');
     const m = numbers.match(/\b(\d{1,2})(?::?(\d\d))?\s*(am|pm)?\b/);
     if (!m) return false;
     const hour = m[3] ? (Number(m[1]) % 12) + (m[3] === 'pm' ? 12 : 0) : Number(m[1]);
@@ -169,13 +173,19 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
     );
   if (field === 'location') return containsQuote(quote, value);
   if (field === 'date') {
+    if (original.includes('morgen') && /\bam morgen\b/.test(normalize(message))) return false;
+    if (original === normalize(value)) return true;
+    if (/^\d{4}-\d\d-\d\d$/.test(value) && /^\d{1,2}\.\s*\d{1,2}\.\s*\d{4}$/.test(original)) {
+      edit.value = original;
+      return true;
+    }
     const relative = text.match(/\b(today|tomorrow|this sunday)\b/g);
     if (relative?.length === 1 && !/\b(or|not|after|before)\b/.test(text)) {
       edit.value = defined(relative[0]);
       return true;
     }
     if (relative) return false;
-    if (!/^\d{4}-\d\d-\d\d$/.test(value)) return text.includes(normalize(value));
+    if (!/^\d{4}-\d\d-\d\d$/.test(value)) return original.includes(normalize(value));
     if (/\b\d{1,2}\/\d{1,2}\b/.test(text)) return false;
     const [year, month, day] = value.split('-').map(Number);
     return (
@@ -202,7 +212,7 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
   if (field === 'interest' || field === 'description')
     return (
       !/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(text) &&
-      (!/\b(boys|girls|daughter|son)\b/.test(text) || text.includes(value.toLowerCase()))
+      (!/\b(boys|girls|daughter|son)\b/.test(text) || original.includes(value.toLowerCase()))
     );
   if (field === 'clear')
     return /\b(remove|forget|clear|without|drop|cancel|no|instead|enough|not|dont)\b/.test(text);
@@ -489,7 +499,7 @@ export function planningProvider(
           o.strength === 'required' &&
           o.field !== 'food' &&
           !/\b(must|require[d]?|only|need|at most|never more|cannot|exactly|maximum|max|limit|cap|no more|essential|have to|under|up to)\b/.test(
-            normalize(o.quote),
+            evidence(normalize(o.quote)),
           )
         )
           reason = 'priority_mismatch';

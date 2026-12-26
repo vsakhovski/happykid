@@ -17,6 +17,7 @@ import {
   placeResolution,
 } from '@happykid/shared/geography';
 
+import { market } from './content';
 import {
   type Badge,
   badges,
@@ -47,6 +48,7 @@ export interface Selection {
  */
 @Component({ selector: 'hk-editor', imports: [FormsModule], templateUrl: './editor.html' })
 export class Editor implements OnDestroy, OnInit {
+  readonly market = market;
   initial = input.required<Selection>();
   start = input<Group>();
   canWiden = input(false);
@@ -261,7 +263,7 @@ export class Editor implements OnDestroy, OnInit {
           this.choices.set(r.places);
           this.status.set(
             r.status === 'unknown'
-              ? 'Outside demo coverage. Try Bonn or a district.'
+              ? 'Outside demo coverage. Try ' + market.city + ' or a district.'
               : 'Select the event location',
           );
         }

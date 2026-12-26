@@ -1,8 +1,8 @@
 # Phase 07 follow-up · Planning prompt refactoring
 
-**Status** Approved · 2026-12-26 · Milestones 1 and 2 complete and verified offline
+**Status** Approved · 2026-12-26 · Milestones 1–3 complete and verified offline
 
-**Implementation scope** Milestones 1 and 2. German input remains a separate milestone. Paid evaluation requires explicit authorization and spending limits.
+**Implementation scope** Milestones 1–3. Paid evaluation requires explicit authorization and spending limits.
 
 ## Objective and dependencies
 
@@ -63,6 +63,7 @@ Measure the compiled, trimmed instructions and the JSON serialization of `planni
 | Before review      | `925d658d7395` | `80eada7685f2` | `7312d0584591` |       4,418 |   655 |          100 |
 | Milestone 1        | `8c8d0d2d0c27` | `80eada7685f2` | `2398cb7bb105` |       4,506 |   668 |          100 |
 | Milestone 2        | `51f08a8ac43e` | `80eada7685f2` | `0efee67c9a9e` |       4,605 |   681 |          100 |
+| Milestone 3        | `d3f1c5e4c30e` | `80eada7685f2` | `6656b2e6a714` |       4,929 |   726 |          100 |
 
 The configured development model was `gpt-6-luna` with input and output limits of 8,192 and 2,400. The fake transport uses `mock` with limits of 8,192 and 1,000. Both use a 30-second deadline, strict structured output and `store: false`. These settings describe the baseline only. No live call is authorized.
 
@@ -99,14 +100,14 @@ Expected outcomes defined before editing the prompt use simulated observations a
 
 ## Milestone 3 · Verify German and mixed-language input
 
-**Separate approval** Enable German interpretation and compatible validation together. Keep English replies, Germany-local dates, EUR and the existing catalog coverage.
+**Approved and implemented · 2026-12-26** Enable German interpretation and compatible validation together. Keep English replies, Germany-local dates, EUR and the existing catalog coverage.
 
 **Files** The prompt, interpreter and validation files above, [calendar.ts](../../apps/api/src/planning/calendar.ts), [geographic lookup](../../apps/api/src/geography/lookup.ts) and [conversation tests](../../tests/evaluations/conversations.test.ts). Review location labels and widening in [app.ts](../../apps/web/src/app/app.ts).
 
-- [ ] Keep numeric bounds, arithmetic, schema checks and allowed actions language-independent. Add focused safeguards for negation, mandatory wording, removals and consent. Avoid duplicating the full language interpreter with regular expressions.
-- [ ] Preserve quotes and user wording. Handle German number words, decimal commas, times, relative dates and budget units. Resolve dates against the injected Europe/Berlin clock and selected date where appropriate.
-- [ ] Resolve unnamed widening against the active search target. Preserve named destinations and postal codes. Explain unavailable coverage without substituting Bonn. Keep actual multi-city catalog expansion separate.
-- [ ] Run paired English, German and mixed-language scenarios, including follow-up turns. Check equivalent meaning and actions while allowing original-language text to differ.
+- [x] Keep numeric bounds, arithmetic, schema checks and allowed actions language-independent. Add focused safeguards for negation, mandatory wording, removals and consent. Avoid duplicating the full language interpreter with regular expressions.
+- [x] Preserve quotes and user wording. Handle German number words, decimal commas, times, relative dates and budget units. Resolve dates against the injected Europe/Berlin clock and selected date where appropriate.
+- [x] Resolve unnamed widening against the active search target. Preserve named destinations and postal codes. Explain unavailable coverage without substituting Bonn. Keep actual multi-city catalog expansion separate.
+- [x] Run paired English, German and mixed-language scenarios, including follow-up turns. Check equivalent meaning and actions while allowing original-language text to differ.
 
 | English                                     | German                                        | Expected behavior                                      |
 | ------------------------------------------- | --------------------------------------------- | ------------------------------------------------------ |
@@ -119,6 +120,10 @@ Expected outcomes defined before editing the prompt use simulated observations a
 | We live in Düsseldorf but celebrate in Köln | Wir wohnen in Düsseldorf, feiern aber in Köln | Resolve Köln or report the coverage gap.               |
 
 **Exit checks** Paired cases agree on counts, units, priority, confirmations, actions and search counts. No silent loss of unsupported locations or binding conditions. Report German readiness separately from the English baseline.
+
+**Implementation** The extra 45 prompt words cover language switching, verbatim evidence and removal word order. [Local vocabulary](../../apps/api/src/planning/language.ts) feeds existing checks, including number words up to twenty. Quotes and place lookups use the original wording. Tentative widening validates the current district or ZIP against the catalog and proposes the market city. Confirmed widening uses the active search target.
+
+**Offline verification** The English baseline remains intact. Paired scenarios exercise German and mixed-language changes, tentative dates, removals, widening and unsupported destinations. Fake provider observations exercise decimal EUR, per-child caps, zero adults, clock times, durations, negation and questions. The demo supports recorded phrases and local shortcuts. Free-form German extraction quality remains unmeasured pending separately authorized live evaluation.
 
 ## Milestone 4 · Controlled evaluation
 

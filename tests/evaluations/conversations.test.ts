@@ -7,6 +7,7 @@ import { buildApp } from '../../apps/api/src/app.js';
 import { readFixtures } from '../../apps/api/src/catalog/fixtures.js';
 import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
 import { createGeography } from '../../apps/api/src/geography/index.js';
+import { interpret } from '../../apps/api/src/planning.js';
 import { createSearch } from '../../apps/api/src/search/index.js';
 import { withCatalog } from '../integration/catalog-db.js';
 
@@ -325,3 +326,110 @@ test(
     }),
   60000,
 );
+test.each([
+  [
+    'Six children and two adults',
+    'Sechs Kinder und zwei Erwachsene',
+    'Six children und zwei Erwachsene',
+    { childCount: 6, adultCount: 2 },
+  ],
+  [
+    'Maximum €25 per child',
+    'Höchstens 25 Euro pro Kind',
+    'Höchstens 25 Euro per child',
+    { budget: { amountMinor: 2500, basis: 'perChild', strength: 'required' } },
+  ],
+  [
+    'We want to bring our own cake',
+    'Wir möchten unseren eigenen Kuchen mitbringen',
+    'Wir möchten unseren eigenen Kuchen mitbringen',
+    { food: { outsideCake: 'preferred' } },
+  ],
+  ['No climbing', 'Kein Klettern', 'Kein Klettern', {}],
+] as const)('preserves the meaning of %s', async (en, de, mixed, expected): Promise<void> => {
+  for (const message of new Set([en, de, mixed])) {
+    const q: PlanRequest = {
+      message,
+      revision: 1,
+      hasCurrentResults: true,
+      conversationVersion: 2,
+      criteria: eventDraft.parse({
+        occasion: 'birthday',
+        date: '2027-05-01',
+        location: { kind: 'city', placeId: 'test:city' },
+      }),
+    };
+    const r = await interpret(q, async (): Promise<never> => {
+      throw Error('Unexpected lookup');
+    });
+    expect(r.patch).toEqual(expected);
+    expect(r.searchRequested).toBe(!!Object.keys(expected).length);
+    if (!r.searchRequested) expect(r.reply).toContain('exclusion');
+  }
+});
+test('paired follow-ups use local dates, exact interests and catalog widening', (): Promise<void> =>
+  withCatalog(async (db): Promise<void> => {
+    await restoreCatalog(db, await readFixtures());
+    const geography = createGeography(db, { DEFAULT_POSTAL_RADIUS_KM: 10 });
+    for (const german of [false, true]) {
+      let criteria = eventDraft.parse({
+        occasion: 'birthday',
+        date: '2027-05-03',
+        location: { kind: 'district', placeId: 'fixture:bonn:beuel' },
+        interests: [{ value: german ? 'Malen' : 'painting' }, { value: 'Origami' }],
+      });
+      const queries: string[] = [];
+      const turn = async (message: string): Promise<ReturnType<typeof planResponse.parse>> => {
+        const reply = planResponse.parse(
+          await interpret(
+            {
+              message,
+              criteria,
+              revision: 1,
+              hasCurrentResults: true,
+              conversationVersion: 2,
+              actions: ['widen'],
+            },
+            (query, origin): ReturnType<typeof geography.lookup> => {
+              queries.push(query);
+              return geography.lookup(query, undefined, origin);
+            },
+            undefined,
+            '2027-04-01',
+          ),
+        );
+        criteria = eventDraft.parse({ ...criteria, ...reply.patch });
+        return reply;
+      };
+      expect(
+        await turn(german ? 'Vielleicht nächsten Samstag' : 'Maybe next Saturday'),
+      ).toMatchObject({ proposal: { date: '2027-04-03' }, searchRequested: false });
+      expect(await turn(german ? 'Am nächsten Tag' : 'The next day')).toMatchObject({
+        patch: { date: '2027-05-04' },
+        searchRequested: true,
+      });
+      const removed = await turn(german ? 'Malen bitte entfernen' : 'Remove painting');
+      expect(removed.patch.interests).toEqual([{ value: 'Origami', strength: 'preferred' }]);
+      expect(removed.searchRequested).toBe(true);
+      expect(await turn(german ? 'Vielleicht Suche erweitern' : 'Maybe widen')).toMatchObject({
+        proposal: { location: { placeId: 'fixture:bonn:city' } },
+        searchRequested: false,
+      });
+      expect((await turn(german ? 'Suche erweitern' : 'Widen')).action).toBe('widen');
+      const postal = await turn(german ? 'Suche auf 01067 erweitern' : 'Widen search to 01067');
+      expect(postal.patch).toEqual({});
+      expect(queries.at(-1)).toBe('01067');
+      expect(postal.action).toBeUndefined();
+      expect(postal.searchRequested).toBe(false);
+      expect(postal.reply).toContain('outside current coverage');
+      const outside = await turn(
+        german
+          ? 'Wir wohnen in Düsseldorf, feiern aber in Köln'
+          : 'We live in Düsseldorf but celebrate in Köln',
+      );
+      expect(outside.patch).toEqual({});
+      expect(queries.at(-1)).toBe('Köln');
+      expect(outside.searchRequested).toBe(false);
+      expect(outside.reply).toContain('outside current coverage');
+    }
+  }));

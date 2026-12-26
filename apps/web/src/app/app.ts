@@ -23,7 +23,7 @@ import type { SearchCard, SearchRequest, SearchResult } from '@happykid/shared/s
 
 import { Card } from './cards';
 import { Comparison } from './comparison';
-import { messages } from './content';
+import { market, messages } from './content';
 import { Editor, type Selection } from './editor';
 import { Enquiry } from './enquiry';
 import { labels, priceText, resolveCard, slotText } from './offer-presentation';
@@ -101,6 +101,7 @@ interface Turn {
   templateUrl: './app.html',
 })
 export class App implements OnInit, OnDestroy {
+  readonly market = market;
   @ViewChild(Editor) editor?: Editor;
   editorKey(e: KeyboardEvent): void {
     if (e.key === 'Enter' && !e.isComposing && e.target instanceof HTMLInputElement) {
@@ -636,7 +637,7 @@ export class App implements OnInit, OnDestroy {
       const draft = eventDraft.parse({ ...this.d, ...(r.proposal ?? r.patch) });
       const widening = r.action === 'widen' && this.result()?.wideningTarget;
       const area = widening
-        ? 'Bonn and surroundings'
+        ? market.city + ' and surroundings'
         : r.place
           ? areaLabel(r.place, radius)
           : this.area;
@@ -678,7 +679,11 @@ export class App implements OnInit, OnDestroy {
       if (changed) {
         const saved = this.snapshot();
         this.change({ draft, area }, false);
-        if (widening) this.origin = saved.before;
+        if (
+          widening ||
+          (r.place?.kind === 'city' && r.place.placeId === this.result()?.wideningTarget?.placeId)
+        )
+          this.origin = saved.before;
         if (this.replacedPreferences(saved.before) >= 2) this.undo.set(saved);
       }
       this.busy.set('');
@@ -744,7 +749,7 @@ export class App implements OnInit, OnDestroy {
     const old = this.selection;
     this.change({
       draft: { ...this.d, location: target, locationPreference: null },
-      area: 'Bonn and surroundings',
+      area: market.city + ' and surroundings',
     });
     this.origin = old;
   }
@@ -818,7 +823,7 @@ export class App implements OnInit, OnDestroy {
           ? changes.join(' · ') || 'Same criteria'
           : 'First search · ' + day(req.criteria.date);
         const scope =
-          r.area.mode === 'metroWide' ? 'Bonn and surroundings' : this.area.split(' and ')[0];
+          r.area.mode === 'metroWide' ? areaLabel(r.area.place, 0) : this.area.split(' and ')[0];
         const message = r.emptySearch
           ? 'No matching activities in ' + scope
           : !r.eligibleVenueCount && r.needsConfirmation.length

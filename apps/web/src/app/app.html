@@ -65,7 +65,7 @@
     </svg>
     <div>
       <h2>Let’s plan something<br />they’ll remember!</h2>
-      <p>Find a birthday or group activity around Bonn.</p>
+      <p>Find a birthday or group activity around {{ market.city }}.</p>
       <button class="primary" (click)="change({ draft: { ...d, occasion: 'birthday' }, area })">
         Birthday
       </button>
@@ -134,7 +134,7 @@
             }
             @if (empty.wider && !r.widening) {
               <p>
-                Searching Bonn and surroundings adds no exact matches.
+                Searching {{ market.city }} and surroundings adds no exact matches.
                 @if (empty.wider.uncertain || empty.wider.alternatives) {
                   @if (empty.wider.uncertain) {
                     {{ empty.wider.uncertain }}
@@ -240,7 +240,8 @@
               @if (offer) {
                 <p>
                   {{ offer.additionalVenueCount }} more
-                  {{ offer.additionalVenueCount === 1 ? 'venue matches' : 'venues match' }} in Bonn
+                  {{ offer.additionalVenueCount === 1 ? 'venue matches' : 'venues match' }} in
+                  {{ market.city }}
                   and surroundings with the same date and group.
                   @if (offer.unmet.length) {
                     Some important wishes have no confirmed local match.
@@ -248,7 +249,7 @@
                 </p>
               }
               <button [class.primary]="!!offer" (click)="widen()">
-                Widen to Bonn and surroundings
+                Widen to {{ market.city }} and surroundings
               </button>
               @if (offer) {
                 <button (click)="dismissed = true">Keep {{ area.split(' and ')[0] }}</button>

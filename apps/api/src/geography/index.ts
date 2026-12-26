@@ -1,4 +1,4 @@
-import type { PlaceResolution } from '@happykid/shared/geography';
+import type { PlaceResolution, SearchLocation } from '@happykid/shared/geography';
 import { context, metrics, type Span, SpanStatusCode, trace } from '@opentelemetry/api';
 
 import type { config } from '../config.js';
@@ -16,7 +16,11 @@ export function createGeography(
   db: Database,
   settings: Pick<ReturnType<typeof config>, 'DEFAULT_POSTAL_RADIUS_KM'>,
 ): {
-  lookup: (query: string, parent?: Span) => ReturnType<typeof lookupPlaces>;
+  lookup: (
+    query: string,
+    parent?: Span,
+    widerThan?: SearchLocation,
+  ) => ReturnType<typeof lookupPlaces>;
   candidates: (criteria: unknown, parent?: Span) => ReturnType<typeof geographicCandidates>;
 } {
   const tracer = trace.getTracer('happykid-api');
@@ -67,11 +71,12 @@ export function createGeography(
     lookup: (
       query: string,
       parent?: Span,
+      widerThan?: SearchLocation,
     ): Promise<import('@happykid/shared/geography').PlaceResolution> =>
       observe(
         'lookup',
         (): Promise<import('@happykid/shared/geography').PlaceResolution> =>
-          lookupPlaces(db, query),
+          lookupPlaces(db, query, widerThan),
         parent,
       ),
     candidates: (criteria: unknown, parent?: Span): Promise<GeographicResult> =>

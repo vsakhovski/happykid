@@ -1,3 +1,5 @@
+import { evidence } from './language.js';
+
 const months =
   'january february march april may june july august september october november december'.split(
     ' ',
@@ -16,8 +18,16 @@ export function dateRefinement(
   current: string | null,
   today: string,
 ): { value: string; confirm: boolean } | undefined {
-  const target = message
+  const target = evidence(message)
     .replace(/^(?:maybe|perhaps|possibly|what if|how about|what about) /, '')
+    .replace(/^please /, '')
+    .replace(/^(?:verschiebe|ändere) (?:den termin|das datum|die feier) (?:auf )?/, '')
+    .replace(/^(?:am |for )(?!tomorrow$)/, '')
+    .replace(/^übermorgen$/, 'in 2 days')
+    .replace(/^day danach$/, 'next day')
+    .replace(/^day davor$/, 'previous day')
+    .replace(/^(?:(?:in )?der )?next week am /, 'next week on ')
+    .replace(/^(\d{1,2})\. +/, '$1 ')
     .replace(
       /^(?:(?:can|could|would) (?:you|we) )?(?:please )?(?:change|move|switch|reschedule|set|shift) (?:(?:the |our )?(?:(?:event|party|birthday) )?(?:date|event|party|birthday|it) )?(?:to |for |on )?/,
       '',

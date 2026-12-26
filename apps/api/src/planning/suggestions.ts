@@ -1,6 +1,7 @@
 import type { Suggestions } from '@happykid/shared/planning';
 
 import { weekdays } from './calendar.js';
+import { evidence } from './language.js';
 import { normalize } from './recordings.js';
 
 function numbered(message: string): string {
@@ -8,7 +9,7 @@ function numbered(message: string): string {
     'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
       ' ',
     );
-  return normalize(message).replace(/\b[a-z]+\b/g, (word): string =>
+  return evidence(normalize(message)).replace(/\b[a-z]+\b/g, (word): string =>
     words.includes(word) ? String(words.indexOf(word)) : word,
   );
 }

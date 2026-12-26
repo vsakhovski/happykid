@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { live, readiness } from '@happykid/shared';
 import { defined } from '@happykid/shared/defined';
-import { placeQuery, type PlaceResolution } from '@happykid/shared/geography';
+import { placeQuery, type PlaceResolution, type SearchLocation } from '@happykid/shared/geography';
 import { planRequest, planResponse } from '@happykid/shared/planning';
 import { searchRequest } from '@happykid/shared/search';
 import { context, metrics, type Span, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
@@ -30,7 +30,7 @@ type Options = {
   radius?: number;
   search?: ReturnType<typeof createSearch>;
   check: (logger: FastifyRequest['log']) => Promise<boolean>;
-  lookup?: (query: string, parent?: Span) => Promise<PlaceResolution>;
+  lookup?: (query: string, parent?: Span, widerThan?: SearchLocation) => Promise<PlaceResolution>;
   level?: string;
   sink?: { write: (message: string) => void };
 };
@@ -143,9 +143,9 @@ export function buildApp({
         return planResponse.parse(
           await interpret(
             parsed.data,
-            (query): Promise<import('@happykid/shared/geography').PlaceResolution> =>
+            (query, widerThan): Promise<import('@happykid/shared/geography').PlaceResolution> =>
               lookup
-                ? lookup(query, spans.get(request))
+                ? lookup(query, spans.get(request), widerThan)
                 : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
             planning?.interpret,
             today?.(),
