@@ -16,6 +16,7 @@ import {
   observations,
   type RejectionReason,
 } from './recordings.js';
+import { attendanceTotal } from './suggestions.js';
 
 const hints = {
   configuration_invalid:
@@ -134,16 +135,10 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
       return false;
     if (/\b(maybe|roughly|probably|approximately|about|between|or)\b/.test(text)) return false;
     // Check an inferred total without rewriting it. A short quote can omit a sibling.
-    if (field === 'children' && birthday) {
-      const invited = numbers.match(/\b(\d+) (?:invited )?(?:friends?|classmates?)\b/);
-      const explicit = numbers.match(/\b(\d+) (?:children|kids?)\b/);
-      if (explicit) return Number(value) === Number(explicit[1]);
-      if (invited) {
-        const siblings = normalize(message).matchAll(
-          /\b(?:and|plus|with) (?:a |an |her |his |our |one |1 )?(?:(?:smaller|little|younger|older|big|baby) )*(?:sister|brother|sibling)\b/g,
-        );
-        return Number(value) === 1 + Number(invited[1]) + [...siblings].length;
-      }
+    if (field === 'children') {
+      const expected = attendanceTotal(message, birthday);
+      if (expected !== undefined)
+        return expected === Number(value) && /\b(children|kids?|friends?|classmates?)\b/.test(text);
     }
     if (
       field === 'adults' &&
@@ -382,7 +377,17 @@ export function planningProvider(
           adultPlan: q.criteria.adultPlan?.value,
           preferredTime: q.criteria.preferredTime?.value,
           durationMinutes: q.criteria.durationMinutes?.value,
-          pending: q.pendingQuestion,
+          pending:
+            q.pendingQuestion?.kind === 'resolve'
+              ? {
+                  kind: q.pendingQuestion.kind,
+                  missing: q.pendingQuestion.missing,
+                  intent: q.pendingQuestion.intent,
+                  places: q.pendingQuestion.places?.map(({ label, parentLabel }): string =>
+                    [label, parentLabel].filter(Boolean).join(', '),
+                  ),
+                }
+              : q.pendingQuestion,
           actions: q.actions,
           message: q.message,
         }),
@@ -466,7 +471,13 @@ export function planningProvider(
         throw Error('invalid response');
       const { edits: result } = planningOutput.parse(JSON.parse(parts[0].text));
       const birthday =
-        q.criteria.occasion === 'birthday' ||
+        (q.criteria.occasion === 'birthday' &&
+          !result.some(
+            (o): boolean =>
+              o.field === 'groupActivity' &&
+              containsQuote(q.message, o.quote) &&
+              supported(o, false),
+          )) ||
         result.some(
           (o): boolean =>
             o.field === 'birthday' && containsQuote(q.message, o.quote) && supported(o, false),

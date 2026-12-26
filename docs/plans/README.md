@@ -27,7 +27,7 @@ The number sets the usual delivery order. Dependencies identify which work must 
 [assistant]: 07-conversational-planning-assistant.md
 [prompt]: 07-prompt-refactoring.md
 
-The [prompt refactoring plan][prompt] is approved. Milestone 1 is complete and verified offline. Validation changes, German input and controlled evaluation remain pending. Paid runs require separate authorization and spending limits.
+The [prompt refactoring plan][prompt] is approved. Milestones 1 and 2 are complete and verified offline. German input and controlled evaluation remain pending. Paid runs require separate authorization and spending limits.
 
 ```mermaid
 flowchart LR

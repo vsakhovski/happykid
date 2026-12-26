@@ -114,6 +114,14 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
     }
     const refinement = planRequest.parse({
       ...q,
+      pendingQuestion: {
+        kind: 'resolve',
+        missing: ['location', 'budget'],
+        amount: 14999,
+        places: [
+          { kind: 'district', label: 'North', parentLabel: 'Demo', placeId: 'internal:place' },
+        ],
+      },
       criteria: {
         interests: [{ value: 'painting' }, { value: 'unlisted personal text' }],
         food: { outsideCake: 'preferred' },
@@ -135,6 +143,11 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
     const submitted = request.input;
     expect(JSON.parse(submitted)).toMatchObject({ interests: ['painting'], food: ['outsideCake'] });
     expect(submitted).not.toContain('private activity notes');
+    expect(JSON.parse(submitted).pending).toEqual({
+      kind: 'resolve',
+      missing: ['location', 'budget'],
+      places: ['North, Demo'],
+    });
     expect(submitted).not.toContain('unlisted personal text');
     const { schema } = request.text.format;
     expect(schema).toMatchObject({
@@ -287,7 +300,7 @@ test('live edits keep independent facts, clarify disputed values and resume once
       }),
     );
     const app = buildApp({
-      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '12' }, send),
+      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '20' }, send),
       check: async (): Promise<boolean> => true,
       sink: { write: (line): number => logs.push(line) },
     });
@@ -423,6 +436,37 @@ test('live edits keep independent facts, clarify disputed values and resume once
       expect((await turn('4 children in total including 3 friends')).patch).toMatchObject({
         childCount: 4,
       });
+      const twins = 'Our twins are inviting four friends';
+      edits = [edit('children', '5', 'four friends')];
+      expect((await turn(twins)).patch).toEqual({});
+      edits = [edit('children', '6', twins)];
+      expect((await turn(twins)).patch).toEqual({ childCount: 6 });
+      edits = [edit('children', '12', '12 children invited')];
+      const uncertain = await turn('12 children invited, seven confirmed');
+      expect(uncertain.patch).toEqual({});
+      expect(uncertain.reply).toContain('How many children');
+      edits = [edit('budget', '250@total', 'maximum €250 total', 'required')];
+      await turn('maximum €250 total');
+      edits = [edit('clear', 'budget', 'Remove painting')];
+      expect((await turn('Remove painting')).patch).toEqual({});
+      edits = [edit('budget', '300@total', '€300 total')];
+      expect((await turn('Change to €300 total')).patch.budget).toMatchObject({
+        amountMinor: 30000,
+        strength: 'required',
+      });
+      edits = [edit('food', 'outsideCake', 'bring a cake')];
+      const question = await turn('Can we bring a cake?');
+      expect(question.patch).toEqual({});
+      expect(question.searchRequested).toBe(false);
+      expect(question.question?.field).toBe('cake');
+      edits = [
+        edit('interest', 'pottery', 'pottery'),
+        edit('unsupported', '', 'wheelchair access'),
+      ];
+      const access = await turn('We like pottery and need wheelchair access');
+      expect(access.reply).toMatch(/wheelchair access/i);
+      expect(access.searchRequested).toBe(false);
+      expect(access.pendingQuestion?.kind).toBe('resolve');
     } finally {
       await app.close();
     }

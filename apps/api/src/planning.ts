@@ -9,6 +9,7 @@ import {
 } from '@happykid/shared/planning';
 
 import { dateRefinement } from './planning/calendar.js';
+import { editStrength, excluded, offerQuestion, permitsEdit } from './planning/intent.js';
 import {
   containsQuote,
   type Interpreter,
@@ -154,7 +155,7 @@ export async function interpret(
   const hypothetical =
     /(?:^|[,.!?;:] *)(?:(?:and|but|or|so) )?(?:what if|how about|what about)\b/.test(message);
   const tentative =
-    dateEdit?.confirm || hypothetical || /^(?:maybe|perhaps|possibly)\b/.test(message);
+    dateEdit?.confirm || hypothetical || /^(?:maybe|perhaps|possibly|vielleicht)\b/.test(message);
   // A named destination and a widen action can describe the same request.
   const citywide =
     /^(?:(?:maybe|perhaps|possibly|please) )?(?:widen|expand|broaden) (?:(?:the |our )?search )?to (?:the whole of |all of |the whole )?bonn(?: area)?$/.test(
@@ -165,6 +166,7 @@ export async function interpret(
     !tentative &&
     q.conversationVersion &&
     q.actions?.includes('widen') &&
+    c.locationPreference !== 'required' &&
     !q.pendingQuestion
   )
     return { ...r, action: 'widen' };
@@ -205,6 +207,10 @@ export async function interpret(
   const reject = (edit: Observation, reason: RejectionReason): void => {
     report?.(edit.field, reason);
     if (proposed(edit.field) || (reason !== 'conflicting_values' && unrelated(edit.field))) return;
+    if (excluded(edit, message)) {
+      questions.add('I cannot enforce that exclusion. Please check with the venue.');
+      return;
+    }
     questions.add(prompts[edit.field]);
     const key = blockers[edit.field];
     if (
@@ -233,14 +239,45 @@ export async function interpret(
   const directEdits =
     listEdits.length && (provider === recorded || onlyPresets) ? listEdits : undefined;
   const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
-  const candidates = observations
-    .parse(
-      dateEdit
-        ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
-        : citywide
-          ? [{ field: 'location', value: 'Bonn', quote: q.message, strength: 'preferred' }]
-          : (directEdits ?? (await provider(q, reject, today))),
-    )
+  const extracted = observations.parse(
+    dateEdit
+      ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
+      : citywide
+        ? [{ field: 'location', value: 'Bonn', quote: q.message, strength: 'preferred' }]
+        : (directEdits ?? (await provider(q, reject, today))),
+  );
+  const fact = offerQuestion(message);
+  if (
+    fact &&
+    q.conversationVersion &&
+    provider !== recorded &&
+    !extracted.some((edit): boolean => edit.field === 'compare')
+  ) {
+    const asked = extracted.find((edit): boolean => edit.field === 'question');
+    const reference = asked?.value.split('@')[1];
+    const ordinal = message.match(
+      /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\b/,
+    )?.[0];
+    return {
+      ...r,
+      question: {
+        field: fact,
+        reference:
+          ordinal ??
+          (reference && reference.length <= 120 && containsQuote(message, reference)
+            ? reference
+            : ''),
+      },
+      pendingQuestion: q.pendingQuestion,
+    };
+  }
+  const access = /\b(?:wheelchair|step[- ]free) (?:access|accessible|entry)\b/.test(message);
+  if (access) {
+    questions.add('I cannot verify wheelchair access. Please check with the venue.');
+    if (/\b(?:must|need|required|require|essential|only)\b/.test(message))
+      rejected.add('activities');
+  }
+  const candidates = extracted
     .map((edit): Observation => {
       if (edit.field === 'location')
         return { ...edit, value: edit.value.replace(/^(?:the whole of|all of|the whole)\s+/i, '') };
@@ -266,10 +303,46 @@ export async function interpret(
         reject(edit, 'quote_mismatch');
         return false;
       }
-      if (provider === recorded) return true;
       const { field, value } = edit;
       if (
-        field === 'unsupported' ||
+        access &&
+        (field === 'unsupported' ||
+          ((field === 'interest' || field === 'description') &&
+            /wheelchair|step[- ]free/i.test(value)))
+      )
+        return false;
+      if (
+        field === 'unsupported' &&
+        /\b(invited|confirmed|children|kids)\b/.test(normalize(edit.quote)) &&
+        edit.strength !== 'required'
+      ) {
+        questions.add(prompts.children);
+        return false;
+      }
+      if (excluded(edit, message)) {
+        reject(edit, 'unsupported_value');
+        return false;
+      }
+      if (provider === recorded) return true;
+      if (!permitsEdit(edit, message)) {
+        if (field === 'location') {
+          report?.(field, 'unverified_intent');
+          questions.add('Please confirm the event location before changing it.');
+          return false;
+        }
+        reject(edit, 'unverified_intent');
+        return false;
+      }
+      if (field === 'unsupported') {
+        questions.add('I cannot verify that condition. Please check with the venue.');
+        if (
+          edit.strength === 'required' &&
+          !/\b(food|cake|catering|snacks?|drinks?|meals?)\b/.test(normalize(edit.quote))
+        )
+          rejected.add('activities');
+        return false;
+      }
+      if (
         (field === 'food' && !foods.includes(value)) ||
         (field === 'interest' &&
           (/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(edit.quote)) ||
@@ -320,6 +393,8 @@ export async function interpret(
     }
     return candidates.indexOf(defined(peers[0])) === index;
   });
+  if (!obs.length && questions.size && !rejected.size && !Object.keys(suggestions).length)
+    return { ...unchanged([...questions].join(' ')), outcome: 'clarification' };
   if (!obs.length && !questions.size && !Object.keys(suggestions).length)
     return unchanged(
       provider === recorded
@@ -346,18 +421,23 @@ export async function interpret(
   let basis: Basis | undefined;
   let force = false;
   for (const edit of obs) {
-    const { field, value: v, strength, quote } = edit;
+    const { field, value: v, quote } = edit;
+    const strength = editStrength(c, edit);
+    if (
+      field === 'action' &&
+      v === 'widen' &&
+      (issues.size ||
+        rejected.size ||
+        questions.size ||
+        !q.actions?.includes('widen') ||
+        c.locationPreference === 'required')
+    )
+      return unchanged('Please resolve the current requirements before widening the search.');
     if (field === 'compare') {
       questions.add('Please compare the activities again after updating your preferences.');
       continue;
     }
-    if (
-      field === 'action' &&
-      v === 'widen' &&
-      q.actions?.includes('widen') &&
-      !namedLocation &&
-      !questions.size
-    ) {
+    if (field === 'action' && v === 'widen') {
       r.action = 'widen';
       continue;
     }
@@ -476,7 +556,7 @@ export async function interpret(
           return unchanged('I can’t enforce that exclusion. Review activities below.');
         const prev = d.interests.find((i): boolean => normalize(i.value) === normalize(v));
         if (!prev) d.interests.push({ value: v, strength });
-        else if (strength !== 'preferred') prev.strength = strength;
+        else if (strength !== 'preferred' || prev.strength === 'required') prev.strength = strength;
         issues.delete('activities');
         break;
       }
@@ -542,6 +622,7 @@ export async function interpret(
           d.budget = null;
           delete pending.amount;
           issues.delete('budget');
+          delete pending.cap;
         } else if (v === 'groupComposition') r.groupComposition = null;
         else if (Object.hasOwn(d, v) && v !== 'interests') {
           Reflect.set(d, v, null);
@@ -563,8 +644,7 @@ export async function interpret(
           issues.clear();
           delete pending.amount;
           notes.push('Change cancelled.');
-        } else if ((v === 'widen' || v === 'back' || v === 'decline') && q.actions?.includes(v))
-          r.action = v;
+        } else if ((v === 'back' || v === 'decline') && q.actions?.includes(v)) r.action = v;
         else return unchanged('Choose an available event location.');
         break;
       case 'find':
@@ -582,6 +662,7 @@ export async function interpret(
         strength: pending.cap ? 'required' : 'preferred',
       };
       delete pending.amount;
+      delete pending.cap;
       issues.delete('budget');
     } else {
       if (pending.cap) issues.add('budget');
@@ -659,11 +740,13 @@ export async function interpret(
   }
   if (q.conversationVersion && tentative && Object.keys(r.patch).length) {
     // Don't commit the usable half of an incomplete tentative request.
-    if (issues.size || questions.size || r.action || pending.amount !== undefined)
+    if (issues.size || rejected.size || questions.size || r.action || pending.amount !== undefined)
       return unchanged(
-        issues.has('date')
-          ? 'Please give one valid date and location together.'
-          : 'Please resolve open questions or try one change at a time.',
+        questions.size
+          ? [...questions].join(' ')
+          : issues.has('date')
+            ? 'Please give one valid date and location together.'
+            : 'Please resolve open questions or try one change at a time.',
       );
     // Review the whole tentative turn together so dismissal cannot leave a partial edit.
     const proposal = { ...r.patch, ...r.suggestions };
@@ -699,8 +782,17 @@ export async function interpret(
     if (!q.conversationVersion) return unchanged(notes.join(' '));
     pending.missing = [...issues];
     r.pendingQuestion = pending;
-  } else if (missing.length)
-    r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
+  } else if (
+    q.pendingQuestion?.kind === 'groupBudget' &&
+    !obs.some(
+      (edit): boolean =>
+        edit.field === 'budget' ||
+        (edit.field === 'clear' && edit.value === 'budget') ||
+        edit.field === 'action',
+    )
+  )
+    r.pendingQuestion = q.pendingQuestion;
+  else if (missing.length) r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
   if (r.suggestions || r.pendingQuestion || questions.size) r.outcome = 'clarification';
   r.searchRequested =
     !reviewingDate && !missing.length && !issues.size && (force || !!Object.keys(r.patch).length);

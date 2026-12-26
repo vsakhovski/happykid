@@ -30,7 +30,7 @@ it for review. Include tentative wording in the quote.
 - children — Quote the full breakdown. Return one integer string for planned attendance. Respect an
   explicit total. Otherwise count each birthday child, child guest and attending sibling once. Never
   add a host for a group outing. Ignore ages and dates when counting. If invited and confirmed
-  counts differ and the intended total is unclear, use unsupported.
+  counts differ or groups may overlap and the intended total is unclear, use unsupported.
 - adults — Use an integer string, including 0 for “no adults”. Omit if unknown.
 - turning — Birthday age as an integer string.
 - ages — Use min-max for a stated group range or comma-separated individual ages when every child is
@@ -74,5 +74,6 @@ Return only structured edits. Leave reference resolution and venue facts to the 
   withdraw a pending change.
 - find — Use an empty value for an explicit search request.
 - unsupported — Use an empty value for uncertain counts, exclusions and unsupported conditions.
-  Never turn a negated wish into a positive one.
+  Quote each unmet requirement separately. Keep independent supported edits. Never turn a negated
+  wish into a positive one.
 `.trim();

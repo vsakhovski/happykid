@@ -1,8 +1,8 @@
 # Phase 07 follow-up · Planning prompt refactoring
 
-**Status** Approved · 2026-12-26 · Milestone 1 complete and verified offline
+**Status** Approved · 2026-12-26 · Milestones 1 and 2 complete and verified offline
 
-**Implementation scope** Milestone 1 only. Validation and German input remain separate milestones. Paid evaluation requires explicit authorization and spending limits.
+**Implementation scope** Milestones 1 and 2. German input remains a separate milestone. Paid evaluation requires explicit authorization and spending limits.
 
 ## Objective and dependencies
 
@@ -62,6 +62,7 @@ Measure the compiled, trimmed instructions and the JSON serialization of `planni
 | Before refactoring | `514819994ddd` | `80eada7685f2` | `34d356f5aa1b` |       4,546 |   706 |          100 |
 | Before review      | `925d658d7395` | `80eada7685f2` | `7312d0584591` |       4,418 |   655 |          100 |
 | Milestone 1        | `8c8d0d2d0c27` | `80eada7685f2` | `2398cb7bb105` |       4,506 |   668 |          100 |
+| Milestone 2        | `51f08a8ac43e` | `80eada7685f2` | `0efee67c9a9e` |       4,605 |   681 |          100 |
 
 The configured development model was `gpt-6-luna` with input and output limits of 8,192 and 2,400. The fake transport uses `mock` with limits of 8,192 and 1,000. Both use a 30-second deadline, strict structured output and `store: false`. These settings describe the baseline only. No live call is authorized.
 
@@ -78,19 +79,21 @@ Expected outcomes defined before editing the prompt use simulated observations a
 
 **Results · 2026-12-26** The compiled server sent all six sections and the unchanged schema in a single request to a fake transport. Instructions shrank by 40 UTF-8 bytes from the pre-refactoring baseline. The server build, 138 unit tests, 31 integration tests, 48 offline conversations, lint, TypeScript, scoped Prettier and Git whitespace checks passed. The existing Playwright test for widening and confirmation passed on desktop and mobile. The conversation suite uses recordings. Model accuracy, latency and cost remain unverified.
 
-**Open finding** A fake request with pending place choices retained internal `placeId` values because [the provider](../../apps/api/src/planning/live.ts) serializes the entire pending question. Limit the outbound choices to display data and test the serialized request before live evaluation. Transport and the validation issues above remain outside Milestone 1.
+**Resolved in Milestone 2** The provider now sends display labels for pending place choices. The fake transport test checks that internal place IDs and the pending budget amount stay local.
 
 ## Milestone 2 · Protect saved criteria and improve confirmation
 
-**Files** [planning.ts](../../apps/api/src/planning.ts), [live.ts](../../apps/api/src/planning/live.ts), [suggestions.ts](../../apps/api/src/planning/suggestions.ts), [recordings.ts](../../apps/api/src/planning/recordings.ts) and corresponding tests. Change [shared planning types](../../packages/shared/src/planning.ts) only if a contract change is approved.
+**Files** [intent.ts](../../apps/api/src/planning/intent.ts), [planning.ts](../../apps/api/src/planning.ts), [live.ts](../../apps/api/src/planning/live.ts), [suggestions.ts](../../apps/api/src/planning/suggestions.ts), [recordings.ts](../../apps/api/src/planning/recordings.ts) and corresponding tests. Change [shared planning types](../../packages/shared/src/planning.ts) only if a contract change is approved.
 
-- [ ] Add failing regression cases for the review findings. Exercise both correct and plausible incorrect model observations, including a valid quote attached to the wrong field.
-- [ ] Validate removal targets, explicit changes to binding conditions, consent for widening and the difference between questions and edits. “Could we switch to Saturday?” requests an edit. “Is the second activity available on Saturday?” asks for evidence.
-- [ ] Replace the single-host arithmetic assumption. Validate totals when the evidence is sufficient, propose supported estimates and clarify uncertain totals without blocking optional exploration. Never add a host twice.
-- [ ] Keep food advisory. Distinguish a general wish to bring food from individual items and venue catering. Preserve exclusions as unsupported unless the application can enforce them. Explicitly identify unverified requirements without implying that results satisfy them.
-- [ ] Keep the previous results readable during review. Dismissing a proposal must preserve the draft. Confirming a compound change must apply it once. Preserve unrelated pending questions through failures and corrections.
+- [x] Add failing regression cases for the review findings. Exercise both correct and plausible incorrect model observations, including a valid quote attached to the wrong field.
+- [x] Validate removal targets, explicit changes to binding conditions, consent for widening and the difference between questions and edits. “Could we switch to Saturday?” requests an edit. “Is the second activity available on Saturday?” asks for evidence.
+- [x] Replace the single-host arithmetic assumption. Validate totals when the evidence is sufficient, propose supported estimates and clarify uncertain totals without blocking optional exploration. Never add a host twice.
+- [x] Keep food advisory. Distinguish a general wish to bring food from individual items and venue catering. Preserve exclusions as unsupported unless the application can enforce them. Explicitly identify unverified requirements without implying that results satisfy them.
+- [x] Keep the previous results readable during review. Dismissing a proposal must preserve the draft. Confirming a compound change must apply it once. Preserve unrelated pending questions through failures and corrections.
 
-**Decision point** First assess the existing confirmation mechanisms. If recurring failures justify a schema change, propose an `interpretation` field with `clear`, `tentative` and `ambiguous` values. Keep importance independent. A derived date can be clear and an explicit amount can be tentative. The application retains final control of confirmation. Document compatibility for recordings and live responses before changing the contract.
+**Decision** Retain the current observation schema and confirmation controls. The interpreter checks the full message and the quoted target before applying edits. Explicit preferences can relax a saved requirement, while a value change alone keeps its priority. The two German examples are defensive checks only. General German interpretation remains pending.
+
+**Verification · 2026-12-26** Regression tests reproduced all six baseline cases using synthetic observations. Review fixes covered unrelated negation, removal of an individual interest, preservation of pending questions, recorded ordinal references and explicit priority changes. The server build, 144 unit tests, 31 integration tests, 48 offline conversations, 50 desktop and mobile Playwright cases, lint, TypeScript, scoped Prettier and Git whitespace checks passed. No paid evaluation ran. English evidence checks are conservative and ambiguous attendance may require clarification. Unsupported accessibility requirements need verification with the venue.
 
 **Exit checks** Every review case has a regression test. Preserve 100% of unrelated criteria. No unsupported clear, unrequested widening, false verification or premature search during a blocking clarification. A factual question produces zero searches. An accepted complete change produces one.
 
