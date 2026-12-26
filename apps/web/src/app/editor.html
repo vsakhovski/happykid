@@ -169,6 +169,13 @@
     }
     @case ('activities') {
       <label
+        >Interest<input
+          maxlength="500"
+          placeholder="Japanese calligraphy"
+          [(ngModel)]="newInterest"
+      /></label>
+      <button (click)="addInterest()" [disabled]="!newInterest.trim()">Add interest</button>
+      <label
         >Describe an activity<input
           maxlength="500"
           placeholder="Make a keepsake"
@@ -271,16 +278,18 @@
       <p>Food wishes help order activities. You can check unknown policies with the venue.</p>
     }
     <div class="choices">
-      @for (k of group === 'food' ? keys(foods) : interests; track k) {
+      @for (value of group === 'food' ? keys(foods) : interestOptions; track value) {
+        @let k = group === 'food' ? value : 'interest:' + value;
         <button [attr.aria-pressed]="!!priority[k]" (click)="toggle(k)">
-          {{ $any(foods)[k] || k }}
+          {{ group === 'food' ? $any(foods)[k] : value }}
         </button>
       }
     </div>
-    @for (k of group === 'food' ? keys(foods) : interests; track k) {
+    @for (value of group === 'food' ? keys(foods) : interestOptions; track value) {
+      @let k = group === 'food' ? value : 'interest:' + value;
       @if (priority[k]) {
         <label
-          >{{ $any(foods)[k] || k }} priority<select
+          >{{ group === 'food' ? $any(foods)[k] : value }} priority<select
             [ngModel]="priority[k] || 'preferred'"
             (ngModelChange)="priority[k] = $event"
           >

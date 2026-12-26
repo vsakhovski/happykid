@@ -372,6 +372,19 @@ test('live edits keep independent facts, clarify disputed values and resume once
           { value: 'puzzles', strength: 'preferred' },
         ],
       });
+      edits = [
+        edit('interest', 'origami', 'origami'),
+        edit('interest', 'Japanese calligraphy', 'Japanese calligraphy'),
+        edit('interest', 'scuba diving', 'origami'),
+      ];
+      const hobby = await turn('She likes origami and Japanese calligraphy');
+      expect(hobby.patch.interests?.map((i): string => i.value)).toEqual([
+        'painting',
+        'puzzles',
+        'origami',
+        'Japanese calligraphy',
+      ]);
+      expect(hobby.patch.activityDescription).toBeUndefined();
       const family =
         'Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7.';
       edits = [

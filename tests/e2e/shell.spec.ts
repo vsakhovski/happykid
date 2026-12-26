@@ -1392,4 +1392,21 @@ test('shows every detected interest, including animals, above the composer', asy
   await expect(badge('animals')).toHaveCount(0);
   await expect(badge('painting')).toBeVisible();
   await expect.poll((): number => searches.length).toBe(4);
+  await send('She likes origami and Japanese calligraphy');
+  await badge('Japanese calligraphy').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Japanese calligraphy priority').selectOption('important');
+  await dialog.getByLabel('Interest', { exact: true }).fill('model trains');
+  await dialog.getByRole('button', { name: 'Add interest', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll((): number => searches.length).toBe(6);
+  expect(JSON.parse(searches[5] ?? '{}').criteria.interests).toContainEqual({
+    value: 'Japanese calligraphy',
+    strength: 'important',
+  });
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+  await send('Remove origami');
+  await expect(badge('origami')).toHaveCount(0);
+  for (const value of ['Japanese calligraphy', 'model trains', 'painting'])
+    await expect(badge(value)).toHaveCount(1);
 });

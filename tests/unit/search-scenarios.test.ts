@@ -25,6 +25,17 @@ function item(input: object, f: OfferingFacts = clay): Item {
   score(row, c);
   return row;
 }
+test('semantic fit orders custom interests without claiming a verified match', (): void => {
+  const criteria = explorationCriteria.parse({ ...base, interests: [{ value: 'paper marbling' }] });
+  const row = item(criteria);
+  expect(row.score).toBeUndefined();
+  score(row, criteria, 0.82);
+  expect(row.score).toBeCloseTo(0.82);
+  expect(row.result.matches).toContainEqual(
+    expect.objectContaining({ criterion: 'interest', value: 'paper marbling', match: 'unknown' }),
+  );
+});
+
 const count = { childCount: 6, adultCount: 4 };
 const cap = { basis: 'total', strength: 'required', amountMinor: 25000 };
 const time = (

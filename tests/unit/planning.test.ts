@@ -282,11 +282,100 @@ test('keeps grounded animal interests and other verbatim activity wishes', async
     ],
   );
   expect(result.patch).toMatchObject({
-    interests: [{ value: 'animals' }],
-    activityDescription: { value: 'origami', strength: 'important' },
+    interests: [{ value: 'animals' }, { value: 'origami', strength: 'important' }],
   });
   const labels = badges(eventDraft.parse(result.patch), '').map((b): string => b.label);
   expect(labels).toEqual(['animals', 'origami']);
+});
+
+test('adds, deduplicates and removes individual interests without overwriting fields', async (): Promise<void> => {
+  const q = planRequest.parse({
+    revision: 2,
+    conversationVersion: 2,
+    message: 'They like origami, date and paper marbling',
+    criteria: { date: '2027-04-25', activityDescription: { value: 'quiet indoor fun' } },
+    hasCurrentResults: false,
+  });
+  const lookup = async (): Promise<never> => {
+    throw Error('Unexpected lookup');
+  };
+  const first = await interpret(q, lookup);
+  q.criteria = eventDraft.parse({ ...q.criteria, ...first.patch });
+  expect(q.criteria.interests.map((i): string => i.value)).toEqual([
+    'origami',
+    'date',
+    'paper marbling',
+  ]);
+  const badge = defined(badges(q.criteria, '').find((b): boolean => b.label === 'date'));
+  expect(clearBadge(q.criteria, badge)).toMatchObject({
+    date: '2027-04-25',
+    interests: [{ value: 'origami' }, { value: 'paper marbling' }],
+  });
+  q.message = 'She likes Origami';
+  expect((await interpret(q, lookup)).patch).toEqual({});
+  q.message = 'Remove paper marbling';
+  expect((await interpret(q, lookup)).patch).toEqual({
+    interests: q.criteria.interests.slice(0, 2),
+  });
+});
+
+test.each([
+  ['Dungeons and Dragons', ['Dungeons and Dragons']],
+  ['arts and crafts, painting and origami', ['arts and crafts', 'painting', 'origami']],
+  ['"Tom and Jerry" and puzzles', ['Tom and Jerry', 'puzzles']],
+  ['origami and Japanese calligraphy', ['origami', 'Japanese calligraphy']],
+] as const)('offline interests preserve names in %s', async (list, expected): Promise<void> => {
+  const result = await offlineLikes(list);
+  expect(result.patch.interests?.map((i): string => i.value)).toEqual(expected);
+  expect(result.searchRequested).toBe(true);
+});
+
+async function offlineLikes(
+  list: string,
+): Promise<import('@happykid/shared/planning').PlanResponse> {
+  return interpret(
+    planRequest.parse({
+      message: 'She likes ' + list,
+      conversationVersion: 2,
+      revision: 1,
+      hasCurrentResults: true,
+      criteria: { occasion: 'birthday', date: '2027-04-25', location: city },
+    }),
+    async (): Promise<never> => {
+      throw Error('Unexpected location lookup');
+    },
+  );
+}
+
+test('offline interest lists separate attendance, cake and budget from hobbies', async (): Promise<void> => {
+  const interests = [{ value: 'origami', strength: 'preferred' }];
+  expect((await offlineLikes('origami, 5 children and 2 adults')).patch).toEqual({
+    interests,
+    childCount: 5,
+    adultCount: 2,
+  });
+  expect((await offlineLikes('origami and we need room for 6 children')).patch).toEqual({
+    interests,
+    childCount: 6,
+  });
+  expect((await offlineLikes('origami and wants to bring cake')).patch).toEqual({
+    interests,
+    food: { outsideCake: 'preferred' },
+  });
+  const result = await offlineLikes('origami and the budget is €200');
+  expect(result.patch).toEqual({ interests });
+  expect(result.pendingQuestion).toMatchObject({ amount: 20000 });
+});
+
+test.each([
+  'origami and climbing. Can we bring cake?',
+  'origami and we prefer Bonn',
+  'origami, 5 children and 8 children',
+])('offline chat asks for clarification on %s', async (list): Promise<void> => {
+  const result = await offlineLikes(list);
+  expect(result.patch).toEqual({});
+  expect(result.searchRequested).toBe(false);
+  expect(result.reply).toContain('separately');
 });
 
 test('projects every confirmed search preference into a distinct removable badge', (): void => {
@@ -318,8 +407,8 @@ test('projects every confirmed search preference into a distinct removable badge
       'birthdayChildAge',
       'adultCount',
       'adultPlan',
-      'animals',
-      'painting',
+      'interest:animals',
+      'interest:painting',
       'activityDescription',
       'outsideCake',
       'outsideDrinks',

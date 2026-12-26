@@ -14,7 +14,7 @@ import { startDistance } from '@happykid/shared/schedule';
  * @returns Parsed runtime settings.
  */
 export const config = {
-  version: '7.2',
+  version: '7.3',
   gap: 0.05,
   limit: 12,
   timeout: 750,
@@ -146,6 +146,8 @@ export function score(item: Item, c: EventCriteria, similarity?: number): void {
             : 0;
     switch (m.criterion) {
       case 'interest':
+        // Semantic fit can order untagged wishes, but cannot prove a venue offers them.
+        return [m.criterion, v ?? similarity];
       case 'adultPlan':
         return [m.criterion, v];
       case 'ageGuidance': {

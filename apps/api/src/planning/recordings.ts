@@ -184,6 +184,51 @@ for (const [msg, edits] of Object.entries({
   record(msg, edits);
 
 /**
+ * Interpret simple offline lists without converting other event details into hobbies.
+ * @param list - Text following the parent's likes or loves statement.
+ * @returns Grounded observations, or an empty list when the turn needs clarification.
+ */
+export function recordedLikes(list: string): Observations {
+  // Protect quoted titles and common compound names before splitting conjunctions.
+  const parts = list
+    .split(/("[^"]+"|“[^”]+”|\b(?:dungeons and dragons|arts and crafts|rock and roll)\b)/i)
+    .flatMap((part, index): string[] =>
+      index % 2 ? [part] : part.split(/(?<!\d),|,(?!\d)|\band\b/i),
+    )
+    .map((part): string => part.trim())
+    .filter(Boolean);
+  const result: Observations = [];
+  for (const quote of parts) {
+    const key = normalize(quote);
+    const count = key.match(/^(?:we need room for )?(\d+) (children|kids|adults)$/);
+    const budget = key.match(/^(?:the )?budget is €(\d+(?:[.,]\d{1,2})?)$/);
+    let field: Observation['field'] = 'interest';
+    let value = quote;
+    if (/^["“]/.test(quote) && /["”]$/.test(quote)) {
+      value = quote.slice(1, -1).trim();
+    } else if (count?.[1]) {
+      field = count[2] === 'adults' ? 'adults' : 'children';
+      value = count[1];
+    } else if (budget?.[1]) {
+      field = 'budget';
+      value = budget[1];
+    } else if (/^(?:wants to |we want to )?bring (?:our own |a )?cake$/.test(key)) {
+      field = 'food';
+      value = 'outsideCake';
+    } else {
+      const clause =
+        /[.?!;€$£"“”]|\b(?:we|she|he|they|wants?|prefer|need|bring|budget|children|kids|adults|guests|tomorrow|next)\b/i;
+      const qualifier = /\b(?:no|not|never|avoid|hate|but|instead|must|only|dont|doesnt)\b/;
+      if (clause.test(quote) || qualifier.test(key) || /^(?:on|in|at|for)\s/.test(key)) return [];
+    }
+    if (field !== 'interest' && result.some((edit): boolean => edit.field === field)) return [];
+    result.push({ field, value, quote, strength: 'preferred' });
+  }
+  const parsed = observations.safeParse(result);
+  return parsed.success ? parsed.data : [];
+}
+
+/**
  * Replay supported synthetic conversation turns.
  *
  * @param q - Current planner request.
@@ -227,6 +272,16 @@ export const recorded: Interpreter = async (
     )
   )
     edits = 'date:' + key;
+  const remove = key.match(/^remove (?:interest )?(.+)$/)?.[1];
+  if (
+    !edits &&
+    remove &&
+    remove.length + 'interest:'.length <= 500 &&
+    q.criteria.interests.some((i): boolean => normalize(i.value) === remove)
+  )
+    return [
+      { field: 'clear', value: 'interest:' + remove, quote: q.message, strength: 'preferred' },
+    ];
   if (
     !edits &&
     q.conversationVersion &&

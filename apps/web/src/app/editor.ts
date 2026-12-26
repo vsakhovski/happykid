@@ -121,7 +121,18 @@ export class Editor implements OnDestroy, OnInit {
   cache = input.required<Map<string, { result: PlaceResolution; radius: number }>>();
   groups = Object.keys(titles) as Group[];
   titles = titles;
-  interests = interests;
+  interestOptions: string[] = [];
+  newInterest = '';
+  addInterest(): void {
+    const value = this.newInterest.trim();
+    if (!value) return;
+    const existing = this.interestOptions.find(
+      (v): boolean => v.toLowerCase() === value.toLowerCase(),
+    );
+    if (!existing) this.interestOptions.push(value);
+    this.priority['interest:' + (existing ?? value)] ??= 'preferred';
+    this.newInterest = '';
+  }
   plans = plans;
   foods = foods;
   keys = Object.keys;
@@ -170,6 +181,8 @@ export class Editor implements OnDestroy, OnInit {
     const d = this.d,
       a = d.childAges;
     this.ages = !a ? '' : Array.isArray(a) ? a.join(', ') : a.min + '-' + a.max;
+    this.newInterest = '';
+    this.interestOptions = [...new Set([...d.interests.map((i): string => i.value), ...interests])];
     this.description = d.activityDescription?.value ?? '';
     this.adult = d.adultPlan?.value ?? '';
     this.basis = d.budget?.basis ?? '';
@@ -309,11 +322,12 @@ export class Editor implements OnDestroy, OnInit {
               strength: level('activityDescription') as 'preferred' | 'important',
             }
           : null;
-        d.interests = interests
-          .filter((i): 'preferred' | 'required' | 'important' | undefined => this.priority[i])
+        if (this.group === 'activities') this.addInterest();
+        d.interests = this.interestOptions
+          .filter((i): boolean => !!this.priority['interest:' + i])
           .map((value): { value: string; strength: 'preferred' | 'required' | 'important' } => ({
             value,
-            strength: level(value),
+            strength: level('interest:' + value),
           }));
       }
       if (this.group === 'adults' || this.group === 'priorities')

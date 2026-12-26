@@ -90,4 +90,6 @@ Treat a named widening request as one location edit, even when the interpreter a
 
 ### Interest badges and loading indicator
 
-Use the same interest vocabulary in the interpreter, model prompt and activities editor. Show each accepted search criterion as an editable badge, including animals, with all changes from the latest turn first. Keep group composition as conversational context. Recognise standalone lists of supported interests without a model call. Retain the reading status over the badges with a small spinner and a reduced-motion fallback.
+Offline chat keeps quoted titles and common compound names together. A list can include explicit child and adult counts, bringing cake or a euro budget. Use the usual budget basis question when needed. If a mixed turn is unclear, ask for separate messages and preserve the current search.
+
+Accept free-form interests as independent wishes. Presets are editor shortcuts and safe context for follow-up calls. Keep custom values local on later turns. Use the existing semantic query for soft ranking without claiming a verified match. Preserve custom wishes on priority edits and allow individual removal. Show each accepted search criterion as an editable badge, including animals, with all changes from the latest turn first. Keep group composition as conversational context. Recognise standalone lists of supported interests without a model call. Retain the reading status over the badges with a small spinner and a reduced-motion fallback.

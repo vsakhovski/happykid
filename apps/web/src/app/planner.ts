@@ -123,7 +123,7 @@ export function badges(d: EventDraft, area: string): Badge[] {
   if (d.adultCount !== null)
     add('adultCount', d.adultCount + (d.adultCount === 1 ? ' adult' : ' adults'), 'adults');
   if (d.adultPlan) add('adultPlan', plans[d.adultPlan.value], 'adults', d.adultPlan.strength);
-  for (const i of d.interests) add(i.value, i.value, 'activities', i.strength);
+  for (const i of d.interests) add('interest:' + i.value, i.value, 'activities', i.strength);
   if (d.activityDescription)
     add(
       'activityDescription',
@@ -161,8 +161,8 @@ export function badges(d: EventDraft, area: string): Badge[] {
 export function clearBadge(current: EventDraft, b: Badge): EventDraft {
   const d = structuredClone(current);
   if (b.key in foods && d.food) delete d.food[b.key as keyof typeof foods];
-  else if (interests.includes(b.key))
-    d.interests = d.interests.filter((i): boolean => i.value !== b.key);
+  else if (b.key.startsWith('interest:'))
+    d.interests = d.interests.filter((i): boolean => 'interest:' + i.value !== b.key);
   else {
     Reflect.set(d, b.key, null);
     if (b.key === 'location') d.locationPreference = null;

@@ -16,6 +16,7 @@ import {
   type Observation,
   observations,
   recorded,
+  recordedLikes,
   type RejectionReason,
 } from './planning/recordings.js';
 import { inferSuggestions } from './planning/suggestions.js';
@@ -210,25 +211,31 @@ export async function interpret(
     )
       rejected.add(key);
   };
-  // A standalone list of known interests needs no model interpretation.
-  const likes = message
-    .match(/^(?:she|he|they|the kids|the children|my daughter|my son) (?:likes?|loves?) (.+)$/)?.[1]
-    ?.split(/,? and |, */);
-  const directInterests = likes?.every((value): boolean => interests.includes(value))
-    ? [...new Set(likes)].map((value): Observation => ({
-        field: 'interest',
-        value,
-        quote: q.message,
-        strength: 'preferred',
-      }))
-    : undefined;
+  // Keep the quick path for presets. Let live interpretation separate compound wishes.
+  const list = q.message
+    .trim()
+    .replace(/[.!]+$/, '')
+    .match(
+      /^(?:she|he|they|the kids|the children|my daughter|my son) (?:likes?|loves?) (.+)$/i,
+    )?.[1];
+  const listEdits = list ? recordedLikes(list) : [];
+  if (provider === recorded && list && !listEdits.length)
+    return unchanged(
+      'Please enter interests and event details separately. Put names containing “and” in quotes.',
+    );
+  const onlyPresets = listEdits.every(
+    (edit): boolean => edit.field === 'interest' && interests.includes(normalize(edit.value)),
+  );
+  const directEdits =
+    listEdits.length && (provider === recorded || onlyPresets) ? listEdits : undefined;
+  const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
   const candidates = observations
     .parse(
       dateEdit
         ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
         : citywide
           ? [{ field: 'location', value: 'Bonn', quote: q.message, strength: 'preferred' }]
-          : (directInterests ?? (await provider(q, reject, today))),
+          : (directEdits ?? (await provider(q, reject, today))),
     )
     .map((edit): Observation => {
       if (edit.field === 'location')
@@ -238,7 +245,6 @@ export async function interpret(
         if (interests.includes(value) && containsQuote(edit.quote, value))
           return { ...edit, field: 'interest', value };
       }
-      const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
       if (
         (edit.field === 'description' || edit.field === 'interest') &&
         problemSolving.test(edit.value) &&
@@ -247,14 +253,7 @@ export async function interpret(
       ) {
         return { ...edit, field: 'interest', value: 'puzzles' };
       }
-      // Keep a quoted wish outside the catalog as searchable free text.
-      if (
-        edit.field === 'interest' &&
-        !interests.includes(normalize(edit.value)) &&
-        containsQuote(edit.quote, edit.value) &&
-        !/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(edit.quote))
-      )
-        return { ...edit, field: 'description' };
+      if (edit.field === 'interest') return { ...edit, value: edit.value.trim() };
       return edit;
     })
     .filter((edit): boolean => {
@@ -269,7 +268,9 @@ export async function interpret(
         field === 'unsupported' ||
         (field === 'food' && !foods.includes(value)) ||
         (field === 'interest' &&
-          (!interests.includes(value) || /\b(no|not|avoid|never|hate)\b/i.test(edit.quote))) ||
+          (/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(edit.quote)) ||
+            (!containsQuote(edit.quote, value) &&
+              !(value === 'puzzles' && problemSolving.test(edit.quote))))) ||
         (field === 'description' &&
           (edit.strength === 'required' || !containsQuote(edit.quote, value))) ||
         (field === 'ages' &&
@@ -467,9 +468,9 @@ export async function interpret(
         break;
       }
       case 'interest': {
-        if (!interests.includes(v) || /\b(no|not|avoid|never|hate)\b/i.test(quote))
+        if (/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(quote)))
           return unchanged('I can’t enforce that exclusion. Review activities below.');
-        const prev = d.interests.find((i): boolean => i.value === v);
+        const prev = d.interests.find((i): boolean => normalize(i.value) === normalize(v));
         if (!prev) d.interests.push({ value: v, strength });
         else if (strength !== 'preferred') prev.strength = strength;
         issues.delete('activities');
@@ -519,14 +520,20 @@ export async function interpret(
         d.durationMinutes = { value: { min: n, max: n }, strength };
         issues.delete('duration');
         break;
-      case 'clear':
+      case 'clear': {
+        const name = v.replace(/^interest:/i, '');
+        const specificInterest =
+          !Object.hasOwn(d, v) && !foods.includes(v) && v !== 'groupComposition';
+        if (name !== v || specificInterest) {
+          if (!containsQuote(quote, name)) return unchanged('Which interest should I remove?');
+          d.interests = d.interests.filter((i): boolean => normalize(i.value) !== normalize(name));
+          break;
+        }
         if (v === 'interests') {
           d.interests = [];
           break;
         }
         if (foods.includes(v) && d.food) Reflect.deleteProperty(d.food, v);
-        else if (interests.includes(v))
-          d.interests = d.interests.filter((i): boolean => i.value !== v);
         else if (v === 'budget') {
           d.budget = null;
           delete pending.amount;
@@ -537,6 +544,7 @@ export async function interpret(
           if (v === 'location') d.locationPreference = null;
         }
         break;
+      }
       case 'question': {
         const [field, reference = ''] = v.split('@');
         if (['cake', 'food', 'price', 'supervision', 'time'].includes(defined(field)))
