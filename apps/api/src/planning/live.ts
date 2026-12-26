@@ -463,6 +463,9 @@ export function planningProvider(
         await account(day, { tokensIn, tokensOut });
         stage = 'validation';
         usage.add(tokensIn + tokensOut);
+      } else if (run) {
+        // Keep the reservation and stop the evaluation before another paid turn.
+        throw new PlanningFailure('invalid_response');
       }
       const parts = data.output
         ?.filter((x: { type: string }): boolean => x.type === 'message')

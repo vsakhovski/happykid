@@ -1,8 +1,8 @@
 # Phase 07 follow-up · Planning prompt refactoring
 
-**Status** Approved · 2026-12-26 · Milestones 1–3 complete and verified offline
+**Status** Approved · 2026-12-26 · Milestones 1–4 implemented and verified offline
 
-**Implementation scope** Milestones 1–3. Paid evaluation requires explicit authorization and spending limits.
+**Implementation scope** Milestones 1–4. Paid evaluation requires explicit authorization and spending limits.
 
 ## Objective and dependencies
 
@@ -136,9 +136,21 @@ Reuse [the evaluation runner](../../scripts/evaluate-live.mjs) and [Phase 07 ver
 5. Unsupported requirements and honest limitations.
 6. Questions, comparisons and actual edit requests.
 
-- [ ] Vary starting drafts, manual edits, pending questions, follow-ups and available actions. Include empty plans. Define expected patch, unchanged fields, proposal, questions, actions and search count per turn. Check the exact requested fact and referenced activity.
+- [x] Vary starting drafts, manual edits, pending questions, follow-ups and available actions. Include empty plans. Define expected patch, unchanged fields, proposal, questions, actions and search count per turn. Check the exact requested fact and referenced activity.
 - [ ] Distinguish turns handled locally from actual model calls. Compare prompt versions using the same model, schema, settings, clock and held-out cases. Run two passes per authorized version and report first attempts, including failures. Do not tune against the held-out set.
 - [ ] Enforce at least 95% correct explicit facts, at least 27 of 30 fully correct conversations per suite per pass, 100% preservation of unrelated preferences and zero critical failures. Keep live interpretation p95 below five seconds and spending within approved limits. Report languages separately.
+
+### Milestone 4 implementation · 2026-12-26
+
+The [case set](../../scripts/evaluation-cases.mjs) keeps the original 30 English conversations separate from 30 new two-turn conversations. The [runner](../../scripts/evaluate-live.mjs) freezes the planning day at 2027-04-01 and uses real UTC accounting. Each authorized version runs both suites twice, at most 240 calls. A fresh run ID prevents mixing first attempts with earlier charges.
+
+The [scorer](../../scripts/evaluation.mjs) checks the exact sparse patch, so omitted keys must stay unchanged. It carries the actual draft, pending questions and group context forward. Manual edits and confirmation occur between turns. Each expected committed field, group composition or pending budget counts as one fact. Proposals and estimated values count toward conversation correctness separately. Search counts measure the interpreter's zero or one search request per turn. Browser actions and search latency remain separate checks.
+
+Reports contain per-suite and per-language counts, transport routes in turn order, failure codes and cumulative run usage in micro-USD. Only turns that sent a request contribute to interpretation latency in milliseconds. Critical changes, provider failure, accounting uncertainty or exhaustion stop the run. Retain the partial report as unverified. Each complete suite must independently meet all thresholds on each pass.
+
+For version comparisons use the [README instructions](../../README.md#phase-07-chat-and-verification). Change only the reviewed prompt between runs. Keep the evaluator, interpreter and catalog fixed. The offline comparator requires four complete rows per report and matching model, schema, cases, date, limits and rates. It reports candidate minus reference for each suite and pass. Review language breakdowns in the source reports.
+
+**Offline verification · 2026-12-26** Server build, 144 unit tests, 31 integration tests, 15 evaluation tests, lint, scoped Prettier and Git whitespace checks passed. The new suite contains 12 English, 12 German and 6 mixed-language conversations. Synthetic responses exercise scoring and interruption paths, including missing usage data. Browser behavior was unchanged. The two unchecked items above require real observations. No paid smoke test or live comparison ran. Do not use the held-out cases for prompt tuning.
 
 ## Verification, privacy and rollback
 

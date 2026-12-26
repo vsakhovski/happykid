@@ -196,6 +196,19 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
     expect(record.requests).toBe('9');
     expect(Number(record.reserved)).toBeGreaterThan(0);
     expect(JSON.stringify(record)).not.toContain('children');
+    const evaluation = planningProvider(
+      pool,
+      { ...env, PLANNING_RUN_USD: '1' },
+      async (): Promise<Response> => Response.json({ ...message([edit]), usage: undefined }),
+      'eval-missing-usage',
+    );
+    await expect(defined(evaluation.interpret)(q)).rejects.toMatchObject({
+      reason: 'invalid_response',
+    });
+    const run = await db.query('SELECT reserved FROM provider_usage WHERE scope=$1', [
+      'eval-missing-usage',
+    ]);
+    expect(Number(run.rows[0].reserved)).toBeGreaterThan(0);
   }));
 
 test('planning diagnostics identify the failure without exposing private data', async (): Promise<void> => {
