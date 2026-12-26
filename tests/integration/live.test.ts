@@ -5,6 +5,8 @@ import { expect, test, vi } from 'vitest';
 
 import { buildApp } from '../../apps/api/src/app.js';
 import { planningProvider } from '../../apps/api/src/planning/live.js';
+import { planningPrompt } from '../../apps/api/src/planning/prompt.js';
+import { fields } from '../../apps/api/src/planning/recordings.js';
 import { withCatalog } from './catalog-db.js';
 
 const env = {
@@ -119,11 +121,22 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
       },
     });
     expect(await live(refinement)).toEqual([edit]);
-    const submitted = JSON.parse(String(defined(send.mock.calls[0])[1]?.body)).input;
+    expect(send).toHaveBeenCalledOnce();
+    const request = JSON.parse(String(defined(send.mock.calls[0])[1]?.body));
+    expect(request).toMatchObject({
+      model: env.PLANNING_MODEL,
+      store: false,
+      instructions: planningPrompt,
+      text: { format: { type: 'json_schema', name: 'planning', strict: true } },
+    });
+    expect(planningPrompt).not.toMatch(/\b(Bonn|Beuel|fictional|synthetic)\b/i);
+    expect(planningPrompt).toContain('locationPreference');
+    for (const field of fields) expect(planningPrompt).toMatch(new RegExp(`\\b${field}\\b`));
+    const submitted = request.input;
     expect(JSON.parse(submitted)).toMatchObject({ interests: ['painting'], food: ['outsideCake'] });
     expect(submitted).not.toContain('private activity notes');
     expect(submitted).not.toContain('unlisted personal text');
-    const { schema } = JSON.parse(String(defined(send.mock.calls[0])[1]?.body)).text.format;
+    const { schema } = request.text.format;
     expect(schema).toMatchObject({
       type: 'object',
       additionalProperties: false,

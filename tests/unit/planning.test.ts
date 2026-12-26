@@ -5,8 +5,167 @@ import { planRequest, planResponse, sample } from '@happykid/shared/planning';
 import { expect, test } from 'vitest';
 
 import { interpret } from '../../apps/api/src/planning.js';
+import type { Observations } from '../../apps/api/src/planning/recordings.js';
 import { inferSuggestions } from '../../apps/api/src/planning/suggestions.js';
 import { badges, cents, clearBadge } from '../../apps/web/src/app/planner.js';
+
+test('a first outing keeps the destination ZIP and explicit zero adults', async (): Promise<void> => {
+  const request = planRequest.parse({
+    revision: 1,
+    conversationVersion: 2,
+    message: 'A group outing in 01067 on 17 June 2027 for four children and no adults.',
+    criteria: {},
+    hasCurrentResults: false,
+  });
+  const location = { kind: 'postalCode', placeId: 'test:postal' } as const;
+  const result = await interpret(
+    request,
+    async (query): Promise<PlaceResolution> => {
+      expect(query).toBe('01067');
+      return { status: 'resolved', places: [{ ...location, label: query }] };
+    },
+    async (): Promise<Observations> => [
+      { field: 'groupActivity', value: '', quote: 'group outing', strength: 'preferred' },
+      { field: 'location', value: '01067', quote: '01067', strength: 'preferred' },
+      { field: 'date', value: '2027-06-17', quote: '17 June 2027', strength: 'preferred' },
+      { field: 'children', value: '4', quote: 'four children', strength: 'preferred' },
+      { field: 'adults', value: '0', quote: 'no adults', strength: 'preferred' },
+    ],
+  );
+  expect(result.patch).toEqual({
+    occasion: 'groupActivity',
+    location,
+    date: '2027-06-17',
+    childCount: 4,
+    adultCount: 0,
+  });
+  expect(result.pendingQuestion).toBeUndefined();
+  expect(result.searchRequested).toBe(true);
+});
+
+async function refineDistrictPlan(
+  message: string,
+  field: 'start' | 'clear',
+  value: string,
+  quote = message,
+): ReturnType<typeof interpret> {
+  const request = planRequest.parse({
+    revision: 2,
+    conversationVersion: 2,
+    message,
+    criteria: {
+      occasion: 'birthday',
+      date: '2027-06-17',
+      location: { kind: 'district', placeId: 'test:district' },
+      locationPreference: 'required',
+      preferredTime: { value: { earliest: '12:00', latest: '12:00' } },
+    },
+    hasCurrentResults: true,
+  });
+  const result = await interpret(
+    request,
+    async (): Promise<never> => {
+      throw Error('Unexpected location lookup');
+    },
+    async (): Promise<Observations> => [{ field, value, quote, strength: 'preferred' }],
+  );
+  return planResponse.parse(result);
+}
+
+test.each([
+  ['What if we start at 4 pm?', true],
+  ['And what if we start at 4 pm?', true],
+  ['Sounds good! How about starting at 4 pm?', true],
+  ['And could we start at 4 pm?', false],
+] as const)(
+  'checks the full turn before changing a saved time for %s',
+  async (message, tentative): Promise<void> => {
+    const result = await refineDistrictPlan(message, 'start', '1600', '4 pm');
+    const change = {
+      preferredTime: { value: { earliest: '16:00', latest: '16:00' }, strength: 'preferred' },
+    };
+    expect(result.patch).toEqual(tentative ? {} : change);
+    expect(result.proposal).toEqual(tentative ? change : undefined);
+    expect(result.searchRequested).toBe(!tentative);
+  },
+);
+
+test('clearing a location restriction keeps the district and refreshes the search', async (): Promise<void> => {
+  const result = await refineDistrictPlan(
+    'Remove the location restriction but keep the same district',
+    'clear',
+    'locationPreference',
+  );
+  expect(result.patch).toEqual({ locationPreference: null });
+  expect(result.pendingQuestion).toBeUndefined();
+  expect(result.searchRequested).toBe(true);
+});
+
+test('clearing the destination also removes its restriction and pauses search', async (): Promise<void> => {
+  const result = await refineDistrictPlan('Remove the event location', 'clear', 'location');
+  expect(result.patch).toEqual({ location: null, locationPreference: null });
+  expect(result.pendingQuestion).toMatchObject({ kind: 'essentials', missing: ['location'] });
+  expect(result.searchRequested).toBe(false);
+});
+
+test('manual plans distinguish a correction, a hypothetical move and a venue question', async (): Promise<void> => {
+  const criteria = eventDraft.parse({
+    occasion: 'birthday',
+    date: '2027-06-17',
+    location: { kind: 'city', placeId: 'test:city' },
+    adultCount: 0,
+    childCount: 4,
+    budget: { amountMinor: 17500, basis: 'total', strength: 'required' },
+  });
+  const location = { kind: 'district', placeId: 'test:district' } as const;
+  const turn = async (
+    message: string,
+    field: 'location' | 'question',
+    value: string,
+  ): ReturnType<typeof interpret> => {
+    const request = planRequest.parse({
+      message,
+      criteria,
+      revision: 2,
+      conversationVersion: 2,
+      hasCurrentResults: true,
+    });
+    const response = await interpret(
+      request,
+      async (query): Promise<PlaceResolution> => {
+        expect(query).toBe('Köln-Ehrenfeld');
+        return { status: 'resolved', places: [{ ...location, label: query }] };
+      },
+      async (): Promise<Observations> => [{ field, value, quote: message, strength: 'preferred' }],
+    );
+    return planResponse.parse(response);
+  };
+  const move = await turn(
+    'Could we move the party to Köln-Ehrenfeld?',
+    'location',
+    'Köln-Ehrenfeld',
+  );
+  expect(move.patch).toEqual({ location });
+  expect(move.searchRequested).toBe(true);
+  const tentative = await turn(
+    'What if we celebrate in Köln-Ehrenfeld?',
+    'location',
+    'Köln-Ehrenfeld',
+  );
+  expect(tentative.patch).toEqual({});
+  expect(tentative.proposal).toEqual({ location });
+  expect(tentative.searchRequested).toBe(false);
+  const question = await turn(
+    'Can we bring a cake to the second activity?',
+    'question',
+    'cake@second',
+  );
+  expect(question.question).toEqual({ field: 'cake', reference: 'second' });
+  expect(question.patch).toEqual({});
+  expect(question.proposal).toBeUndefined();
+  expect(question.searchRequested).toBe(false);
+});
+
 test('recorded requests resume once, preserve unrelated values and explicit zero', async (): Promise<void> => {
   const lookup = async (): Promise<PlaceResolution> => ({
     status: 'resolved',

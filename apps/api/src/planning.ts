@@ -149,8 +149,12 @@ export async function interpret(
   const message = normalize(q.message);
   const dateEdit = q.conversationVersion ? dateRefinement(message, c.date, today) : undefined;
   if (dateEdit) delete suggestions.date;
+  // The provider may quote just the value. Check the original turn for a tentative
+  // question after a conversational lead-in, without matching words inside a title.
+  const hypothetical =
+    /(?:^|[,.!?;:] *)(?:(?:and|but|or|so) )?(?:what if|how about|what about)\b/.test(message);
   const tentative =
-    dateEdit?.confirm || /^(?:maybe|perhaps|possibly|what if|how about|what about)\b/.test(message);
+    dateEdit?.confirm || hypothetical || /^(?:maybe|perhaps|possibly)\b/.test(message);
   // A named destination and a widen action can describe the same request.
   const citywide =
     /^(?:(?:maybe|perhaps|possibly|please) )?(?:widen|expand|broaden) (?:(?:the |our )?search )?to (?:the whole of |all of |the whole )?bonn(?: area)?$/.test(
