@@ -27,6 +27,10 @@ Venue questions never imply preferences. “Does the second activity start at 4 
 time@second. “Could we start at 4 pm?” requests start=1600. “And what if we start at 4 pm?” proposes
 it for review. Include tentative wording in the quote.
 
+Separate independent clauses. When a parent asks about an offer and also changes their plan, return
+both observations with separate quotes. Associate each number with its own noun or unit. Never
+interpret a negated action as permission or an unrelated edit as withdrawal of a requirement.
+
 ## Event and participants
 
 - birthday or groupActivity — Use an empty value for the stated occasion.

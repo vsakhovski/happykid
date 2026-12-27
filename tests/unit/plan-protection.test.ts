@@ -118,6 +118,116 @@ test('preserves pending issues and keeps proposals atomic', async (): Promise<vo
   expect(proposal.proposal).toMatchObject({ childCount: 4, location: { placeId: 'city' } });
   expect((await turn('Vielleicht Bonn', [['location', 'Bonn']])).proposal?.location).toBeDefined();
 });
+test('only an explicit decision releases the matching pause', async (): Promise<void> => {
+  const pending: PlanRequest['pendingQuestion'] = {
+    kind: 'resolve',
+    missing: ['activities', 'budget'],
+    amount: 800,
+    cap: true,
+  };
+  for (const [message, field, value] of [
+    ['She likes origami', 'interest', 'origami'],
+    ['A quiet activity', 'description', 'quiet activity'],
+    ['Cancel this change', 'action', 'cancel'],
+  ] as const) {
+    expect(await turn(message, [[field, value]], pending)).toMatchObject({
+      pendingQuestion: pending,
+      searchRequested: false,
+    });
+  }
+  const remaining = await turn('For everyone', [['basis', 'total']], pending);
+  expect(remaining.pendingQuestion).toEqual({ kind: 'resolve', missing: ['activities'] });
+  expect(remaining.searchRequested).toBe(false);
+  const released = await turn(
+    'Cancel this change',
+    [['action', 'cancel']],
+    remaining.pendingQuestion,
+  );
+  expect(released.pendingQuestion).toBeUndefined();
+  expect(released.patch).toEqual({});
+});
+test('rejects negated and hypothetical actions even with truncated quotes', async (): Promise<void> => {
+  const pending: PlanRequest['pendingQuestion'] = {
+    kind: 'resolve',
+    missing: ['budget'],
+    amount: 800,
+    cap: true,
+  };
+  for (const message of [
+    'Do not cancel the change',
+    'What if we cancel?',
+    'Bitte nicht abbrechen',
+  ]) {
+    const verb = message.includes('abbrechen') ? 'abbrechen' : 'cancel';
+    const result = await turn(message, [['action', 'cancel', verb]], pending);
+    expect(result.pendingQuestion).toEqual(pending);
+    expect(result.reply).not.toContain('location');
+  }
+  for (const message of [
+    'Please do not search',
+    'What happens if we search?',
+    'Bitte nicht suchen',
+  ]) {
+    expect((await turn(message, [['find', '']])).searchRequested).toBe(false);
+  }
+  expect((await turn('Please search now', [['find', '']])).searchRequested).toBe(true);
+});
+test('separates questions from unrelated edits and budget requests', async (): Promise<void> => {
+  const r = await turn(
+    'Can we bring cake to the second activity, and please change the group to eight children?',
+    [
+      ['food', 'outsideCake', 'cake'],
+      ['children', '8', 'eight children'],
+      ['question', 'cake@second', 'cake to the second activity'],
+    ],
+  );
+  expect(r.question).toEqual({ field: 'cake', reference: 'second' });
+  expect(r.patch).toEqual({ childCount: 8 });
+  expect(r.searchRequested).toBe(true);
+  const reversed = await turn('Set the group to nine children. Can we bring cake?', [
+    ['children', '9', 'nine children'],
+    ['food', 'outsideCake', 'cake'],
+  ]);
+  expect(reversed.question?.field).toBe('cake');
+  expect(reversed.patch).toEqual({ childCount: 9 });
+  const budget = await turn('Would it be possible to stay under 240 euros in total?', [
+    ['budget', '240@total'],
+  ]);
+  expect(budget.question).toBeUndefined();
+  expect(budget.patch.budget).toMatchObject({ amountMinor: 24000 });
+});
+test('checks uncertainty and residence outside the location quote', async (): Promise<void> => {
+  expect(
+    await turn('Eight children; maybe Bonn', [
+      ['children', '8', 'Eight children'],
+      ['location', 'Bonn', 'Bonn'],
+    ]),
+  ).toMatchObject({
+    patch: { childCount: 8 },
+    proposal: { location: { placeId: 'city' } },
+    searchRequested: true,
+  });
+  for (const message of [
+    'Bitte vielleicht Bonn',
+    'Wäre vielleicht Bonn möglich?',
+    'Could we perhaps try Bonn?',
+  ]) {
+    expect(await turn(message, [['location', 'Bonn', 'Bonn']])).toMatchObject({
+      proposal: { location: { placeId: 'city' } },
+      patch: {},
+      searchRequested: false,
+    });
+  }
+  for (const message of [
+    'We live in Bonn but celebrate in Köln',
+    'Wir wohnen in Bonn, feiern aber in Köln',
+  ]) {
+    expect(await turn(message, [['location', 'Bonn', 'Bonn']])).toMatchObject({
+      patch: {},
+      searchRequested: false,
+    });
+  }
+});
 test('does not double count hosts or overlap', (): void => {
   expect(
     inferSuggestions('Birthday for twins with 4 friends and a sister', '2027-04-01').childCount,

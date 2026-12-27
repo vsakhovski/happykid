@@ -125,7 +125,9 @@ export class App implements OnInit, OnDestroy {
     const p = this.pending;
     if (p?.kind !== 'resolve' || p.amount == null) return;
     const amountMinor = p.amount;
+    const cap = p.cap;
     delete p.amount;
+    delete p.cap;
     p.missing = p.missing.filter((k): boolean => k !== 'budget');
     if (!p.missing.length) this.pending = undefined;
     this.change({
@@ -136,14 +138,29 @@ export class App implements OnInit, OnDestroy {
           amountMinor,
           basis:
             unit === 'Per child' ? 'perChild' : unit === 'Per person' ? 'perParticipant' : 'total',
-          strength: p.cap ? 'required' : 'preferred',
+          strength: cap ? 'required' : 'preferred',
         },
       },
     });
   }
-  cancelChange(): void {
+  cancelChange(issue?: PlanningIssue): void {
     this.clearUndo();
     this.stop();
+    const p = this.pending;
+    if (issue && p?.kind === 'resolve') {
+      p.missing = p.missing.filter((key): boolean => key !== issue);
+      if (issue === 'activities')
+        this.say('Activity requirements are unverified. Please check them with the venue.');
+      if (issue === 'budget') {
+        delete p.amount;
+        delete p.cap;
+      }
+      if (issue === 'location') {
+        delete p.places;
+        delete p.intent;
+      }
+      if (p.missing.length || p.amount != null) return;
+    }
     this.pending = undefined;
     if (this.ready && (this.stale || !this.result())) void this.find();
   }
@@ -352,6 +369,8 @@ export class App implements OnInit, OnDestroy {
     if (this.pending?.kind === 'resolve') {
       const p = this.pending;
       const answered = (k: (typeof p.missing)[number]): boolean => {
+        // A hobby edit cannot verify an outstanding venue requirement.
+        if (k === 'activities') return false;
         const field =
           k === 'time'
             ? 'preferredTime'
@@ -359,23 +378,17 @@ export class App implements OnInit, OnDestroy {
               ? 'durationMinutes'
               : k === 'adults'
                 ? 'adultPlan'
-                : k === 'activities'
-                  ? 'interests'
-                  : k;
-        if (k === 'activities')
-          return (
-            (value.draft.interests.length > 0 || !!value.draft.activityDescription) &&
-            (this.group === 'activities' ||
-              JSON.stringify(this.d.interests) !== JSON.stringify(value.draft.interests) ||
-              this.d.activityDescription?.value !== value.draft.activityDescription?.value)
-          );
+                : k;
         return (
           !!value.draft[field] &&
           (this.group === (k === 'duration' ? 'time' : k) ||
             JSON.stringify(this.d[field]) !== JSON.stringify(value.draft[field]))
         );
       };
-      if (answered('budget')) delete p.amount;
+      if (answered('budget')) {
+        delete p.amount;
+        delete p.cap;
+      }
       p.missing = p.missing.filter((k): boolean => !answered(k));
       if (!p.missing.length && p.amount == null) this.pending = undefined;
     }
@@ -569,6 +582,7 @@ export class App implements OnInit, OnDestroy {
     this.scroll('.turn:last-child');
   }
   budget(): void {
+    if (this.paused) return;
     this.clearUndo();
     this.pending = { kind: 'groupBudget' };
     this.say('What is your budget for everyone? Try “Around €250” or “Maximum €250”.');
@@ -634,11 +648,11 @@ export class App implements OnInit, OnDestroy {
         }
         return;
       }
-      const draft = eventDraft.parse({ ...this.d, ...(r.proposal ?? r.patch) });
+      const draft = eventDraft.parse({ ...this.d, ...r.patch });
       const widening = r.action === 'widen' && this.result()?.wideningTarget;
       const area = widening
         ? market.city + ' and surroundings'
-        : r.place
+        : r.place && r.patch.location
           ? areaLabel(r.place, radius)
           : this.area;
       if (widening) {
@@ -647,53 +661,27 @@ export class App implements OnInit, OnDestroy {
       }
       const changed = JSON.stringify(draft) !== JSON.stringify(this.d);
       this.proposal = undefined;
-      if (r.proposal && changed) {
-        const previous = this.chips;
-        const next = badges(draft, r.place?.label ?? area);
-        const updates = next.filter(
-          (b): boolean =>
-            !previous.some(
-              (a): boolean => a.key === b.key && a.label === b.label && a.strength === b.strength,
-            ),
-        );
-        const removed = previous.filter(
-          (a): boolean => !next.some((b): boolean => b.key === a.key),
-        );
-        const groups = new Set([...updates, ...removed].map((b): Group => b.group));
-        this.proposal = {
-          selection: { draft, area },
-          label: [
-            ...updates.map((b): string =>
-              b.strength ? b.label + ' (' + strengths[b.strength] + ')' : b.label,
-            ),
-            ...removed.map((b): string => 'Remove ' + b.label),
-          ].join(' · '),
-          group: groups.size === 1 ? [...groups][0] : undefined,
-        };
-        this.busy.set('');
-        this.say(r.reply);
-        this.scroll('.review-estimates');
-        return;
-      }
       this.postalRadius = radius;
       if (changed) {
         const saved = this.snapshot();
         this.change({ draft, area }, false);
         if (
           widening ||
-          (r.place?.kind === 'city' && r.place.placeId === this.result()?.wideningTarget?.placeId)
+          (r.patch.location &&
+            r.place?.kind === 'city' &&
+            r.place.placeId === this.result()?.wideningTarget?.placeId)
         )
           this.origin = saved.before;
         if (this.replacedPreferences(saved.before) >= 2) this.undo.set(saved);
       }
       this.busy.set('');
-      this.pending = r.pendingQuestion;
+      this.pending = r.pendingQuestion ?? (r.proposal ? q.pendingQuestion : undefined);
       Object.assign(this.suggestions, r.suggestions);
       if (r.groupComposition !== undefined) this.composition = r.groupComposition;
       this.say(r.reply);
       if (this.placeChoices.length || (r.suggestions && !r.reply)) this.scroll('.review-estimates');
       if (r.question) {
-        const card = this.stale ? undefined : resolveCard(displayed, r.question.reference);
+        const card = q.hasCurrentResults ? resolveCard(displayed, r.question.reference) : undefined;
         if (!card) this.say('Which activity do you mean? Please use its title.');
         else {
           const answer =
@@ -726,12 +714,42 @@ export class App implements OnInit, OnDestroy {
           this.say(card.title + ' · ' + answer);
         }
       }
+      if (r.proposal) {
+        const proposed = eventDraft.parse({ ...draft, ...r.proposal });
+        const proposedArea = r.place && r.proposal.location ? areaLabel(r.place, radius) : area;
+        const previous = this.chips;
+        const next = badges(
+          proposed,
+          r.proposal.location ? (r.place?.label ?? proposedArea) : this.area,
+        );
+        const updates = next.filter(
+          (b): boolean =>
+            !previous.some(
+              (a): boolean => a.key === b.key && a.label === b.label && a.strength === b.strength,
+            ),
+        );
+        const removed = previous.filter(
+          (a): boolean => !next.some((b): boolean => b.key === a.key),
+        );
+        const groups = new Set([...updates, ...removed].map((b): Group => b.group));
+        this.proposal = {
+          selection: { draft: proposed, area: proposedArea },
+          label: [
+            ...updates.map((b): string =>
+              b.strength ? b.label + ' (' + strengths[b.strength] + ')' : b.label,
+            ),
+            ...removed.map((b): string => 'Remove ' + b.label),
+          ].join(' · '),
+          group: groups.size === 1 ? [...groups][0] : undefined,
+        };
+        this.scroll('.review-estimates');
+      }
       if (r.action === 'back') return this.back();
       if (r.action === 'decline') this.dismissed = true;
       if (
         !this.paused &&
         this.ready &&
-        (changed || r.searchRequested || (this.stale && r.outcome === 'updated'))
+        (changed || r.searchRequested || (this.stale && !r.question && r.outcome === 'updated'))
       )
         void this.find();
     } catch {

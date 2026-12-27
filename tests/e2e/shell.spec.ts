@@ -1156,6 +1156,66 @@ test('pick up to three from the results and refine the same plan', async ({
   });
 });
 
+test('activity requirements survive chat and form changes until acknowledged', async ({
+  page,
+}): Promise<void> => {
+  let searches = 0;
+  page.on('request', (request): void => {
+    if (request.url().endsWith('/api/search')) searches++;
+  });
+  await page.goto('/');
+  const click = async (name: string): Promise<void> =>
+    page.getByRole('button', { name, exact: true }).first().click();
+  const send = async (message: string): Promise<void> => {
+    await page.getByLabel('Your message').fill(message);
+    const response = page.waitForResponse('**/api/plan');
+    await click('Send');
+    await response;
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+  };
+  await click('Birthday');
+  await send('Bonn');
+  await send('18 April 2027');
+  await expect(page.locator('#current article').first()).toBeVisible();
+  await send('We like pottery and need wheelchair access');
+  await expect(page.locator('footer')).toContainText('Search paused');
+  await send('She likes origami');
+  await click('Add or edit preferences');
+  await click('Show optional preferences');
+  await click('Children and ages');
+  await page.getByLabel(/Children attending/).fill('5');
+  await click('Done');
+  await click('Close');
+  await expect(page.locator('#current')).toContainText('Results for your previous search');
+  expect(searches).toBe(1);
+  await click("I'll check with the venue");
+  await expect(page.locator('#current')).toContainText('5 children');
+  await expect(page.locator('footer')).not.toContainText('Search paused');
+  expect(searches).toBe(2);
+  const title = await page.locator('#current article').first().locator('h3').first().innerText();
+  await page.route(
+    '**/api/plan',
+    async (route): Promise<void> => {
+      const request = route.request().postDataJSON();
+      await route.fulfill({
+        json: {
+          revision: request.revision,
+          patch: { childCount: 8 },
+          question: { field: 'cake', reference: 'first' },
+          outcome: 'updated',
+          reply: '',
+          searchRequested: true,
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await send('Can we bring cake to the first activity? Make it eight children.');
+  await expect(page.locator('.bubble').filter({ hasText: title }).last()).toContainText(/cake/i);
+  await expect(page.locator('#current')).toContainText('8 children');
+  expect(searches).toBe(3);
+});
+
 test('chat widens Beuel once and confirms tentative refinements in place', async ({
   page,
 }): Promise<void> => {

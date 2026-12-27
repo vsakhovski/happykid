@@ -77,6 +77,42 @@ export function permitsEdit(edit: Observation, message: string): boolean {
     const target = removal?.[1]?.split(/\b(?:but|keep|retain|leave|add|preserve)\b|[.;]/)[0];
     return !!target && clearTarget(value, target);
   }
+  if (field === 'action' || field === 'find') {
+    if (field === 'find' && value !== '') return false;
+    if (value === 'decline' && /^(?:no|no thanks|no danke)$/.test(message)) return true;
+    if (
+      /\b(?:dont|do not|never|not|avoid|no(?! (?:adults?|children|kids?)\b)|what happens|what would happen|should we|why|would there|how many|was passiert|sollen wir|warum)\b/.test(
+        message,
+      )
+    )
+      return false;
+    if (
+      value !== 'widen' &&
+      /\b(?:what if|what about|was wäre|maybe|perhaps|possibly)\b/.test(message)
+    )
+      return false;
+    if (field === 'action' && value !== 'widen') {
+      if (value === 'cancel')
+        return (
+          /\b(?:cancel|withdraw|forget)\b/.test(text) &&
+          /^(?:please )?(?:cancel|withdraw|forget)(?: (?:it|that|this|the|my|pending|previous|last|change|request|please))*$/.test(
+            message,
+          )
+        );
+      if (value === 'back')
+        return (
+          /\b(?:back|return|previous)\b/.test(text) &&
+          /^(?:(?:please|lets|can we|could we|go|take us|bring us) )*(?:back|return|previous (?:location|area|search))\b/.test(
+            message,
+          )
+        );
+      return (
+        value === 'decline' &&
+        /\b(?:keep|stay)\b/.test(text) &&
+        !/\b(?:budget|time|date|children|adults|interests|food)\b/.test(message)
+      );
+    }
+  }
   if (field === 'find')
     return (
       /\b(?:find|search|show|look|suggest|recommend)\b/.test(text) &&
@@ -99,7 +135,17 @@ export function permitsEdit(edit: Observation, message: string): boolean {
       )
     )
       return false;
-    if (field === 'location')
+    if (field === 'location') {
+      const before = rawMessage.split(normalize(value))[0] ?? '';
+      if (
+        /\b(?:live|living|reside|based|wohnen|wohne|leben|lebe) (?:in |near |bei )?$|\b(?:from|aus) $/.test(
+          before,
+        ) &&
+        /\b(?:celebrat\w*|party|event|birthday|venue|feier\w*|geburtstag|veranstaltung)\b/.test(
+          rawMessage,
+        )
+      )
+        return false;
       return (
         !/\b(?:nicht|niemals) (?:in |nach |auf )?$/.test(
           rawMessage.split(normalize(value))[0] ?? '',
@@ -108,6 +154,7 @@ export function permitsEdit(edit: Observation, message: string): boolean {
         containsQuote(edit.quote, value) &&
         !/\b(?:not|except|avoid) (?:in )?$/.test(rawMessage.split(normalize(value))[0] ?? '')
       );
+    }
   }
   if (field === 'action' && value === 'widen') {
     if (/\b(?:nicht|niemals|kein\w*)\b/.test(rawMessage)) return false;
@@ -150,7 +197,8 @@ export function offerQuestion(
     return;
   if (/\bcakes?\b/.test(message)) return 'cake';
   if (/\b(food|snacks?|meals?|drinks?|catering)\b/.test(message)) return 'food';
-  if (/\b(supervision|supervise|stay|supervisors?)\b/.test(message)) return 'supervision';
+  if (/\b(supervision|supervise|stay(?! (?:under|below|within))|supervisors?)\b/.test(message))
+    return 'supervision';
   if (/\b(cost|price|how much)\b/.test(message)) return 'price';
   if (/\b(available|availability|open|start|time|run|last)\b/.test(message)) return 'time';
   return;

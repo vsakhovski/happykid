@@ -178,7 +178,7 @@ for (const [msg, edits] of Object.entries({
   'mixed group': 'composition:mixed',
   'go back to beuel': 'action:back',
   'lets try the whole bonn area': 'action:widen',
-  'search the bonn area': 'action:widen',
+  'search the bonn area': 'location:Bonn',
   'keep beuel': 'action:decline',
   back: 'action:back',
   widen: 'action:widen',

@@ -527,6 +527,44 @@ test('live edits keep independent facts, clarify disputed values and resume once
       expect((await turn('Kein Kuchen')).patch).toEqual({});
       edits = [edit('date', 'tomorrow', 'Morgen')];
       expect((await turn('Lieber am Morgen')).patch).toEqual({});
+      Object.assign(criteria, { adultCount: 1 });
+      const familyNumbers = 'Only five children, no adults';
+      edits = [edit('adults', '5', familyNumbers), edit('children', '5', 'five children')];
+      expect((await turn(familyNumbers)).patch).toEqual({ childCount: 5 });
+      edits = [edit('adults', '0', familyNumbers)];
+      expect((await turn(familyNumbers)).patch).toEqual({ adultCount: 0 });
+      const amounts = 'Höchstens 20 € pro Kind für sechs Kinder';
+      edits = [edit('budget', '6@perChild', amounts, 'required')];
+      expect((await turn(amounts)).patch).toEqual({});
+      edits = [edit('budget', '20@perChild', amounts, 'required')];
+      expect((await turn(amounts)).patch.budget).toMatchObject({ amountMinor: 2000 });
+      const compound = 'Two adults, maximum €25 per child, six children';
+      edits = [
+        edit('adults', '2', compound),
+        edit('budget', '25@perChild', compound, 'required'),
+        edit('children', '6', compound),
+      ];
+      expect((await turn(compound)).patch).toMatchObject({
+        adultCount: 2,
+        childCount: 6,
+        budget: { amountMinor: 2500 },
+      });
+      Object.assign(criteria, { birthdayChildAge: 9, childAges: null, durationMinutes: null });
+      const timing = 'Four adults, children aged 7 to 10, start at 4 pm for two hours';
+      edits = [
+        edit('start', '1600', timing),
+        edit('duration', '240', timing),
+        edit('ages', '4-10', timing),
+      ];
+      const timed = await turn(timing);
+      expect(timed.patch).toEqual({
+        preferredTime: { value: { earliest: '16:00', latest: '16:00' }, strength: 'preferred' },
+      });
+      edits = [edit('ages', '7-10', timing), edit('duration', '120', timing)];
+      expect((await turn(timing)).patch).toEqual({
+        childAges: { min: 7, max: 10 },
+        durationMinutes: { value: { min: 120, max: 120 }, strength: 'preferred' },
+      });
     } finally {
       await app.close();
     }

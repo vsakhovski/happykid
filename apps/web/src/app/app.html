@@ -264,7 +264,7 @@
               @if (d.budget) {
                 <button (click)="open('budget')">Review budget</button>
               } @else {
-                <button (click)="budget()">Group budget</button>
+                <button (click)="budget()" [disabled]="paused">Group budget</button>
               }
             </div>
           }
@@ -354,7 +354,9 @@
             <tr>
               <td><button (click)="open('date')">Choose a new date</button></td>
               <td>
-                <button class="link" (click)="cancelChange()">Keep {{ day(pickDate) }}</button>
+                <button class="link" (click)="cancelChange('date')">
+                  Keep {{ day(pickDate) }}
+                </button>
               </td>
             </tr>
           }
@@ -396,9 +398,16 @@
     <div role="status">
       Search paused
       @for (k of problems; track k) {
-        <button (click)="open(k === 'duration' ? 'time' : k)">Review {{ k }}</button>
+        @if (k === 'activities') {
+          Activity requirements are unverified.
+          <button (click)="cancelChange(k)">I'll check with the venue</button>
+        } @else {
+          <button (click)="open(k === 'duration' ? 'time' : k)">Review {{ k }}</button>
+        }
+        <button (click)="cancelChange(k)">
+          {{ problems.length > 1 ? 'Cancel ' + k + ' change' : 'Cancel change' }}
+        </button>
       }
-      <button (click)="cancelChange()">Cancel change</button>
     </div>
   }
   @if (pending?.kind === 'resolve' && pending.amount !== undefined) {

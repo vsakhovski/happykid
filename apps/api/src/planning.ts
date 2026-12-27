@@ -153,12 +153,23 @@ export async function interpret(
   if (dateEdit) delete suggestions.date;
   // The provider may quote just the value. Check the original turn for a tentative
   // question after a conversational lead-in, without matching words inside a title.
-  const hypothetical =
-    /(?:^|[,.!?;:] *)(?:(?:and|but|or|so|und|aber) )?(?:what if|how about|what about|was wäre wenn|wie wäre es)\b/.test(
-      message,
+  const clauses = message.split(
+    /(?:[?;!] |\. (?=[^\d])|, (?:and |und )?|\b(?:but|aber) |\b(?:and|und) (?=(?:please|bitte|change|set|make|can|could|does|is|dürfen|ist|maybe|perhaps|vielleicht|we have|wir sind)\b))/,
+  );
+  const uncertain = (part: string): boolean =>
+    /\b(?:maybe|perhaps|possibly|what if|how about|what about|was wäre wenn|wie wäre es|wäre .+ möglich)\b/.test(
+      evidence(part.replace(/["“][^"”]+["”]/g, '')),
     );
-  const tentative =
-    dateEdit?.confirm || hypothetical || /^(?:maybe|perhaps|possibly)\b/.test(evidence(message));
+  const tentative = dateEdit?.confirm || clauses.some(uncertain);
+  // A comma can join parts of one proposal ("Maybe Bonn, 24 April"). Only
+  // split clear statements with independently quoted evidence.
+  const independent = message.split(
+    /[;!?] |\. (?=[^\d])|(?:, )?\b(?:but|aber) |,? (?:and|und) (?=(?:maybe|perhaps|vielleicht|please|bitte)\b)/,
+  );
+  const definite = (edit: Observation): boolean =>
+    independent.length > 1 &&
+    independent.some((part): boolean => !uncertain(part) && containsQuote(part, edit.quote)) &&
+    !independent.some((part): boolean => uncertain(part) && containsQuote(part, edit.quote));
   // A named destination and a widen action can describe the same request.
   const namedExpansion = q.message
     .trim()
@@ -211,7 +222,11 @@ export async function interpret(
       questions.add('I cannot enforce that exclusion. Please check with the venue.');
       return;
     }
-    questions.add(prompts[edit.field]);
+    questions.add(
+      edit.field === 'action'
+        ? 'I kept your current plan and pending changes.'
+        : prompts[edit.field],
+    );
     const key = blockers[edit.field];
     if (
       key &&
@@ -246,7 +261,9 @@ export async function interpret(
         ? [{ field: 'location', value: destination, quote: q.message, strength: 'preferred' }]
         : (directEdits ?? (await provider(q, reject, today))),
   );
-  const fact = offerQuestion(evidence(message));
+  const questionClause = clauses.find((part): boolean => !!offerQuestion(evidence(part)));
+  const fact = questionClause && offerQuestion(evidence(questionClause));
+  let edits = extracted;
   if (
     fact &&
     q.conversationVersion &&
@@ -255,21 +272,29 @@ export async function interpret(
   ) {
     const asked = extracted.find((edit): boolean => edit.field === 'question');
     const reference = asked?.value.split('@')[1];
-    const ordinal = message.match(
+    const ordinal = questionClause.match(
       /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\b/,
     )?.[0];
-    return {
-      ...r,
-      question: {
-        field: fact,
-        reference:
-          ordinal ??
-          (reference && reference.length <= 120 && containsQuote(message, reference)
-            ? reference
-            : ''),
-      },
-      pendingQuestion: q.pendingQuestion,
+    r.question = {
+      field: fact,
+      reference:
+        ordinal ??
+        (reference && reference.length <= 120 && containsQuote(questionClause, reference)
+          ? reference
+          : ''),
     };
+    // Only keep edits independently evidenced outside the factual question.
+    edits = extracted.filter(
+      (edit): boolean =>
+        edit.field !== 'question' &&
+        clauses.some(
+          (part): boolean =>
+            part !== questionClause &&
+            !offerQuestion(evidence(part)) &&
+            containsQuote(part, edit.quote),
+        ),
+    );
+    if (!edits.length) return { ...r, pendingQuestion: q.pendingQuestion };
   }
   const access =
     /\b(?:(?:wheelchair|step[- ]free) (?:access|accessible|entry)|barrierefrei\w*|rollstuhl\w*)\b/.test(
@@ -280,7 +305,7 @@ export async function interpret(
     if (/\b(?:must|need|required|require|essential|only)\b/.test(evidence(message)))
       rejected.add('activities');
   }
-  const candidates = extracted
+  const candidates = edits
     .map((edit): Observation => {
       if (edit.field === 'location')
         return { ...edit, value: edit.value.replace(/^(?:the whole of|all of|the whole)\s+/i, '') };
@@ -326,11 +351,11 @@ export async function interpret(
         reject(edit, 'unsupported_value');
         return false;
       }
-      if (provider === recorded) return true;
+      if (provider === recorded && field !== 'action' && field !== 'find') return true;
       if (!permitsEdit(edit, message)) {
         if (field === 'location') {
           report?.(field, 'unverified_intent');
-          questions.add('Please confirm the event location before changing it.');
+          questions.add('Which city, district or ZIP is the event in?');
           return false;
         }
         reject(edit, 'unverified_intent');
@@ -510,7 +535,7 @@ export async function interpret(
           else reject(edit, 'unsupported_value');
         } else {
           issues.delete('date');
-          if (date !== c.date && (tentative || calendar?.confirm)) {
+          if (date !== c.date && ((tentative && !definite(edit)) || calendar?.confirm)) {
             suggestions.date = date;
             break;
           }
@@ -571,14 +596,12 @@ export async function interpret(
         const prev = d.interests.find((i): boolean => normalize(i.value) === normalize(v));
         if (!prev) d.interests.push({ value: v, strength });
         else if (strength !== 'preferred' || prev.strength === 'required') prev.strength = strength;
-        issues.delete('activities');
         break;
       }
       case 'description':
         if (strength === 'required' || !containsQuote(quote, v))
           return unchanged('Please choose a supported activity.');
         d.activityDescription = { value: v, strength };
-        issues.delete('activities');
         break;
       case 'adultPlan':
         if (v === 'together' || v === 'someSeparate' || v === 'allSeparate') {
@@ -655,9 +678,18 @@ export async function interpret(
       }
       case 'action':
         if (v === 'cancel') {
+          if (!q.pendingQuestion || q.pendingQuestion.kind === 'essentials')
+            return unchanged('There is no pending change to cancel.');
+          if (issues.size + Number(pending.amount !== undefined && !issues.has('budget')) > 1)
+            return unchanged('Which pending change should I cancel? Choose it below.');
           issues.clear();
           delete pending.amount;
-          notes.push('Change cancelled.');
+          delete pending.cap;
+          notes.push(
+            q.pendingQuestion.kind === 'resolve' && q.pendingQuestion.missing.includes('activities')
+              ? 'Change cancelled. Activity requirements remain unverified. Please check with the venue.'
+              : 'Change cancelled.',
+          );
         } else if ((v === 'back' || v === 'decline') && q.actions?.includes(v)) r.action = v;
         else return unchanged('Choose an available event location.');
         break;
@@ -762,15 +794,61 @@ export async function interpret(
             ? 'Please give one valid date and location together.'
             : 'Please resolve open questions or try one change at a time.',
       );
-    // Review the whole tentative turn together so dismissal cannot leave a partial edit.
+    // Linked changes stay atomic. Separately stated facts can be committed now.
     const proposal = { ...r.patch, ...r.suggestions };
     if (!eventDraft.safeParse({ ...c, ...proposal }).success)
       return unchanged('Check the child count, ages and preferences together.');
+    const patch: PlanResponse['patch'] = {};
+    const direct: Partial<Record<Observation['field'], keyof EventDraft>> = {
+      children: 'childCount',
+      adults: 'adultCount',
+      ages: 'childAges',
+      turning: 'birthdayChildAge',
+      date: 'date',
+      start: 'preferredTime',
+      duration: 'durationMinutes',
+      budget: 'budget',
+      adultPlan: 'adultPlan',
+      location: 'location',
+      interest: 'interests',
+      description: 'activityDescription',
+      food: 'food',
+    };
+    for (const edit of obs) {
+      const key = direct[edit.field];
+      if (!key || !Object.hasOwn(r.patch, key) || !definite(edit)) continue;
+      if (
+        obs.some(
+          (other): boolean =>
+            other.field === 'clear' || (direct[other.field] === key && !definite(other)),
+        )
+      )
+        continue;
+      Object.assign(patch, { [key]: r.patch[key] });
+      delete proposal[key];
+      if (key === 'location' && r.patch.locationPreference !== undefined) {
+        patch.locationPreference = r.patch.locationPreference;
+        delete proposal.locationPreference;
+      }
+    }
+    if (!eventDraft.safeParse({ ...c, ...patch }).success)
+      return unchanged('Please confirm the changes together.');
+    const committed = { ...c, ...patch };
+    const searchRequested = !!(
+      Object.keys(patch).length &&
+      committed.location &&
+      committed.date &&
+      committed.occasion &&
+      !q.reviewingDate
+    );
     delete r.suggestions;
+    if (!Object.keys(proposal).length)
+      return { ...r, patch, searchRequested, reply: 'Preferences updated.' };
     return {
       ...r,
       proposal,
-      patch: {},
+      patch,
+      searchRequested,
       outcome: 'clarification',
       reply: 'Please check the proposed change before I update your search.',
     };

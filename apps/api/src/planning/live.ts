@@ -57,12 +57,7 @@ export class PlanningFailure extends Error {
   }
 }
 
-// An observed quote is necessary but insufficient for numerical or binding edits.
-function supported(edit: Observations[number], birthday: boolean, message = edit.quote): boolean {
-  const { quote, field, value } = edit;
-  const original = normalize(quote);
-  const text = evidence(original);
-  if (!text) return false;
+function numericText(text: string): string {
   const words =
     'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
       ' ',
@@ -71,7 +66,7 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
     'zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(
       ' ',
     );
-  const numbers = text
+  return text
     .replace(/[a-z]+/g, (w): string => (ordinals.includes(w) ? String(ordinals.indexOf(w)) : w))
     .replace(/\b(no|none)\b/g, '0')
     .replace(/\b(both|couple)\b/g, '2')
@@ -79,6 +74,28 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
     .replace(/[a-z]+/g, (word): string =>
       words.includes(word) ? String(words.indexOf(word)) : word,
     );
+}
+
+// Test the whole turn as well as the quote. A short quote can omit a conflicting unit.
+function matchesQuantity(
+  full: string,
+  pattern: RegExp,
+  expected: number,
+  unambiguous: boolean,
+): boolean {
+  const amounts = [...full.matchAll(pattern)].map((match): number =>
+    Number((match[1] ?? match[2] ?? '').replace(',', '.')),
+  );
+  return amounts.length ? amounts.every((n): boolean => n === expected) : unambiguous;
+}
+
+function supported(edit: Observations[number], birthday: boolean, message = edit.quote): boolean {
+  const { quote, field, value } = edit;
+  const original = normalize(quote);
+  const text = evidence(original);
+  if (!text) return false;
+  const numbers = numericText(text);
+  const full = numericText(evidence(normalize(message)));
   const values = (numbers.match(/\d+(?:[.,]\d{1,2})?/g) ?? []).map((x): number =>
     Number(x.replace(',', '.')),
   );
@@ -90,6 +107,22 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
   if (field === 'basis') return Object.hasOwn(basisWords, value) && !!basisWords[value]?.test(text);
   if (field === 'budget') {
     const [amount, unit, ...extra] = value.split('@');
+    const expected = Number(amount?.replace(',', '.'));
+    const priced = /€\s*(\d+(?:[.,]\d{1,2})?)|\b(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?\b|eur\b)/g;
+    if (
+      !matchesQuantity(
+        full,
+        priced,
+        expected,
+        values.length === 1 && !/\b\d+ (?:children|adults?|kids?|hours?|minutes?)\b/.test(numbers),
+      )
+    )
+      return false;
+    if (
+      (basisWords.perChild?.test(full) && unit !== 'perChild') ||
+      (basisWords.perParticipant?.test(full) && unit !== 'perParticipant')
+    )
+      return false;
     return (
       !extra.length &&
       /^\d+([.,]\d{1,2})?$/.test(defined(amount)) &&
@@ -111,16 +144,18 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
       Number.isInteger(Number(value)) &&
       Number(value) > 0 &&
       Number(value) <= 2147483647 &&
-      values.some(
-        (n): boolean =>
-          (n === Number(value) && /min/.test(text)) ||
-          (60 * n === Number(value) && /hour|hr/.test(text)),
+      [...numbers.matchAll(/\b(\d+(?:[.,]\d+)?)\s*[- ]?\s*(minutes?|mins?|hours?|hrs?)\b/g)].some(
+        (m): boolean =>
+          Number(m[1]?.replace(',', '.')) * (m[2]?.startsWith('h') ? 60 : 1) === Number(value),
       )
     );
   if (field === 'start') {
     const clock = numbers.match(/\b(\d{1,2})(?:[:.](\d\d))?\s*uhr\b/);
     if (clock) return value === defined(clock[1]).padStart(2, '0') + (clock[2] ?? '00');
-    const m = numbers.match(/\b(\d{1,2})(?::?(\d\d))?\s*(am|pm)?\b/);
+    const m =
+      numbers.match(/\b(\d{1,2})(?::?(\d\d))?\s*(am|pm)\b/) ??
+      numbers.match(/\b(\d{1,2}):(\d\d)\b/) ??
+      numbers.match(/^(?:at |start at |um )?(\d{1,2})(\d\d)?$/);
     if (!m) return false;
     const hour = m[3] ? (Number(m[1]) % 12) + (m[3] === 'pm' ? 12 : 0) : Number(m[1]);
     return value === String(hour).padStart(2, '0') + (m[2] ?? '00');
@@ -156,21 +191,49 @@ function supported(edit: Observations[number], birthday: boolean, message = edit
       )
     )
       return false;
-    if (field === 'turning' && !/birthday|turn|year|aged?|son|daughter/.test(text)) return false;
+    if (
+      field === 'adults' &&
+      !matchesQuantity(
+        full,
+        /\b(\d+)\s+(?:adults?|parents?|grown[- ]?ups?|supervisors?)\b|\badults?\s*[:=]\s*(\d+)/g,
+        Number(value),
+        values.length === 1,
+      )
+    )
+      return false;
+    if (
+      field === 'turning' &&
+      (!/birthday|turn|year|aged?|son|daughter/.test(text) ||
+        !matchesQuantity(
+          full,
+          /\b(?:turns?|turning)\s+(\d+)\b|\b(\d+)\s+(?:birthday|years? old)\b/g,
+          Number(value),
+          values.length === 1,
+        ))
+    )
+      return false;
     return (
       /^\d+$/.test(value) &&
       (values.includes(Number(value)) || (value === '1' && /\b(just|only|alone)\b/.test(text)))
     );
   }
-  if (field === 'ages')
+  if (field === 'ages') {
+    const ages = full.replace(
+      /\b\d{4}-\d\d-\d\d\b|\b\d{1,2}:\d\d\b|\b\d+(?:[.,]\d+)?\s*(?:children|adults?|kids?|minutes?|hours?|euros?|eur|am|pm|uhr)\b|€\s*\d+(?:[.,]\d+)?/g,
+      '',
+    );
     return (
       /^(?:\d+(?:-\d+)?|\d+(?:,\s*\d+)+)$/.test(value) &&
       value
         .split(/[,-]/)
         .every(
-          (age): boolean => Number(age) <= 32767 && !!numbers.match(/\d+/g)?.includes(age.trim()),
+          (age): boolean =>
+            Number(age) <= 32767 &&
+            !!numbers.match(/\d+/g)?.includes(age.trim()) &&
+            !!ages.match(/\d+/g)?.includes(age.trim()),
         )
     );
+  }
   if (field === 'location') return containsQuote(quote, value);
   if (field === 'date') {
     if (original.includes('morgen') && /\bam morgen\b/.test(normalize(message))) return false;

@@ -1,8 +1,8 @@
 # Phase 07 follow-up · Planning prompt refactoring
 
-**Status** Approved · 2026-12-26 · Milestones 1–4 implemented and verified offline
+**Status** 2026-12-27 · Milestones 1–5 implemented and verified offline. Milestones 6–7 proposed after the completeness review.
 
-**Implementation scope** Milestones 1–4. Paid evaluation requires explicit authorization and spending limits.
+**Next steps** [Improve multilingual continuity](#milestone-6--multilingual-interpretation-and-continuity), then [verify live quality](#milestone-7--live-quality-verification). Paid evaluation requires separate authorization and spending limits.
 
 ## Objective and dependencies
 
@@ -151,6 +151,128 @@ Reports contain per-suite and per-language counts, transport routes in turn orde
 For version comparisons use the [README instructions](../../README.md#phase-07-chat-and-verification). Change only the reviewed prompt between runs. Keep the evaluator, interpreter and catalog fixed. The offline comparator requires four complete rows per report and matching model, schema, cases, date, limits and rates. It reports candidate minus reference for each suite and pass. Review language breakdowns in the source reports.
 
 **Offline verification · 2026-12-26** Server build, 144 unit tests, 31 integration tests, 15 evaluation tests, lint, scoped Prettier and Git whitespace checks passed. The new suite contains 12 English, 12 German and 6 mixed-language conversations. Synthetic responses exercise scoring and interruption paths, including missing usage data. Browser behavior was unchanged. The two unchecked items above require real observations. No paid smoke test or live comparison ran. Do not use the held-out cases for prompt tuning.
+
+## Completeness review follow-up
+
+The six original examples above have regression coverage. The review found additional failure modes despite 77 passing focused tests. Reproductions used synthetic observations, including plausible incorrect model output. They establish what the application accepts, not how often a provider makes those mistakes. The checked items in Milestones 1–4 describe the earlier work. The following items track the remaining gaps.
+
+| Review finding                                                                       | Implementation | Evidence required                                                        |
+| ------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------ |
+| An unrelated interest releases a mandatory pause                                     | 5.1            | Multi-turn API and manual-edit browser tests                             |
+| A number from another field becomes an adult count or binding price                  | 5.2            | Paired valid and contradictory observations                              |
+| Negated cancellation discards a pending change                                       | 5.3            | Action and consent tests with existing pending state                     |
+| A factual question drops a simultaneous edit or misreads “stay under”                | 5.4            | Combined question, evidence and search assertions                        |
+| Tentative locations commit immediately and home addresses can displace destinations  | 5.5            | Location lookup, proposal and confirmation tests                         |
+| German inflections, multiple hosts and plural siblings break attendance calculations | 6.1            | Equivalent family scenarios across languages                             |
+| Custom interests disappear from the context needed for corrections                   | 6.2            | Multi-turn order, removal and privacy tests                              |
+| Verbatim references pass the evaluator but fail in the browser                       | 6.3            | Resolution against actual displayed cards                                |
+| Duplicated language rules drift across interpretation paths                          | 6.4            | Shared checks and parity tests                                           |
+| Aggregate scores can hide weak language performance and local shortcuts              | 7.1–7.3        | Independent regression suite, language reports and controlled comparison |
+
+## Milestone 5 · Interpretation integrity and conversation safety
+
+**Priority** Address these P1 failures first, together with the P2 destination safeguard. Keep the existing endpoint and observation schema. No live calls are needed.
+
+**Files** [planning.ts](../../apps/api/src/planning.ts), [intent.ts](../../apps/api/src/planning/intent.ts), [live.ts](../../apps/api/src/planning/live.ts), [prompt.ts](../../apps/api/src/planning/prompt.ts), [Angular planner](../../apps/web/src/app/app.ts) and its [template](../../apps/web/src/app/app.html). Check the [shared planning contract](../../packages/shared/src/planning.ts) before changing any pending state.
+
+Start each step with failing tests in [plan protection](../../tests/unit/plan-protection.test.ts), [planning](../../tests/unit/planning.test.ts) or [fake provider integration](../../tests/integration/live.test.ts). For UI state transitions add [browser journeys](../../tests/e2e/shell.spec.ts). Assert the actual next turn, including untouched fields, pending state, visible results and search count.
+
+### 5.1 Preserve unresolved requirements
+
+- [x] Trace how the API and form create, carry and clear pending issues. Remove the unconditional clearing of `activities` when an interest or description changes. Preserve unrelated issues when resolving a budget, place or other field. A provider failure, dismissed proposal or stale response must leave the pause intact.
+- [x] Distinguish an unclear activity preference from an unsupported mandatory condition. Reuse existing pending state where it can make the distinction safely. If it cannot, propose a minimal optional reason code with backward-compatible validation. Keep raw requirement text out of provider context and telemetry. A generic older issue must never be treated as resolved by an unrelated edit.
+- [x] Let parents explicitly correct or withdraw the condition, or acknowledge that they will check it with the venue. Explain what remains unverified. Keep earlier cards readable and marked as belonging to the previous search. Resume once when the last blocking issue is resolved and essentials are complete.
+
+**Regression** Require wheelchair access, add origami in chat, then change group size in the form. Both edits persist, access remains unresolved and no replacement search runs. With a second budget issue, resolving either one leaves the other active. A food wish alone never pauses search.
+
+### 5.2 Check numerical evidence by role
+
+- [x] In `supported`, check the phrase linking a number to a person, unit or price basis. Reuse number normalization and attendance arithmetic. A number appearing elsewhere in a long quote is insufficient evidence. Check contradictions in the full turn even when the quote is short.
+- [x] Cover counts, explicit zero, ages, dates, clock times, durations, decimal EUR and total, per-child or per-participant amounts. Preserve integer minor units and existing priority on a value-only correction. Reject just the unsupported assignment, keep independent changes and ask about unresolved binding terms before searching.
+- [x] Pair “Only five children, no adults” with valid zero and invalid five-adult observations. Pair “Höchstens 20 € pro Kind für sechs Kinder” with €20 and €6 per child. Verify “Six children, two adults, maximum €25 per child” under reordered clauses, short quotes and swapped numbers. Omitted adults stay unknown.
+
+### 5.3 Require consent for every action
+
+- [x] Apply one consent check to `cancel`, `back`, `decline`, `find` and `widen`. Check the relevant clause, the full turn, the available actions and pending state. Treat a question about consequences, a negation and an instruction as distinct. A quoted verb alone cannot authorize an action.
+- [x] Limit cancellation to the intended pending change. If multiple issues are open and the target is unclear, ask which one. Keep committed preferences. Exercise positive, negative, unavailable and hypothetical variants in English and German, including “Please do not cancel the change” with a pending cap and “Bitte nicht erweitern”.
+
+**Regression** Negated or unavailable actions leave the draft and pending issues unchanged and trigger zero searches. An explicit allowed action executes once. Widening still respects required locations.
+
+### 5.4 Preserve edits alongside questions
+
+- [x] Replace the whole-turn early return in `interpret` with a check that distinguishes a venue question from independent supported edits. Suppress a preference inferred solely from the question. Preserve an explicit correction in the same message. Avoid matching “stay under” as adult supervision.
+- [x] Resolve a referenced activity against the displayed results at submission, before applying edits that reorder the cards. Answer only from applicable evidence. Ask for the title when ambiguous. Never answer a question about a different card after refresh. Reuse existing question and patch fields.
+- [x] Test “Can we bring cake, and please change the group to eight children?” The count changes, no cake wish is invented and a complete unblocked plan searches once. “Would it be possible to stay under 250 euros in total?” concerns budget, with confirmation if uncertain. A pure policy question triggers zero searches. Verify comparison requests and direct edit questions still work.
+
+### 5.5 Confirm tentative changes and validate destinations
+
+- [x] Check uncertainty in the clause containing the proposed change, including polite introductions and modal phrasing. Use the existing proposal and estimate controls. Do not let a local date or named expansion shortcut bypass confirmation. Preserve independent definite edits without committing tentative ones. Keep a linked tentative change atomic.
+- [x] Check event destination evidence before lookup. For “We live in Bonn but celebrate in Köln”, reject a residence-only Bonn observation. Resolve Köln when supported or report the coverage gap. If evidence conflicts, ask which location to use. Never substitute the home city or silently widen. Preserve original spelling, qualifiers and ZIP zeros.
+- [x] Test “Vielleicht Bonn”, “Bitte vielleicht Bonn”, “Wäre vielleicht Bonn möglich?” and equivalent English turns from a district. Dismissal preserves the prior area and cards. Confirmation triggers one search. An unambiguous change applies immediately. Include negated destinations and independent time or budget changes.
+
+**Exit criteria** All five groups pass with valid and misleading fake observations. Zero unrelated mutations, accepted contradictory assignments, unauthorized actions or searches during a blocking pause. A complete committed change triggers exactly one initial search. Run the server, integration, conversation and browser checks below.
+
+### Milestone 5 implementation · 2026-12-27
+
+**Decision** Keep the existing API and provider schemas. Optional unclear preferences can prompt a question without pausing. The existing `activities` issue does not encode the underlying requirement. Treat any such pause as unresolved until the parent explicitly withdraws it or chooses “I'll check with the venue”. An unrelated chat or form edit cannot verify it. A parent correcting a blocked requirement can withdraw the old condition and enter the replacement. Multiple unresolved activity conditions share a single acknowledgement. Distinguishing them individually would require a separately approved contract change.
+
+The interpreter checks quantities against their units and evidence, checks consent for actions and separates supported independent edits from questions and proposals. Linked tentative changes stay together. The browser resolves questions against the original displayed cards and applies committed changes separately from the confirmation controls. The prompt adds 46 words on independent evidence and consent. Its compiled digest is `762279d56df6`, schema `80eada7685f2` and combined version `3f39cee9f704`.
+
+**Review and verification** Tests reproduced the original failures. Review fixes covered reversed question order, a named destination in a recorded search, negated cancellation, cross-field numbers and pending state during confirmation. Server and Angular builds, 148 unit tests, 31 integration tests, 15 evaluation tests and 52 desktop/mobile browser cases passed. Lint, TypeScript, scoped Prettier and whitespace checks passed. Language checks remain conservative when independent intent or numerical support is unclear. The held-out suites were unchanged. No paid calls ran.
+
+## Milestone 6 · Multilingual interpretation and continuity
+
+**Dependency** Milestone 5. Keep English controls and replies, the existing catalog, original user wording and the current one-call limit. Use paired English, German and mixed-language turns with the same starting state.
+
+### 6.1 Validate varied family structures
+
+- [ ] In [suggestions.ts](../../apps/api/src/planning/suggestions.ts), [language.ts](../../apps/api/src/planning/language.ts) and [live.ts](../../apps/api/src/planning/live.ts), reuse one calculation for evidence validation and review suggestions. Cover possessive forms, inflected nouns, joint celebrations, multiple siblings and guest groups. Distinguish hosts, invitations, confirmations and explicit totals. Do not infer a birthday host for an outing.
+- [ ] Test “Our twins invite four friends”, “Unsere Zwillinge laden vier Freunde ein”, “Wir feiern mit unseren Zwillingen und vier Freunden” and “Our birthday child plus three friends and two sisters”. Each supports six for a birthday with distinct attendees. Reject five. Explain multiple hosts accurately. An explicit total takes precedence. Propose a supported estimate when warranted, and clarify genuine overlap without blocking optional exploration.
+- [ ] Retain the five-child, ages 7–11 and relative-date regression. Keep the birthday age separate from group ages. Verify single-child visits, zero adults and invited versus confirmed counts. No gender-based interests.
+
+### 6.2 Keep custom interests addressable
+
+- [ ] Trace the preset-only provider context in [live.ts](../../apps/api/src/planning/live.ts) and saved order in [planning.ts](../../apps/api/src/planning.ts). Prefer resolving unambiguous positional targets locally from the current ordered draft. Keep explicit names verbatim. Validate each clear and replacement independently. Ask before acting on missing, stale or ambiguous positions.
+- [ ] Test “Japanese calligraphy and marine biology” followed by “Replace the first interest with pottery”, German equivalents and a manual removal between turns. Preserve the other interest, its priority and unrelated criteria. Check actual badge order and one refresh.
+- [ ] Verify outbound fake requests contain no additional free text, transcript, IDs or personal details. If local resolution proves insufficient, document the smallest bounded context change, its privacy exposure and token cost for approval before widening transmission.
+
+### 6.3 Resolve activity references end to end
+
+- [ ] Reuse [resolveCard](../../apps/web/src/app/offer-presentation.ts) and the [planner comparison path](../../apps/web/src/app/app.ts) for questions and comparisons. Normalize supported English and German ordinals, numeric positions, cardinal option numbers and grouped references consistently. Keep name matching distinct and preserve the original reference in the API.
+- [ ] Exercise “option two”, “die zweite Aktivität”, “das dritte Angebot” and “die ersten drei” against displayed cards. Verify the selected IDs or evidence shown, including after pagination and reranking. Never select hidden cards. Ask for clarification on missing, duplicate, stale or out-of-range references. Preserve the three-card comparison limit.
+- [ ] Add resolver unit tests and desktop/mobile browser tests using synthetic replies. Keep the frozen baseline reference `two` intact. A correct interpretation alone cannot establish that the UI answered for the right activity.
+
+### 6.4 Reduce duplicate interpretation rules
+
+- [ ] Compare [prompt.ts](../../apps/api/src/planning/prompt.ts), [intent.ts](../../apps/api/src/planning/intent.ts), [calendar.ts](../../apps/api/src/planning/calendar.ts), [recordings.ts](../../apps/api/src/planning/recordings.ts) and the files above. Let the model identify intent and supporting text. Keep validation, arithmetic, calendars, state transitions and catalog evidence deterministic. Consolidate only demonstrated duplication in the existing helpers.
+- [ ] Run equivalent observations through the recorded and fake-live paths. Verify local shortcuts do not consume compound messages or bypass consent. Keep shared rules browser-safe. Avoid another parser, new dependencies or a translation service. Record any remaining schema limitation and a compatibility test before requesting an extension.
+
+**Exit criteria** Paired cases agree on counts, units, priority, actions, confirmations, displayed targets and search counts while retaining original-language labels. All unrelated criteria survive. At most one provider request per typed turn, none for local form edits, comparison controls or pagination. Run all Milestone 5 checks plus a fake-transport context and payload-size comparison.
+
+## Milestone 7 · Live quality verification
+
+**Dependency** Milestones 5 and 6 pass offline. This milestone completes the two pending live checks from Milestone 4. It does not authorize paid calls.
+
+### 7.1 Prepare independent evidence offline
+
+- [ ] Keep both 30-case suites in [evaluation-cases.mjs](../../scripts/evaluation-cases.mjs) frozen. Record their digest. Put the review reproductions in separate regression tests, including wrong-field numbers, compound requests, mandatory pauses across unrelated edits, negated actions, tentative locations, residence conflicts and browser reference resolution. Never tune against held-out cases.
+- [ ] Check [evaluation.mjs](../../scripts/evaluation.mjs), [evaluate-live.mjs](../../scripts/evaluate-live.mjs), [compare-evaluations.mjs](../../scripts/compare-evaluations.mjs) and [controlled tests](../../tests/evaluations/controlled.test.mjs). Verify first-attempt failures, local versus provider routing, incomplete-run rejection, per-language denominators and stop conditions. Use a synthetic report where the aggregate passes but one language performs poorly.
+- [ ] Report both all-turn behavior and provider-only results. Separate interpretation latency from search latency and browser correctness. Mark absent provider samples unverified. Keep browser evidence alongside the reports without changing the frozen scoring inputs.
+
+### 7.2 Define language readiness before spending
+
+- [ ] Report English, German and mixed-language outcomes separately for each suite and pass. The new suite has only 12, 12 and 6 conversations respectively. Do not infer multilingual readiness from aggregate success or treat a second pass as new independent cases.
+- [ ] **Proposed for approval** Require at least 30 independent conversations per language group before claiming language readiness. Apply the same 95% fact and 90% conversation thresholds independently per group and pass, with zero critical failures and full preservation. Report insufficient samples as unverified. If additional evidence is needed, propose a separate balanced supplement, its cost and its own frozen digest. Leave both existing suites unchanged.
+
+### 7.3 Execute and compare only after authorization
+
+- [ ] Agree on the reference and candidate prompts, model, approved synthetic inputs, current rates, retention, token ceilings, timeout, daily limits and total run budget. Follow the [live trial protocol](07-live-interpretation-trial.md#5-verification). Obtain separate authorization for the smoke check, each prompt version and any supplement. Each existing two-pass run permits up to 240 requests per version, up to 480 for two versions before smoke checks or supplements.
+- [ ] Keep the interpreter, catalog, schema, model, settings, frozen planning day and cases fixed. Use a fresh run ID per version. Run the two suites twice per authorized version. Preserve first attempts, failures and incomplete reports. Stop on critical failure, exhausted limits, provider failure or uncertain accounting. Never retry to improve scores.
+- [ ] Compare complete reports offline. Record revision, prompt and schema digests, controls, route changes, fact hits and totals, fully correct conversations, failures by bounded reason, p50/p95, tokens and cost. Investigate discrepancies through fresh independent regression examples. Keep messages and provider payloads out of reports.
+
+**Exit criteria** Each suite on each pass independently reaches at least 95% correct explicit facts, 27 of 30 fully correct conversations, 100% preservation of unrelated preferences, zero critical failures and live interpretation p95 below five seconds within approved limits. Publish language-specific evidence and limitations separately. Record pass, fail or unverified against each criterion here. Keep the previous verified configuration available for rollback.
+
+**Decisions requiring approval** Any extension to the shared or provider contract, additional transmission of custom interests, the proposed language sample and thresholds, and all paid runs. Until then retain current contracts, local context handling and offline execution.
 
 ## Verification, privacy and rollback
 
