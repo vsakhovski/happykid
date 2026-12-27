@@ -99,5 +99,36 @@ export const planResponse = z.strictObject({
 });
 export type PlanRequest = z.infer<typeof planRequest>;
 export type PlanResponse = z.infer<typeof planResponse>;
+
+const positions = [
+  /^(?:one|first|eins?|erste[nmrs]?)$/,
+  /^(?:two|second|zwei|zweite[nmrs]?)$/,
+  /^(?:three|third|drei|dritte[nmrs]?)$/,
+  /^(?:four|fourth|vier|vierte[nmrs]?)$/,
+  /^(?:five|fifth|fünf|fünfte[nmrs]?)$/,
+  /^(?:six|sixth|sechs|sechste[nmrs]?)$/,
+  /^(?:seven|seventh|sieben|sieb(?:en)?te[nmrs]?)$/,
+  /^(?:eight|eighth|acht|achte[nmrs]?)$/,
+  /^(?:nine|ninth|neun|neunte[nmrs]?)$/,
+  /^(?:ten|tenth|zehn|zehnte[nmrs]?)$/,
+];
+
+/**
+ * Resolve a complete English or German positional reference without matching inside titles.
+ * @param reference - Verbatim reference to an option or an interest position.
+ * @returns One-based position, or undefined for a name.
+ */
+export function positionOf(reference: string): number | undefined {
+  const token = reference
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:the|die|der|das|den|dem|des) /, '')
+    .replace(/^(?:option|activity|offer|aktivität|angebot|nummer|number|nr\.?) /, '')
+    .replace(/ (?:one|option|activity|offer|aktivität|angebot|veranstaltung|choice)$/, '');
+  const digits = token.match(/^#?(\d+)(?:st|nd|rd|th|\.)?$/);
+  if (digits) return Number(digits[1]);
+  const index = positions.findIndex((pattern): boolean => pattern.test(token));
+  return index < 0 ? undefined : index + 1;
+}
 export const sample =
   'We’re planning a birthday for our daughter. She wants to invite five friends. They’re all aged 7–10. We’d like to bring our own food and cake.';

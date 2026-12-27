@@ -9,7 +9,14 @@ import {
 } from '@happykid/shared/planning';
 
 import { dateRefinement } from './planning/calendar.js';
-import { editStrength, excluded, offerQuestion, permitsEdit } from './planning/intent.js';
+import {
+  correctInterest,
+  editStrength,
+  excluded,
+  offerQuestion,
+  permitsEdit,
+  questionReference,
+} from './planning/intent.js';
 import { evidence } from './planning/language.js';
 import {
   containsQuote,
@@ -21,7 +28,7 @@ import {
   recordedLikes,
   type RejectionReason,
 } from './planning/recordings.js';
-import { inferSuggestions } from './planning/suggestions.js';
+import { attendanceNote, attendanceTotal, inferSuggestions } from './planning/suggestions.js';
 function localDate(value: string, today: string): string | undefined {
   const key = normalize(value);
   const start = new Date(today + 'T12:00Z');
@@ -137,7 +144,9 @@ export async function interpret(
   const issues = new Set(pending.missing);
   const questions = new Set<string>();
   const rejected = new Set<PlanningIssue>();
-  const suggestions = q.conversationVersion ? inferSuggestions(q.message, today) : {};
+  const suggestions = q.conversationVersion
+    ? inferSuggestions(q.message, today, c.occasion === 'groupActivity')
+    : {};
   const proposed = (field: Observation['field']): boolean =>
     field === 'date'
       ? !!suggestions.date
@@ -149,6 +158,10 @@ export async function interpret(
   // Context can be echoed by the model with an invented quote or the entire new message.
   // Keep the rejection in diagnostics, but only ask about facts the parent actually raised.
   const message = normalize(q.message);
+  const correction = correctInterest(q.message, c.interests);
+  if (correction === null)
+    return unchanged('Please name one saved interest and make one change at a time.');
+  if (correction) d.interests = correction;
   const dateEdit = q.conversationVersion ? dateRefinement(message, c.date, today) : undefined;
   if (dateEdit) delete suggestions.date;
   // The provider may quote just the value. Check the original turn for a tentative
@@ -195,13 +208,13 @@ export async function interpret(
       case 'adults':
         return (
           c.adultCount !== null &&
-          !/\d|\b(adults?|parents?|supervisors?|grown[- ]?ups?)\b/.test(message)
+          !/\d|\b(adults?|parents?|supervisors?|grown[- ]?ups?)\b/.test(evidence(message))
         );
       case 'children':
         return (
           c.childCount !== null &&
           !/\d|\b(child|children|kids?|friends?|guests?|classmates?|siblings?|girls?|boys?|total|instead|more|fewer)\b/.test(
-            message,
+            evidence(message),
           )
         );
       case 'date':
@@ -255,11 +268,13 @@ export async function interpret(
     listEdits.length && (provider === recorded || onlyPresets) ? listEdits : undefined;
   const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
   const extracted = observations.parse(
-    dateEdit
-      ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
-      : destination
-        ? [{ field: 'location', value: destination, quote: q.message, strength: 'preferred' }]
-        : (directEdits ?? (await provider(q, reject, today))),
+    correction
+      ? []
+      : dateEdit
+        ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
+        : destination
+          ? [{ field: 'location', value: destination, quote: q.message, strength: 'preferred' }]
+          : (directEdits ?? (await provider(q, reject, today))),
   );
   const questionClause = clauses.find((part): boolean => !!offerQuestion(evidence(part)));
   const fact = questionClause && offerQuestion(evidence(questionClause));
@@ -272,16 +287,16 @@ export async function interpret(
   ) {
     const asked = extracted.find((edit): boolean => edit.field === 'question');
     const reference = asked?.value.split('@')[1];
-    const ordinal = questionClause.match(
-      /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\b/,
-    )?.[0];
+    const ordinal = questionReference(questionClause);
     r.question = {
       field: fact,
       reference:
-        ordinal ??
-        (reference && reference.length <= 120 && containsQuote(questionClause, reference)
+        ordinal !== null &&
+        reference &&
+        reference.length <= 120 &&
+        containsQuote(questionClause, reference)
           ? reference
-          : ''),
+          : (ordinal ?? ''),
     };
     // Only keep edits independently evidenced outside the factual question.
     edits = extracted.filter(
@@ -350,6 +365,19 @@ export async function interpret(
       if (excluded(edit, message)) {
         reject(edit, 'unsupported_value');
         return false;
+      }
+      if (
+        provider === recorded &&
+        field === 'children' &&
+        /\b(?:friends?|classmates?)\b/.test(evidence(message))
+      ) {
+        const birthday =
+          extracted.some((item): boolean => item.field === 'birthday') || c.occasion === 'birthday';
+        const count = attendanceTotal(message, birthday);
+        if (count !== undefined && count !== Number(value)) {
+          questions.add(prompts.children);
+          return false;
+        }
       }
       if (provider === recorded && field !== 'action' && field !== 'find') return true;
       if (!permitsEdit(edit, message)) {
@@ -434,7 +462,7 @@ export async function interpret(
   });
   if (!obs.length && questions.size && !rejected.size && !Object.keys(suggestions).length)
     return { ...unchanged([...questions].join(' ')), outcome: 'clarification' };
-  if (!obs.length && !questions.size && !Object.keys(suggestions).length)
+  if (!correction && !obs.length && !questions.size && !Object.keys(suggestions).length)
     return unchanged(
       provider === recorded
         ? 'I couldn’t apply that. Try a recorded example or edit preferences below.'
@@ -500,16 +528,11 @@ export async function interpret(
         d.childCount = n;
         if (
           (d.occasion === 'birthday' || obs.some((x): boolean => x.field === 'birthday')) &&
-          /\b(friends?|classmates?)\b/i.test(q.message)
-        )
-          notes.push(
-            'I’ve counted ' +
-              n +
-              (n === 1 ? ' child' : ' children') +
-              ' including ' +
-              (/daughter/i.test(q.message) ? 'your daughter' : 'the birthday child') +
-              '.',
-          );
+          !obs.some((x): boolean => x.field === 'groupActivity')
+        ) {
+          const note = attendanceNote(q.message, n);
+          if (note) notes.push(note);
+        }
         break;
       case 'adults':
         d.adultCount = n;
@@ -768,14 +791,10 @@ export async function interpret(
   }
   if (Object.keys(suggestions).length) {
     r.suggestions = suggestions;
-    if (suggestions.childCount != null && /friends?|classmates?/i.test(q.message))
-      notes.push(
-        'I’ve counted ' +
-          suggestions.childCount +
-          ' children including ' +
-          (/daughter/i.test(q.message) ? 'your daughter' : 'the birthday child') +
-          '.',
-      );
+    if (suggestions.childCount != null && d.occasion !== 'groupActivity') {
+      const note = attendanceNote(q.message, suggestions.childCount);
+      if (note) notes.push(note);
+    }
     if (suggestions.date) issues.delete('date');
   }
   const parsed = eventDraft.safeParse(d);

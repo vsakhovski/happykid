@@ -1,8 +1,8 @@
 # Phase 07 follow-up · Planning prompt refactoring
 
-**Status** 2026-12-27 · Milestones 1–5 implemented and verified offline. Milestones 6–7 proposed after the completeness review.
+**Status** 2026-12-27 · Milestones 1–6 implemented and verified offline. Milestone 7 remains proposed.
 
-**Next steps** [Improve multilingual continuity](#milestone-6--multilingual-interpretation-and-continuity), then [verify live quality](#milestone-7--live-quality-verification). Paid evaluation requires separate authorization and spending limits.
+**Next step** [Verify live quality](#milestone-7--live-quality-verification). Paid evaluation requires separate authorization and spending limits.
 
 ## Objective and dependencies
 
@@ -226,28 +226,36 @@ The interpreter checks quantities against their units and evidence, checks conse
 
 ### 6.1 Validate varied family structures
 
-- [ ] In [suggestions.ts](../../apps/api/src/planning/suggestions.ts), [language.ts](../../apps/api/src/planning/language.ts) and [live.ts](../../apps/api/src/planning/live.ts), reuse one calculation for evidence validation and review suggestions. Cover possessive forms, inflected nouns, joint celebrations, multiple siblings and guest groups. Distinguish hosts, invitations, confirmations and explicit totals. Do not infer a birthday host for an outing.
-- [ ] Test “Our twins invite four friends”, “Unsere Zwillinge laden vier Freunde ein”, “Wir feiern mit unseren Zwillingen und vier Freunden” and “Our birthday child plus three friends and two sisters”. Each supports six for a birthday with distinct attendees. Reject five. Explain multiple hosts accurately. An explicit total takes precedence. Propose a supported estimate when warranted, and clarify genuine overlap without blocking optional exploration.
-- [ ] Retain the five-child, ages 7–11 and relative-date regression. Keep the birthday age separate from group ages. Verify single-child visits, zero adults and invited versus confirmed counts. No gender-based interests.
+- [x] In [suggestions.ts](../../apps/api/src/planning/suggestions.ts), [language.ts](../../apps/api/src/planning/language.ts) and [live.ts](../../apps/api/src/planning/live.ts), reuse one calculation for evidence validation and review suggestions. Cover possessive forms, inflected nouns, joint celebrations, multiple siblings and guest groups. Distinguish hosts, invitations, confirmations and explicit totals. Do not infer a birthday host for an outing.
+- [x] Test “Our twins invite four friends”, “Unsere Zwillinge laden vier Freunde ein”, “Wir feiern mit unseren Zwillingen und vier Freunden” and “Our birthday child plus three friends and two sisters”. Each supports six for a birthday with distinct attendees. Reject five. Explain multiple hosts accurately. An explicit total takes precedence. Propose a supported estimate when warranted, and clarify genuine overlap without blocking optional exploration.
+- [x] Retain the five-child, ages 7–11 and relative-date regression. Keep the birthday age separate from group ages. Verify single-child visits, zero adults and invited versus confirmed counts. No gender-based interests.
 
 ### 6.2 Keep custom interests addressable
 
-- [ ] Trace the preset-only provider context in [live.ts](../../apps/api/src/planning/live.ts) and saved order in [planning.ts](../../apps/api/src/planning.ts). Prefer resolving unambiguous positional targets locally from the current ordered draft. Keep explicit names verbatim. Validate each clear and replacement independently. Ask before acting on missing, stale or ambiguous positions.
-- [ ] Test “Japanese calligraphy and marine biology” followed by “Replace the first interest with pottery”, German equivalents and a manual removal between turns. Preserve the other interest, its priority and unrelated criteria. Check actual badge order and one refresh.
-- [ ] Verify outbound fake requests contain no additional free text, transcript, IDs or personal details. If local resolution proves insufficient, document the smallest bounded context change, its privacy exposure and token cost for approval before widening transmission.
+- [x] Trace the preset-only provider context in [live.ts](../../apps/api/src/planning/live.ts) and saved order in [planning.ts](../../apps/api/src/planning.ts). Prefer resolving unambiguous positional targets locally from the current ordered draft. Keep explicit names verbatim. Validate each clear and replacement independently. Ask before acting on missing, stale or ambiguous positions.
+- [x] Test “Japanese calligraphy and marine biology” followed by “Replace the first interest with pottery”, German equivalents and a manual removal between turns. Preserve the other interest, its priority and unrelated criteria. Check actual badge order and one refresh.
+- [x] Verify outbound fake requests contain no additional free text, transcript, IDs or personal details. If local resolution proves insufficient, document the smallest bounded context change, its privacy exposure and token cost for approval before widening transmission.
 
 ### 6.3 Resolve activity references end to end
 
-- [ ] Reuse [resolveCard](../../apps/web/src/app/offer-presentation.ts) and the [planner comparison path](../../apps/web/src/app/app.ts) for questions and comparisons. Normalize supported English and German ordinals, numeric positions, cardinal option numbers and grouped references consistently. Keep name matching distinct and preserve the original reference in the API.
-- [ ] Exercise “option two”, “die zweite Aktivität”, “das dritte Angebot” and “die ersten drei” against displayed cards. Verify the selected IDs or evidence shown, including after pagination and reranking. Never select hidden cards. Ask for clarification on missing, duplicate, stale or out-of-range references. Preserve the three-card comparison limit.
-- [ ] Add resolver unit tests and desktop/mobile browser tests using synthetic replies. Keep the frozen baseline reference `two` intact. A correct interpretation alone cannot establish that the UI answered for the right activity.
+- [x] Reuse [resolveCard](../../apps/web/src/app/offer-presentation.ts) and the [planner comparison path](../../apps/web/src/app/app.ts) for questions and comparisons. Normalize supported English and German ordinals, numeric positions, cardinal option numbers and grouped references consistently. Keep name matching distinct and preserve the original reference in the API.
+- [x] Exercise “option two”, “die zweite Aktivität”, “das dritte Angebot” and “die ersten drei” against displayed cards. Verify the selected IDs or evidence shown, including after pagination and reranking. Never select hidden cards. Ask for clarification on missing, duplicate, stale or out-of-range references. Preserve the three-card comparison limit.
+- [x] Add resolver unit tests and desktop/mobile browser tests using synthetic replies. Keep the frozen baseline reference `two` intact. A correct interpretation alone cannot establish that the UI answered for the right activity.
 
 ### 6.4 Reduce duplicate interpretation rules
 
-- [ ] Compare [prompt.ts](../../apps/api/src/planning/prompt.ts), [intent.ts](../../apps/api/src/planning/intent.ts), [calendar.ts](../../apps/api/src/planning/calendar.ts), [recordings.ts](../../apps/api/src/planning/recordings.ts) and the files above. Let the model identify intent and supporting text. Keep validation, arithmetic, calendars, state transitions and catalog evidence deterministic. Consolidate only demonstrated duplication in the existing helpers.
-- [ ] Run equivalent observations through the recorded and fake-live paths. Verify local shortcuts do not consume compound messages or bypass consent. Keep shared rules browser-safe. Avoid another parser, new dependencies or a translation service. Record any remaining schema limitation and a compatibility test before requesting an extension.
+- [x] Compare [prompt.ts](../../apps/api/src/planning/prompt.ts), [intent.ts](../../apps/api/src/planning/intent.ts), [calendar.ts](../../apps/api/src/planning/calendar.ts), [recordings.ts](../../apps/api/src/planning/recordings.ts) and the files above. Let the model identify intent and supporting text. Keep validation, arithmetic, calendars, state transitions and catalog evidence deterministic. Consolidate only demonstrated duplication in the existing helpers.
+- [x] Run equivalent observations through the recorded and fake-live paths. Verify local shortcuts do not consume compound messages or bypass consent. Keep shared rules browser-safe. Avoid another parser, new dependencies or a translation service. Record any remaining schema limitation and a compatibility test before requesting an extension.
 
 **Exit criteria** Paired cases agree on counts, units, priority, actions, confirmations, displayed targets and search counts while retaining original-language labels. All unrelated criteria survive. At most one provider request per typed turn, none for local form edits, comparison controls or pagination. Run all Milestone 5 checks plus a fake-transport context and payload-size comparison.
+
+### Milestone 6 implementation · 2026-12-27
+
+**Decisions** Use the same attendance calculation for validation and estimates. Resolve clear single-interest corrections against saved badge order locally. A missing or ambiguous target requires clarification. Resolve activity positions only against displayed results. Keep English replies, original-language labels and the existing schema. No new dependencies or additional provider context.
+
+**Review** Corrected birthday-host estimates for outings, recovered omitted numbered references and prevented a single answer when a question names competing positions. Checked that an intervening manual removal changes the available interest positions and that each committed correction refreshes results once.
+
+**Offline verification** The four family examples agree across recordings and fake transport. Adding unrelated custom interests leaves the outbound request body byte-for-byte identical. Positional interest correction makes zero provider calls. The build, lint, TypeScript, formatting, 150 unit tests, 31 integration tests, 15 evaluations and 54 desktop/mobile browser cases passed. Live model quality remains unverified.
 
 ## Milestone 7 · Live quality verification
 

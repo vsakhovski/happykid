@@ -1470,3 +1470,51 @@ test('shows every detected interest, including animals, above the composer', asy
   for (const value of ['Japanese calligraphy', 'model trains', 'painting'])
     await expect(badge(value)).toHaveCount(1);
 });
+
+test('ordered custom interests and German references follow the displayed results', async ({
+  page,
+}): Promise<void> => {
+  let searches = 0;
+  page.on('request', (request): void => {
+    if (request.url().endsWith('/api/search')) searches++;
+  });
+  const button = (name: string): import('@playwright/test').Locator =>
+    page.getByRole('button', { name, exact: true });
+  const send = async (message: string): Promise<void> => {
+    const response = page.waitForResponse('**/api/plan');
+    await page.getByLabel('Your message').fill(message);
+    await button('Send').click();
+    await response;
+    await expect(button('Send')).toBeEnabled();
+  };
+  await page.goto('/');
+  await button('Birthday').click();
+  await send('Bonn, 18 April 2027');
+  await send('She likes Japanese calligraphy and marine biology');
+  await send('Replace the first interest with pottery');
+  const interests = page
+    .locator('footer .badges')
+    .getByRole('button', { name: /^(pottery|marine biology|Malen)$/ });
+  await expect(interests).toHaveText(['pottery', 'marine biology']);
+  await button('Remove pottery').click();
+  await expect(button('Send')).toBeEnabled();
+  await send('Ersetze das erste Interesse durch Malen');
+  await expect(interests).toHaveText(['Malen']);
+  expect(searches).toBe(5);
+  const cards = page.locator('#current article');
+  const title = async (i: number): Promise<string> =>
+    cards.nth(i).locator('h3').first().innerText();
+  const second = await title(1);
+  await send('Ist Kuchen bei der zweiten Aktivität erlaubt?');
+  await expect(page.locator('.bubble').last()).toContainText(second);
+  await page.locator('#current').getByRole('button', { name: 'Show more' }).click();
+  await expect(cards).toHaveCount(13);
+  const titles = await Promise.all([0, 1, 2].map(title));
+  await send('Was kostet das dritte Angebot?');
+  await expect(page.locator('.bubble').last()).toContainText(titles[2] ?? '');
+  await send('Vergleiche die ersten drei');
+  await expect(
+    page.getByRole('dialog', { name: 'Compare activities' }).locator('th small'),
+  ).toHaveText(titles);
+  expect(searches).toBe(6);
+});

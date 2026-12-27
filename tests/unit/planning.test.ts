@@ -1,13 +1,20 @@
 import { eventDraft } from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import type { PlaceResolution } from '@happykid/shared/geography';
-import { planRequest, planResponse, sample } from '@happykid/shared/planning';
+import { planRequest, planResponse, positionOf, sample } from '@happykid/shared/planning';
 import { expect, test } from 'vitest';
 
 import { interpret } from '../../apps/api/src/planning.js';
 import type { Observations } from '../../apps/api/src/planning/recordings.js';
 import { inferSuggestions } from '../../apps/api/src/planning/suggestions.js';
 import { badges, cents, clearBadge } from '../../apps/web/src/app/planner.js';
+
+test('only complete positional references select an activity', (): void => {
+  for (const ref of ['option two', '2nd', 'zweite', '2. Angebot', 'die zweite Aktivität'])
+    expect(positionOf(ref)).toBe(2);
+  for (const title of ['Second Chance', 'The First Workshop', 'First and second', 'zwei oder drei'])
+    expect(positionOf(title)).toBeUndefined();
+});
 
 test('a first outing keeps the destination ZIP and explicit zero adults', async (): Promise<void> => {
   const request = planRequest.parse({

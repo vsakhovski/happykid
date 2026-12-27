@@ -1,8 +1,57 @@
 import type { EventDraft, Strength } from '@happykid/shared/criteria';
-import type { PlanResponse } from '@happykid/shared/planning';
+import { type PlanResponse, positionOf } from '@happykid/shared/planning';
 
 import { evidence } from './language.js';
-import { containsQuote, normalize, type Observation } from './recordings.js';
+import { containsQuote, normalize, type Observation, recordedLikes } from './recordings.js';
+
+/**
+ * Resolve a standalone interest correction against the submitted draft in badge order.
+ * @param message - Original parent wording.
+ * @param saved - Ordered interests in the current revision.
+ * @returns Updated list, null for an unsafe correction, or undefined for other turns.
+ */
+export function correctInterest(
+  message: string,
+  saved: EventDraft['interests'],
+): EventDraft['interests'] | null | undefined {
+  const text = message.trim().replace(/[.!]+$/, '');
+  const replace = text.match(
+    /^(?:please |bitte )?(?:replace|ersetze|tausche) (.+?) (?:with|by|durch|mit|gegen) (.+)$/i,
+  );
+  const remove = text.match(/^(?:please |bitte )?(?:remove|drop|entferne|lösche|streiche) (.+)$/i);
+  const target = replace?.[1] ?? remove?.[1];
+  if (!target) return;
+  const ordinal =
+    target.match(/^(?:(?:the|my|our|das|mein|unser) )?(\S+) (?:interest|interesse|hobby)$/i)?.[1] ??
+    target.match(/^(?:interest|interesse|hobby) (?:number |nummer )?(\S+)$/i)?.[1];
+  if (!ordinal && !replace) return;
+  const position = ordinal ? positionOf(ordinal) : undefined;
+  const named = saved.filter((item): boolean => normalize(item.value) === normalize(target));
+  if (!ordinal && !named.length && !/\b(?:interest|interesse|hobby)\b/i.test(target)) return;
+  if (ordinal ? !position || named.length : named.length !== 1) return null;
+  const index = position ? position - 1 : saved.findIndex((item): boolean => item === named[0]);
+  const previous = saved[index];
+  if (!previous) return null;
+  const next = saved.slice();
+  if (!replace) {
+    next.splice(index, 1);
+    return next;
+  }
+  const raw = replace[2] ?? '';
+  const [item, ...extra] = recordedLikes(raw);
+  if (
+    item?.field !== 'interest' ||
+    extra.length ||
+    !item.value ||
+    /\b(?:und|oder|aber|nicht|kein\w*|maybe|perhaps|vielleicht|change|remove|widen|bitte|instead|also|or|please|for|tomorrow|kinder[n]?|erwachsene[n]?|morgen|budget|datum|suche|erweitern|muss|nur)\b/i.test(
+      raw,
+    ) ||
+    saved.some((other): boolean => normalize(other.value) === normalize(item.value))
+  )
+    return null;
+  next[index] = { ...previous, value: item.value };
+  return next;
+}
 
 const foodTerms: Record<string, RegExp> = {
   bringOwnFood:
@@ -173,6 +222,28 @@ export function permitsEdit(edit: Observation, message: string): boolean {
     );
   }
   return true;
+}
+
+/**
+ * Recover a unique ordinal or numbered option when the provider omitted the reference.
+ * @param clause - Normalized venue question.
+ * @returns The matching phrase, undefined if absent or null for competing positions.
+ */
+export function questionReference(clause: string): string | null | undefined {
+  const refs: string[] = [];
+  for (const match of clause.matchAll(
+    /(?:\b(?:option|activity|offer|angebot|aktivität|nummer|number) )?#?[\p{L}\d]+\.?/gu,
+  )) {
+    const word = match[0];
+    // Bare cardinal numbers could refer to a time, age or quantity.
+    if (
+      !word.includes(' ') &&
+      (/^(?:one|three|five|nine|eins?)$/.test(word) || !/(?:st|nd|rd|th|e[nmrs]?|\d\.)$/.test(word))
+    )
+      continue;
+    if (positionOf(word) !== undefined) refs.push(word);
+  }
+  return refs.length > 1 ? null : refs[0];
 }
 
 /**

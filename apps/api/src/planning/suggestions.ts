@@ -1,17 +1,11 @@
 import type { Suggestions } from '@happykid/shared/planning';
 
 import { weekdays } from './calendar.js';
-import { evidence } from './language.js';
+import { evidence, numberWords } from './language.js';
 import { normalize } from './recordings.js';
 
 function numbered(message: string): string {
-  const words =
-    'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
-      ' ',
-    );
-  return evidence(normalize(message)).replace(/\b[a-z]+\b/g, (word): string =>
-    words.includes(word) ? String(words.indexOf(word)) : word,
-  );
+  return numberWords(evidence(normalize(message)));
 }
 
 /**
@@ -23,7 +17,7 @@ function numbered(message: string): string {
 export function attendanceTotal(message: string, birthday: boolean): number | null | undefined {
   const s = numbered(message);
   const total = s.match(
-    /\b(\d+) (?:children|kids?) (?:in total|altogether|attending|will attend)\b|\b(?:total of|plan for|use) (\d+) (?:children|kids?)\b/,
+    /\b(\d+) (?:children|kids?) (?:in total|total|altogether|attending|will attend)\b|\b(?:total(?: of)?|plan for|use) (\d+) (?:children|kids?)\b/,
   );
   if (total) return Number(total[1] ?? total[2]);
   if (/\binvit\w*\b/.test(s) && /\b(?:confirmed|rsvp\w*|accepted)\b/.test(s)) return null;
@@ -31,7 +25,7 @@ export function attendanceTotal(message: string, birthday: boolean): number | nu
   if (counts.length > 1 || /\b\d+ (?:or|to) \d+ (?:children|kids?)\b/.test(s)) return null;
   if (
     counts.length &&
-    /\b(?:plus|and) (?:\d+ (?:friends|siblings|classmates)|(?:a |their |her |his )?(?:brother|sister))\b/.test(
+    /\b(?:plus|and) (?:\d+ (?:friends?|siblings?|classmates?|sisters?|brothers?)|(?:a |their |her |his )?(?:brother|sister))\b/.test(
       s,
     )
   )
@@ -40,17 +34,32 @@ export function attendanceTotal(message: string, birthday: boolean): number | nu
   const guests = [...s.matchAll(/\b(\d+) (?:invited )?(?:friends?|classmates?)\b/g)];
   if (!guests.length) return undefined;
   if (
-    guests.length > 1 ||
-    /\b(including|between|or|except|each|overlap|about|maybe|roughly)\b/.test(s)
+    (guests.length > 1 &&
+      (guests.length !== 2 ||
+        !/\b(?:friends?|classmates?) plus \d+ (?:friends?|classmates?)\b/.test(s))) ||
+    /\b(including|between|or|except|each|overlap|about|maybe|roughly|not|without)\b/.test(s)
   )
     return null;
-  if (/\b(?:siblings|brothers|sisters)\b/.test(s)) return null;
+  const siblings = siblingsIn(s);
+  if (siblings.some((m): boolean => (!m[1] && !!m[2]?.endsWith('s')) || m[1] === '0')) return null;
+  if ((s.match(/\b(?:siblings?|brothers?|sisters?)\b/g) ?? []).length !== siblings.length)
+    return null;
   const hosts = birthday ? hostCount(s) : 0;
   if (hosts === undefined) return null;
-  return Number(guests[0]?.[1]) + hosts + siblingsIn(s).length;
+  return (
+    guests.reduce((sum, g): number => sum + Number(g[1]), hosts) +
+    siblings.reduce((sum, m): number => sum + Number(m[1] ?? 1), 0)
+  );
 }
 
 function hostCount(s: string): number | undefined {
+  const explicit = s.match(/\b(\d+) birthday children\b/);
+  if (explicit) return Number(explicit[1]);
+  if (
+    /\bjoint birthday\b/.test(s) &&
+    /\b(?:son|daughter) and (?:our |my )?(?:son|daughter)\b/.test(s)
+  )
+    return 2;
   if (/\b(?:our|my|the) twins\b|\b(?:birthday|party) for twins\b|\btwins (?:are )?invit/.test(s))
     return 2;
   if (/\b(?:our|my|the) triplets\b/.test(s)) return 3;
@@ -63,10 +72,31 @@ function hostCount(s: string): number | undefined {
   return 1;
 }
 
+/**
+ * Explain a supported birthday count without implying a single host for a joint party.
+ * @param message - Turn with the attendance breakdown.
+ * @param count - Accepted or proposed number of children.
+ * @returns English explanation for a breakdown, otherwise an empty string.
+ */
+export function attendanceNote(message: string, count: number): string {
+  const s = numbered(message);
+  if (!/\b(friends?|classmates?)\b/.test(s)) return '';
+  const hosts = hostCount(s);
+  const who =
+    hosts && hosts > 1
+      ? 'the ' + hosts + ' birthday children'
+      : /\bdaughter\b/.test(s)
+        ? 'your daughter'
+        : 'the birthday child';
+  return (
+    'I’ve counted ' + count + (count === 1 ? ' child' : ' children') + ' including ' + who + '.'
+  );
+}
+
 function siblingsIn(s: string): RegExpMatchArray[] {
   return [
     ...s.matchAll(
-      /\b(?:and|plus|with) (?:a |an |her |his |our |1 )?(?:(?:smaller|little|younger|older|big|baby) )*(?:sister|brother|sibling)\b(?: (?:aged?|of) (\d{1,2})\b)?/g,
+      /\b(?:and|plus|with) (?:a |an |her |his |our |their )?(?:(\d{1,3}) )?(?:(?:smaller|little|younger|older|big|baby) )*(sisters?|brothers?|siblings?)\b(?: (?:aged?|of) (\d{1,2})\b)?/g,
     ),
   ];
 }
@@ -74,9 +104,14 @@ function siblingsIn(s: string): RegExpMatchArray[] {
 /** Derive reviewable estimates from a single statement without modifying search criteria.
  * @param message - The parent's current message.
  * @param today - Local calendar day in the configured market.
+ * @param groupActivity - Whether the saved occasion is a group activity.
  * @returns Only bounded candidates with identifiable evidence.
  */
-export function inferSuggestions(message: string, today: string): Suggestions {
+export function inferSuggestions(
+  message: string,
+  today: string,
+  groupActivity = false,
+): Suggestions {
   const s = numbered(message);
   const result: Suggestions = {};
   const relative = s.match(
@@ -113,18 +148,20 @@ export function inferSuggestions(message: string, today: string): Suggestions {
     (turning || /\bbirthday\b/.test(s)) &&
     !/\b\d+ (children|kids?)\b|\b(total|altogether|including)\b/.test(s)
   ) {
-    const count = attendanceTotal(message, true);
+    const outing = groupActivity || /\b(?:outing|group activity|group trip)\b/.test(s);
+    const count = attendanceTotal(message, !outing);
     if (count) result.childCount = count;
   }
   if (
+    result.childCount !== undefined &&
     turning &&
     invited &&
     siblings.length &&
-    siblings.every((m): boolean => !!m[1]) &&
+    siblings.every((m): boolean => !!m[3] && Number(m[1] ?? 1) === 1) &&
     /\b(?:classmates?|(?:same|her|his|their) class)\b/.test(s) &&
     !/\b(?:ages?|aged) \d+[- ](?:to )?\d+/.test(s)
   ) {
-    const ages = [Number(turning[1]), ...siblings.map((m): number => Number(m[1]))];
+    const ages = [Number(turning[1]), ...siblings.map((m): number => Number(m[3]))];
     result.childAges = { min: Math.min(...ages), max: Math.max(...ages) };
   }
   return result;

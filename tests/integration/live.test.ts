@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import { expect, test, vi } from 'vitest';
 
 import { buildApp } from '../../apps/api/src/app.js';
+import { interpret } from '../../apps/api/src/planning.js';
 import { planningProvider } from '../../apps/api/src/planning/live.js';
 import { planningPrompt } from '../../apps/api/src/planning/prompt.js';
 import { fields } from '../../apps/api/src/planning/recordings.js';
@@ -303,7 +304,7 @@ test('live edits keep independent facts, clarify disputed values and resume once
       edit('interest', 'painting', 'SHE LOVES PAINTING'),
       edit('food', 'outsideCake', "we'd like cake", 'required'),
     ];
-    const send = vi.fn(async (): Promise<Response> =>
+    const send = vi.fn(async (_url: unknown, _init?: RequestInit): Promise<Response> =>
       Response.json({
         status: 'completed',
         output: [
@@ -313,7 +314,7 @@ test('live edits keep independent facts, clarify disputed values and resume once
       }),
     );
     const app = buildApp({
-      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '40' }, send),
+      planning: planningProvider(pool, { ...env, PLANNING_DAILY_REQUESTS: '65' }, send),
       check: async (): Promise<boolean> => true,
       sink: { write: (line): number => logs.push(line) },
     });
@@ -565,6 +566,48 @@ test('live edits keep independent facts, clarify disputed values and resume once
         childAges: { min: 7, max: 10 },
         durationMinutes: { value: { min: 120, max: 120 }, strength: 'preferred' },
       });
+      for (const sentence of [
+        'Our twins invite four friends',
+        'Unsere Zwillinge laden vier Freunde ein',
+        'Wir feiern mit unseren Zwillingen und vier Freunden',
+        'Our birthday child plus three friends and two sisters',
+      ]) {
+        Object.assign(criteria, { childCount: 3 });
+        edits = [edit('children', '5', sentence)];
+        expect((await turn(sentence)).patch).toEqual({});
+        edits = [edit('children', '6', sentence)];
+        const recorded = await interpret(
+          planRequest.parse({ ...q, criteria, message: sentence, conversationVersion: 2 }),
+          async (): Promise<never> => {
+            throw Error('unexpected lookup');
+          },
+        );
+        const live = await turn(sentence);
+        expect(live).toEqual(recorded);
+        expect(live.patch.childCount ?? live.suggestions?.childCount).toBe(6);
+        expect(live.searchRequested).toBe(live.patch.childCount === 6);
+        if (!sentence.includes('sisters')) expect(live.reply).toContain('2 birthday children');
+      }
+      const german = 'Was kostet das dritte Angebot?';
+      edits = [edit('question', 'price@das dritte Angebot', german)];
+      expect((await turn(german)).question).toEqual({
+        field: 'price',
+        reference: 'das dritte Angebot',
+      });
+      const calls = send.mock.calls.length;
+      Object.assign(criteria, {
+        interests: [{ value: 'Japanese calligraphy' }, { value: 'marine biology' }],
+      });
+      expect(
+        (await turn('Replace the first interest with pottery')).patch.interests?.[0]?.value,
+      ).toBe('pottery');
+      expect(send.mock.calls).toHaveLength(calls);
+      await turn(german);
+      const body = String(defined(send.mock.calls.at(-1))[1]?.body);
+      Object.assign(criteria, { interests: [] });
+      await turn(german);
+      expect(body).toEqual(String(defined(send.mock.calls.at(-1))[1]?.body));
+      expect(body).not.toContain('marine biology');
     } finally {
       await app.close();
     }

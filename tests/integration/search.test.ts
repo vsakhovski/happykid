@@ -10,7 +10,12 @@ import { restoreCatalog } from '../../apps/api/src/catalog/persist.js';
 import { load } from '../../apps/api/src/search/catalog.js';
 import { createSearch, Restart } from '../../apps/api/src/search/index.js';
 import { buildEnquiry } from '../../apps/web/src/app/enquiry-builder.js';
-import { OfferView, resolveCard, savings } from '../../apps/web/src/app/offer-presentation.js';
+import {
+  comparisonCards,
+  OfferView,
+  resolveCard,
+  savings,
+} from '../../apps/web/src/app/offer-presentation.js';
 import { withCatalog } from './catalog-db.js';
 
 const base = {
@@ -273,6 +278,21 @@ test('verified sources, price comparisons and private enquiry details', (): Prom
     expect(resolveCard(cards, 'clay studio')).toBeUndefined();
     expect(resolveCard(cards, 'Print a birthday card')).toBe(paper);
     expect(resolveCard(cards, 'third')).toBe(cards[2]);
+    for (const ref of [
+      'option two',
+      'two',
+      'die zweite Aktivität',
+      'der zweiten Aktivität',
+      '2. Angebot',
+    ])
+      expect(resolveCard(cards, ref)).toBe(cards[1]);
+    expect(resolveCard(cards, 'das dritte Angebot')).toBe(cards[2]);
+    expect(resolveCard(cards.slice(0, 2), 'third')).toBeUndefined();
+    expect(comparisonCards(cards, ['die ersten drei'])).toEqual(cards.slice(0, 3));
+    expect(comparisonCards(cards, ['first', 'das zweite Angebot'])).toEqual(cards.slice(0, 2));
+    expect(comparisonCards(cards, ['option two', 'zweite'])).toBeUndefined();
+    expect(comparisonCards(cards.slice(0, 2), ['first three'])).toBeUndefined();
+    expect(comparisonCards(cards, ['first four'])).toBeUndefined();
     const view = (c: SearchCard): OfferView => new OfferView(c, base.date);
     expect(savings([view(clay), view(paper)])).toContain('€92');
     for (const status of ['partial', 'range', 'unknown', 'minimum'] as const) {

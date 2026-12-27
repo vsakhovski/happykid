@@ -22,7 +22,7 @@ test('keeps individual wishes and protects other saved values in a compound requ
 
 import { interpret } from '../../apps/api/src/planning.js';
 import type { Observation, Observations } from '../../apps/api/src/planning/recordings.js';
-import { inferSuggestions } from '../../apps/api/src/planning/suggestions.js';
+import { attendanceTotal, inferSuggestions } from '../../apps/api/src/planning/suggestions.js';
 
 function turn(
   message: string,
@@ -72,6 +72,18 @@ test('checks both the requested removal and its target', async (): Promise<void>
   ).toEqual({});
 });
 test('checks questions and consent against the full message', async (): Promise<void> => {
+  const ambiguous = await turn('Is cake allowed at the second activity or the first?', [
+    ['question', 'cake@second'],
+  ]);
+  expect(ambiguous.question).toEqual({ field: 'cake', reference: '' });
+  expect(ambiguous.searchRequested).toBe(false);
+  for (const reference of ['option two', 'zweite', 'dritte', 'second']) {
+    const r = await turn('Is cake allowed at ' + reference + '?', [
+      ['food', 'outsideCake', 'cake'],
+    ]);
+    expect(r.question).toEqual({ field: 'cake', reference });
+    expect(r.searchRequested).toBe(false);
+  }
   for (const message of ['Do not widen the search', 'What happens if we widen the search?']) {
     const r = await turn(message, [['action', 'widen', 'widen']]);
     expect(r.action).toBeUndefined();
@@ -230,10 +242,90 @@ test('checks uncertainty and residence outside the location quote', async (): Pr
 });
 test('does not double count hosts or overlap', (): void => {
   expect(
+    inferSuggestions(
+      'Group outing with three classmates and a sister, she turns nine',
+      '2027-04-01',
+    ).childCount,
+  ).toBe(4);
+  expect(
+    inferSuggestions('She turns nine with three classmates and a sister', '2027-04-01', true)
+      .childCount,
+  ).toBe(4);
+  for (const sentence of [
+    'Our twins invite four friends',
+    'Unsere Zwillinge laden vier Freunde ein',
+    'Wir feiern mit unseren Zwillingen und vier Freunden',
+    'Our birthday child plus three friends and two sisters',
+    'Unser Geburtstagskind plus drei Freunde und zwei Schwestern',
+    'Our twins invite vier Freunde',
+    'Joint birthday for our son and daughter with four classmates',
+    'Our child with three friends plus two classmates',
+  ])
+    expect(attendanceTotal(sentence, true), sentence).toBe(6);
+  expect(attendanceTotal('Eight children total including our twins and four friends', true)).toBe(
+    8,
+  );
+  expect(attendanceTotal('Three friends and two sisters', false)).toBe(5);
+  expect(attendanceTotal('Our twins invite four friends each', true)).toBeNull();
+  expect(attendanceTotal('Three friends and siblings', true)).toBeNull();
+  expect(attendanceTotal('Twelve children invited, seven confirmed', true)).toBeNull();
+  expect(
     inferSuggestions('Birthday for twins with 4 friends and a sister', '2027-04-01').childCount,
   ).toBe(7);
   expect(
     inferSuggestions('Birthday for twins with 4 friends including a sister', '2027-04-01')
       .childCount,
   ).toBeUndefined();
+});
+
+test('resolves ordered custom interests locally without leaking them or guessing missing positions', async (): Promise<void> => {
+  const request = planRequest.parse({
+    revision: 4,
+    conversationVersion: 2,
+    hasCurrentResults: true,
+    message: 'Replace the first interest with pottery',
+    criteria: {
+      occasion: 'birthday',
+      date: '2027-04-18',
+      location: { kind: 'city', placeId: 'test:city' },
+      adultCount: 0,
+      interests: [
+        { value: 'Japanese calligraphy' },
+        { value: 'marine biology', strength: 'important' },
+      ],
+    },
+  });
+  const forbid = async (): Promise<never> => {
+    throw Error('unexpected external call');
+  };
+  for (const message of [
+    request.message,
+    'Ersetze das erste Interesse durch pottery',
+    'Replace interest 1 with pottery',
+    'Replace Japanese calligraphy with pottery',
+  ]) {
+    const result = await interpret({ ...request, message }, forbid, forbid);
+    expect(result.patch).toEqual({
+      interests: [
+        { value: 'pottery', strength: 'preferred' },
+        { value: 'marine biology', strength: 'important' },
+      ],
+    });
+    expect(result.searchRequested).toBe(true);
+  }
+  request.criteria.interests.shift();
+  for (const message of [
+    'Remove the second interest',
+    'Ersetze das dritte Interesse durch Malen',
+    'Replace the first interest with pottery and six children',
+    'Replace the first interest with marine biology',
+  ]) {
+    expect(await interpret({ ...request, message }, forbid, forbid)).toMatchObject({
+      patch: {},
+      searchRequested: false,
+    });
+  }
+  expect(
+    (await interpret({ ...request, message: 'Remove the first interest' }, forbid, forbid)).patch,
+  ).toEqual({ interests: [] });
 });

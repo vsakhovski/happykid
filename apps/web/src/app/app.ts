@@ -26,7 +26,7 @@ import { Comparison } from './comparison';
 import { market, messages } from './content';
 import { Editor, type Selection } from './editor';
 import { Enquiry } from './enquiry';
-import { labels, priceText, resolveCard, slotText } from './offer-presentation';
+import { comparisonCards, labels, priceText, resolveCard, slotText } from './offer-presentation';
 import { type Badge, badges, clearBadge, day, type Group, strengths } from './planner';
 import { PreferenceBadge } from './preference-badge';
 import { post, search } from './search-client';
@@ -328,10 +328,16 @@ export class App implements OnInit, OnDestroy {
     );
   }
   get chips(): Badge[] {
-    return badges(this.d, this.area).sort(
+    // Keep interest positions consistent with the draft, even after an edit.
+    const list = badges(this.d, this.area);
+    const recentInterest = list.some(
+      (b): boolean => b.key.startsWith('interest:') && this.recent.has(b.key),
+    );
+    const recent = (b: Badge): number =>
+      Number(b.key.startsWith('interest:') ? recentInterest : this.recent.has(b.key));
+    return list.sort(
       (a, b): number =>
-        Number(this.recent.has(b.key)) - Number(this.recent.has(a.key)) ||
-        Number(a.key === 'occasion') - Number(b.key === 'occasion'),
+        recent(b) - recent(a) || Number(a.key === 'occasion') - Number(b.key === 'occasion'),
     );
   }
   open(group?: Group): void {
@@ -516,18 +522,8 @@ export class App implements OnInit, OnDestroy {
   compare(intent?: PlanResponse['comparison']): void {
     if (!this.applied || this.stale || this.busy()) return;
     if (intent?.references.length) {
-      const cards = this.displayed();
-      const refs = intent.references;
-      const first =
-        refs.length === 1 ? refs[0]?.toLowerCase().match(/^first (two|three|2|3)$/) : null;
-      const count = first ? (['two', '2'].includes(first[1] ?? '') ? 2 : 3) : refs.length;
-      const matches = first
-        ? cards.slice(0, count)
-        : refs.flatMap((ref): SearchCard[] => {
-            const found = resolveCard(cards, ref);
-            return found ? [found] : [];
-          });
-      if (matches.length !== count || new Set(matches).size !== count || count < 2 || count > 3) {
+      const matches = comparisonCards(this.displayed(), intent.references);
+      if (!matches) {
         this.say('Choose two or three displayed activities, or use their exact titles.');
         return;
       }

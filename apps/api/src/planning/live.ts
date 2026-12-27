@@ -7,7 +7,7 @@ import { metrics } from '@opentelemetry/api';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 
-import { evidence } from './language.js';
+import { evidence, numberWords } from './language.js';
 import { planningPrompt } from './prompt.js';
 import {
   containsQuote,
@@ -58,22 +58,17 @@ export class PlanningFailure extends Error {
 }
 
 function numericText(text: string): string {
-  const words =
-    'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
-      ' ',
-    );
   const ordinals =
     'zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(
       ' ',
     );
-  return text
-    .replace(/[a-z]+/g, (w): string => (ordinals.includes(w) ? String(ordinals.indexOf(w)) : w))
-    .replace(/\b(no|none)\b/g, '0')
-    .replace(/\b(both|couple)\b/g, '2')
-    .replace(/\bdozen\b/g, '12')
-    .replace(/[a-z]+/g, (word): string =>
-      words.includes(word) ? String(words.indexOf(word)) : word,
-    );
+  return numberWords(
+    text
+      .replace(/[a-z]+/g, (w): string => (ordinals.includes(w) ? String(ordinals.indexOf(w)) : w))
+      .replace(/\b(no|none)\b/g, '0')
+      .replace(/\b(both|couple)\b/g, '2')
+      .replace(/\bdozen\b/g, '12'),
+  );
 }
 
 // Test the whole turn as well as the quote. A short quote can omit a conflicting unit.

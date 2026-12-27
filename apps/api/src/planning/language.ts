@@ -50,6 +50,10 @@ const words: Record<string, string> = {
   mitschüler: 'classmates',
   mitschülerinnen: 'classmates',
   geschwister: 'siblings',
+  geschwistern: 'siblings',
+  schwestern: 'sisters',
+  brüder: 'brothers',
+  brüdern: 'brothers',
   schwester: 'sister',
   bruder: 'brother',
   zwillinge: 'twins',
@@ -65,6 +69,21 @@ const words: Record<string, string> = {
   aktivität: 'activity',
   gruppenausflug: 'outing',
   unsere: 'our',
+  unseren: 'our',
+  unserem: 'our',
+  meiner: 'my',
+  meine: 'my',
+  meinen: 'my',
+  zwillingskinder: 'twins',
+  drillingen: 'triplets',
+  jeweils: 'each',
+  einschließlich: 'including',
+  inklusive: 'including',
+  darunter: 'including',
+  gemeinsamen: 'joint',
+  gemeinsamer: 'joint',
+  geburtstagskinder: 'birthday children',
+  geburtstagskind: 'birthday child',
   unser: 'our',
   mit: 'with',
   und: 'and',
@@ -239,4 +258,20 @@ export function evidence(normalized: string): string {
   return normalized.replace(/[\p{L}]+/gu, (word): string =>
     Object.hasOwn(words, word) ? (words[word] ?? word) : word,
   );
+}
+
+const cardinals =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
+    ' ',
+  );
+/**
+ * Normalize written counts for both arithmetic and provider validation.
+ * @param text - Lowercase evidence tokens.
+ * @returns Text with English cardinal counts converted to digits.
+ */
+export function numberWords(text: string): string {
+  return text.replace(/\b[a-z]+\b/g, (word): string => {
+    const index = cardinals.indexOf(word);
+    return index < 0 ? word : String(index);
+  });
 }

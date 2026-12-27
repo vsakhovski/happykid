@@ -1,4 +1,5 @@
 import type { VenueRequirement } from '@happykid/shared/eligibility';
+import { positionOf } from '@happykid/shared/planning';
 import { calendarDay } from '@happykid/shared/schedule';
 import type { SearchCard } from '@happykid/shared/search';
 
@@ -374,20 +375,8 @@ export class OfferView {
 export function resolveCard(cards: SearchCard[], reference: string): SearchCard | undefined {
   const ref = reference.trim().toLowerCase();
   if (!ref) return;
-  const pos = [
-    'first',
-    'second',
-    'third',
-    'fourth',
-    'fifth',
-    'sixth',
-    'seventh',
-    'eighth',
-    'ninth',
-    'tenth',
-  ].indexOf(ref);
-  if (pos >= 0) return cards[pos];
-  if (/^\d+(st|nd|rd|th)?$/.test(ref)) return cards[parseInt(ref, 10) - 1];
+  const pos = positionOf(ref);
+  if (pos !== undefined) return cards[pos - 1];
   for (const key of ['title', 'name', 'partial'] as const) {
     const matches = cards.filter((c): boolean =>
       key === 'partial'
@@ -396,6 +385,37 @@ export function resolveCard(cards: SearchCard[], reference: string): SearchCard 
     );
     if (matches.length) return matches.length === 1 ? matches[0] : undefined;
   }
+  return;
+}
+
+/**
+ * Resolve a complete comparison selection against the displayed page in reading order.
+ * @param cards - Visible activities, including any pages already loaded.
+ * @param references - Individual names or positions, or one group reference.
+ * @returns Two or three distinct activities, or undefined when clarification is needed.
+ */
+export function comparisonCards(
+  cards: SearchCard[],
+  references: string[],
+): SearchCard[] | undefined {
+  const group =
+    references.length === 1
+      ? references[0]
+          ?.toLowerCase()
+          .trim()
+          .match(
+            /^(?:(?:the )?first|(?:die )?ersten) (\S+)(?: (?:activities|offers|options|aktivitäten|angebote|optionen))?$/,
+          )
+      : undefined;
+  const count = group ? positionOf(group[1] ?? '') : references.length;
+  if (count !== 2 && count !== 3) return;
+  const matches = group
+    ? cards.slice(0, count)
+    : references.flatMap((ref): SearchCard[] => {
+        const found = resolveCard(cards, ref);
+        return found ? [found] : [];
+      });
+  if (new Set(matches.map((card): string => card.offeringId)).size === count) return matches;
   return;
 }
 /** Compare complete estimates for the same applied event.
