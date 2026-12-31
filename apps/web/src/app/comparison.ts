@@ -116,14 +116,16 @@ export class Comparison {
       v.c.uncertainties
         .filter((u): boolean => u.reasonCode !== 'food_policy')
         .map((u): string =>
-          u.criterion === 'interest'
-            ? 'Ask whether the children can try ' + (u.value ?? 'the requested activity')
-            : (u.ask === 'parent' ? 'Specify ' : 'Ask venue about ') +
-              (labels[
-                ['child_count', 'adult_count', 'price'].includes(u.reasonCode)
-                  ? u.reasonCode
-                  : (u.criterion ?? u.reasonCode)
-              ] ?? u.reasonCode),
+          u.reasonCode === 'excluded_activity'
+            ? 'Check that the activity does not include ' + u.value
+            : u.criterion === 'interest'
+              ? 'Ask whether the children can try ' + (u.value ?? 'the requested activity')
+              : (u.ask === 'parent' ? 'Specify ' : 'Ask venue about ') +
+                (labels[
+                  ['child_count', 'adult_count', 'price'].includes(u.reasonCode)
+                    ? u.reasonCode
+                    : (u.criterion ?? u.reasonCode)
+                ] ?? u.reasonCode),
         )
         .join(' · '),
     );

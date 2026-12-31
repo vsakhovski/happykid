@@ -14,7 +14,7 @@ import { startDistance } from '@happykid/shared/schedule';
  * @returns Parsed runtime settings.
  */
 export const config = {
-  version: '7.3',
+  version: '8.2',
   gap: 0.05,
   limit: 12,
   timeout: 750,

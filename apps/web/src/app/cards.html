@@ -92,13 +92,15 @@
         <p class="warn">
           {{ q.ask === 'parent' ? 'Please specify' : 'Ask the venue about' }}
           {{
-            q.criterion === 'interest'
-              ? q.value
-              : labels[
-                  q.reasonCode === 'adult_count' || q.reasonCode === 'child_count'
-                    ? q.reasonCode
-                    : q.criterion || q.reasonCode
-                ] || 'the terms'
+            q.reasonCode === 'excluded_activity'
+              ? 'avoiding ' + q.value
+              : q.criterion === 'interest'
+                ? q.value
+                : labels[
+                    q.reasonCode === 'adult_count' || q.reasonCode === 'child_count'
+                      ? q.reasonCode
+                      : q.criterion || q.reasonCode
+                  ] || 'the terms'
           }}
         </p>
       }

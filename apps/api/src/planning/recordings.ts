@@ -1,8 +1,6 @@
 import { type PlanRequest, sample } from '@happykid/shared/planning';
 import { z } from 'zod';
 
-import { dateRefinement } from './calendar.js';
-
 export const fields = [
   'birthday',
   'groupActivity',
@@ -13,8 +11,11 @@ export const fields = [
   'composition',
   'location',
   'date',
+  'unavailableDate',
   'food',
   'interest',
+  'exclude',
+  'allow',
   'description',
   'adultPlan',
   'budget',
@@ -27,81 +28,94 @@ export const fields = [
   'action',
   'find',
   'unsupported',
+  'clarify',
+  'removeInterest',
+  'replaceInterest',
+  'childrenDelta',
+  'adultsDelta',
+  'budgetPercent',
 ] as const;
+const value = z.union([
+  z.string().max(500),
+  z.int(),
+  z.array(z.int()).max(100),
+  z.strictObject({
+    anchor: z.enum(['today', 'selected']),
+    days: z.int(),
+    weekday: z.int().nullable(),
+  }),
+  z.strictObject({
+    month: z.int(),
+    day: z.int(),
+    year: z.int().nullable(),
+    weekday: z.int().nullable(),
+  }),
+  z.strictObject({ min: z.int().nullable(), max: z.int().nullable() }),
+  z.strictObject({ total: z.int(), parts: z.array(z.int().nonnegative()).max(50) }),
+  z.strictObject({ position: z.int().positive(), label: z.string().max(150) }),
+  z.strictObject({ label: z.string().max(150), key: z.string().max(60) }),
+  z.strictObject({ topic: z.string().max(20), references: z.array(z.string().max(120)).max(3) }),
+]);
 export const observations = z
   .array(
     z.strictObject({
       field: z.enum(fields),
-      value: z.string().max(500),
+      value,
       quote: z.string().min(1).max(2000),
       strength: z.enum(['preferred', 'important', 'required']),
+      tentative: z.boolean().default(false),
     }),
   )
   .max(25);
-export type Observations = z.infer<typeof observations>;
+export type Observations = z.input<typeof observations>;
 export type Observation = Observations[number];
 export type RejectionReason =
-  | 'quote_mismatch'
-  | 'numeric_evidence_mismatch'
-  | 'priority_mismatch'
-  | 'unsupported_value'
-  | 'conflicting_values'
-  | 'unverified_intent';
+  'quote_mismatch' | 'unsupported_value' | 'conflicting_values' | 'unverified_intent';
 export type Interpreter = (
   q: PlanRequest,
   reject?: (edit: Observation, reason: RejectionReason) => void,
   today?: string,
   observe?: (edits: readonly Observation[]) => void,
 ) => Promise<Observations>;
+
+const canonical = (s: string): string =>
+  s
+    .normalize('NFC')
+    .replace(/[’]/gu, "'")
+    .replace(/[“”]/gu, '"')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .toLowerCase();
 /**
- * Compare supporting text across typographic variations without matching fragments of words or numbers.
- *
- * @param message - Parent's original message.
- * @param quote - Supporting excerpt from the interpreter.
- * @returns Whether the excerpt occurs at a word boundary.
+ * Require a literal excerpt at word boundaries without interpreting its meaning.
+ * @param message - Source text.
+ * @param quote - Supporting excerpt.
+ * @returns Whether the excerpt occurs in the source.
  */
 export function containsQuote(message: string, quote: string): boolean {
-  const canonical = (s: string): string =>
-    normalize(s)
-      .replace(/[“”]/g, '"')
-      .replace(/\s*-\s*/g, '-');
-  const part = canonical(quote);
+  const text = canonical(message),
+    part = canonical(quote);
   if (!part) return false;
-  const text = canonical(message);
   for (let i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + 1)) {
     const end = i + part.length;
-    if (i > 0 && /[\p{L}\d]/u.test(text.slice(i - 1, i)) && /^[\p{L}\d]/u.test(part)) continue;
-    if (/[\p{L}\d]$/u.test(part) && /^[\p{L}\d]/u.test(text.slice(end))) continue;
+    if (/[\p{L}\p{N}]$/u.test(text.slice(0, i)) && /^[\p{L}\p{N}]/u.test(part)) continue;
+    if (/[\p{L}\p{N}]$/u.test(part) && /^[\p{L}\p{N}]/u.test(text.slice(end))) continue;
     return true;
   }
   return false;
 }
-/**
- * Normalize punctuation and spacing for recorded messages.
- *
- * @param s - Original message.
- * @returns Comparable message text.
- */
-export const normalize = (s: string): string =>
-  s
-    .normalize('NFC')
-    .toLowerCase()
-    .replace(/[’']/g, '')
-    .replace(/[–—]/g, '-')
-    .replace(/\s+/g, ' ')
-    .replace(/[.?!]+$/, '')
-    .trim();
+const normalize = (s: string): string => canonical(s).replace(/[.!?]+$/, '');
 const examples = new Map<string, string>();
 function record(message: string, edits: string): void {
   examples.set(normalize(message), edits);
 }
-const party = 'birthday|children:6|ages:7-10|food:bringOwnFood|food:outsideCake';
+const party = 'birthday|children:1+5|ages:7-10|food:bringOwnFood|food:outsideCake';
 record(sample, party);
 record(
   'We need some Inspiration. Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7. What could be a suitable Event for this? Make us surprised!',
-  'birthday|turning:11|children:5|ages:11,7|date:in 2 weeks on Friday|composition:girls',
+  'birthday|turning:11|?children:5|?ages:7-11|?date:2027-04-16|composition:girls',
 );
-record('About 8 children', 'children:8');
+
 record(sample.replace('7–10', 'between 7 and 10'), party);
 record(
   'Our daughter is turning eight. She wants to invite five friends. It’s an all-girls group. She loves making things, and we’d like to bring our own cake.',
@@ -109,10 +123,10 @@ record(
 );
 record(
   'Just our son, who’s turning eight, and both of us. Something we can do together in Bonn on 18 April 2027 for his birthday.',
-  'birthday|children:1|turning:8|adults:2|adultPlan:together|location:Bonn|date:18 April 2027',
+  'birthday|children:1|turning:8|adults:2|adultPlan:together|location:Bonn|date:2027-04-18',
 );
 for (const msg of ['Bonn, 18 April 2027', 'Bonn, April 18, 2027'])
-  record(msg, 'location:Bonn|date:18 April 2027');
+  record(msg, 'location:Bonn|date:2027-04-18');
 for (const [msg, edits] of Object.entries({
   'find activities': 'find',
   geburtstag: 'birthday',
@@ -120,10 +134,10 @@ for (const [msg, edits] of Object.entries({
   'six children and two adults': 'children:6|adults:2',
   'sechs kinder und zwei erwachsene': 'children:6|adults:2',
   'six children und zwei erwachsene': 'children:6|adults:2',
-  'maximum €25 per child': 'budget:25@perChild:required',
-  'höchstens 25 euro pro kind': 'budget:25@perChild:required',
-  'höchstens 25 euro per child': 'budget:25@perChild:required',
-  'kein klettern': 'unsupported',
+  'maximum €25 per child': 'budget:2500:required|basis:perChild',
+  'höchstens 25 euro pro kind': 'budget:2500:required|basis:perChild',
+  'höchstens 25 euro per child': 'budget:2500:required|basis:perChild',
+
   'we want to bring our own cake': 'food:outsideCake',
   'wir möchten unseren eigenen kuchen mitbringen': 'food:outsideCake',
   'wir wohnen in düsseldorf, feiern aber in köln': 'location:Köln',
@@ -133,8 +147,8 @@ for (const [msg, edits] of Object.entries({
   'bitte suche erweitern': 'action:widen',
   zurück: 'action:back',
   'pro kind': 'basis:perChild',
-  'puzzles instead of painting': 'clear:painting|interest:puzzles',
-  'she likes to solve problems': 'interest:puzzles',
+  'puzzles instead of painting': 'removeInterest:painting|interest:puzzles',
+  'she likes to solve problems': 'interest:solve problems',
   'she loves painting': 'interest:painting',
   'painting is especially important': 'interest:painting:important',
   'we must bring our own meals': 'food:outsideMeals:important',
@@ -156,8 +170,6 @@ for (const [msg, edits] of Object.entries({
   'meals, drinks and catering': 'food:outsideMeals|food:outsideDrinks|food:catering',
   'four adults will come. painting is especially important': 'adults:4|interest:painting:important',
   'eight children, four adults and painting': 'children:8|adults:4|interest:painting',
-  'only within 5 km of beuel': 'location:unsupported distance',
-  'maximum €250 and conflicting start times': 'budget:250:required|start:unclear:required',
   'compare the first three': 'compare:overall@first three',
   'compare the first two': 'compare:overall@first two',
   'compare these': 'compare:overall',
@@ -203,135 +215,152 @@ for (const [msg, edits] of Object.entries({
   '12 children invited, seven confirmed': 'unsupported',
   'can we bring a cake': 'question:cake',
   'is the second activity available on saturday': 'question:time@second',
-  'we like pottery and need wheelchair access': 'interest:pottery|unsupported',
-  'no climbing': 'unsupported',
-  'remove animals': 'clear:animals',
-  'remove painting': 'clear:painting',
+
+  'remove animals': 'removeInterest:animals',
+  'remove painting': 'removeInterest:painting',
   'remove drinks': 'clear:outsideDrinks',
   'bring snacks': 'food:outsideSnacks',
   'we must bring snacks': 'food:outsideSnacks:important',
   'add climbing': 'interest:climbing',
-  'maximum €250 for everyone': 'budget:250@total:required',
+  'maximum €250 for everyone': 'budget:25000:required|basis:total',
   'at exactly 11 am': 'start:1100:required',
   'at exactly 3 pm': 'start:1500:required',
 }))
   record(msg, edits);
 
-/**
- * Interpret simple offline lists without converting other event details into hobbies.
- * @param list - Text following the parent's likes or loves statement.
- * @returns Grounded observations, or an empty list when the turn needs clarification.
- */
-export function recordedLikes(list: string): Observations {
-  // Protect quoted titles and common compound names before splitting conjunctions.
-  const parts = list
-    .split(/("[^"]+"|“[^”]+”|\b(?:dungeons and dragons|arts and crafts|rock and roll)\b)/i)
-    .flatMap((part, index): string[] =>
-      index % 2 ? [part] : part.split(/(?<!\d),|,(?!\d)|\band\b/i),
-    )
-    .map((part): string => part.trim())
-    .filter(Boolean);
-  const result: Observations = [];
-  for (const quote of parts) {
-    const key = normalize(quote);
-    const count = key.match(/^(?:we need room for )?(\d+) (children|kids|adults)$/);
-    const budget = key.match(/^(?:the )?budget is €(\d+(?:[.,]\d{1,2})?)$/);
-    let field: Observation['field'] = 'interest';
-    let value = quote;
-    if (/^["“]/.test(quote) && /["”]$/.test(quote)) {
-      value = quote.slice(1, -1).trim();
-    } else if (count?.[1]) {
-      field = count[2] === 'adults' ? 'adults' : 'children';
-      value = count[1];
-    } else if (budget?.[1]) {
-      field = 'budget';
-      value = budget[1];
-    } else if (/^(?:wants to |we want to )?bring (?:our own |a )?cake$/.test(key)) {
-      field = 'food';
-      value = 'outsideCake';
-    } else {
-      const clause =
-        /[.?!;€$£"“”]|\b(?:we|she|he|they|wants?|prefer|need|bring|budget|children|kids|adults|guests|tomorrow|next)\b/i;
-      const qualifier = /\b(?:no|not|never|avoid|hate|but|instead|must|only|dont|doesnt)\b/;
-      if (clause.test(quote) || qualifier.test(key) || /^(?:on|in|at|for)\s/.test(key)) return [];
-    }
-    if (field !== 'interest' && result.some((edit): boolean => edit.field === field)) return [];
-    result.push({ field, value, quote, strength: 'preferred' });
-  }
-  const parsed = observations.safeParse(result);
-  return parsed.success ? parsed.data : [];
+for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 99])
+  for (const field of ['children', 'adults']) record(n + ' ' + field, field + ':' + n);
+for (const label of [
+  'Bonn',
+  'Beuel',
+  'Bonn center',
+  'Godesberg',
+  'Bad Godesberg',
+  'demo quarter',
+  '01234',
+  '53225',
+])
+  record(label, 'location:' + label);
+for (const label of [
+  '17 April 2027',
+  '18 April 2027',
+  '24 April 2027',
+  '2 April 2027',
+  '3 April 2027',
+]) {
+  const iso = '2027-04-' + label.split(' ')[0]?.padStart(2, '0');
+  record(label, 'date:' + iso);
+  record('Bonn, ' + label, 'location:Bonn|date:' + iso);
 }
+for (const [msg, edits] of Object.entries({
+  'only demo quarter': 'location:demo quarter:required',
+  'in Beuel': 'location:Beuel',
+  'preferably Beuel': 'location:Beuel:important',
+  'only Beuel': 'location:Beuel:required',
+  'Bonn, 18 April': 'location:Bonn|date:2027-04-18',
+  'Bonn, 17 April': 'location:Bonn|date:2027-04-17',
+  'ages 7,8,9': 'ages:7,8,9',
+  'ages 7-9': 'ages:7-9',
+  'ages 7-10': 'ages:7-10',
+  'turning 8': 'turning:8',
+  'turning 9': 'turning:9',
+  tomorrow: 'date:tomorrow',
+  today: 'date:today',
+  'this Sunday': 'date:2027-04-04',
+  'next weekend': 'clarify:date',
+  'move it to next weekend': 'clarify:date',
+  '31 April 2027': 'clarify:date',
+  '04/05': 'clarify:date',
+  '4 May 2027': 'date:2027-05-04',
+  'maximum €35.50': 'budget:3550:required',
+  'maximum €250': 'budget:25000:required',
+  'around €250': 'budget:25000|basis:total',
+  'actually, eight children': 'children:8',
+  'Maybe widen': '?action:widen',
+  'Maybe Bonn': '?location:Bonn',
+  'Maybe Bonn, 24 April': '?location:Bonn|?date:2027-04-24',
+  'widen search to the whole of bonn': 'action:widen|location:bonn',
+  'perhaps 3 adults': '?adults:3',
+  'perhaps 4 adults': '?adults:4',
+  'change the event date to 24 April 2027': 'date:2027-04-24',
+  'maybe move it to 25 April': '?date:2027-04-25',
+  'maybe 26 April 2027': '?date:2027-04-26',
+  'maybe next saturday': '?date:2027-04-03',
+  'vielleicht nächsten samstag': '?date:2027-04-03',
+  'am nächsten tag': 'date:next',
+  'the next day': 'date:next',
+  'malen bitte entfernen': 'removeInterest:Malen',
+  'vielleicht suche erweitern': '?action:widen',
+  'suche auf 01067 erweitern': 'location:01067',
+  'widen search to 01067': 'location:01067',
+  'she likes painting, puzzles and climbing':
+    'interest:painting|interest:puzzles|interest:climbing',
+  'she likes animals': 'interest:animals',
+  'she likes origami': 'interest:origami',
+  'she likes origami and Japanese calligraphy': 'interest:origami|interest:Japanese calligraphy',
+  'she likes Japanese calligraphy and marine biology':
+    'interest:Japanese calligraphy|interest:marine biology',
+  'remove origami': 'removeInterest:origami',
+  'replace the first interest with pottery': 'replaceInterest:pottery',
+  'ersetze das erste interesse durch Malen': 'replaceInterest:Malen',
+  'anything but painting would be fine': 'exclude:painting',
+  'alles außer malen': 'exclude:painting',
+  'anything but Malen': 'exclude:painting',
+  'no painting': 'exclude:painting',
+  'no painting, but puzzles would be great': 'exclude:painting|interest:puzzles',
+  'painting is fine again': 'allow:painting',
+  'we definitely cannot come tomorrow': 'unavailableDate:tomorrow',
+  'morgen können wir nicht': 'unavailableDate:tomorrow',
+  'morgen is impossible': 'unavailableDate:tomorrow',
+  'no climbing': 'exclude:climbing',
+  'kein klettern': 'exclude:climbing',
+  'only within 5 km of Beuel': 'clarify:location',
+  'we like pottery and need wheelchair access': 'interest:pottery|clarify:activities',
+  'maximum €250 and conflicting start times': 'budget:25000:required|clarify:time',
+  'group activity in bonn on 17 april 2027 for six children aged eight':
+    'groupActivity|location:Bonn|date:2027-04-17|children:6|ages:8-8',
+  'about 8 children': '?children:8',
+}))
+  record(msg, edits);
 
-/**
- * Replay supported synthetic conversation turns.
- *
- * @param q - Current planner request.
- * @param _reject - Unused provider callback for unsupported observations.
- * @param today - Local calendar day for recognizing dates in compound messages.
- * @returns Observations grounded in the message.
- */
-export const recorded: Interpreter = async (
-  q,
-  _reject,
-  today = '2027-04-01',
-): Promise<Observations> => {
-  const key = normalize(q.message).replace(/^(?:maybe|perhaps|possibly|vielleicht) +/, '');
-  let edits = examples.get(key);
-  const attendance = /^(\d+) (children|adults)$/;
-  const count = key.match(attendance);
-  const budget = key.match(/^(around|maximum) €(\d+(?:[.,]\d{1,2})?)$/);
-  const place = key.match(
-    /^(only |preferably |in )?(bonn(?: center)?|beuel|demo quarter|godesberg|bad godesberg|\d{5})$/,
-  );
-  const compound = key.match(/^(bonn(?: center)?|beuel|godesberg|bad godesberg|\d{5}), (.+)$/);
-  if (compound?.[2]) {
-    const detail = compound[2];
-    const participants = detail.match(attendance);
-    const prefix = 'location:' + compound[1] + '|';
-    if (participants) edits = prefix + participants[2] + ':' + participants[1];
-    else if (dateRefinement(detail, q.criteria.date, today)) edits = prefix + 'date:' + detail;
+// Decode the fixed recording format only. Never split the parent's input into clauses.
+function decode(spec: string, quote: string): Observation {
+  const [name, raw = '', strength = 'preferred'] = spec.split(':');
+  const tentative = name?.startsWith('?') ?? false;
+  const field = tentative ? name?.slice(1) : name;
+  let value: unknown = raw;
+  if (['children', 'adults', 'turning', 'duration', 'start'].includes(field ?? ''))
+    value = Number(raw);
+  if (field === 'children' && raw === '1+5') value = { total: 6, parts: [1, 5] };
+  if (field === 'ages') {
+    const [min, max] = raw.split('-').map(Number);
+    value = raw.includes(',') ? raw.split(',').map(Number) : { min, max };
   }
-  if (count) edits = count[2] + ':' + count[1];
-  if (budget) edits = 'budget:' + budget[2] + (budget[1] === 'maximum' ? ':required' : '');
-  if (place)
-    edits =
-      'location:' +
-      place[2] +
-      (place[1] === 'only ' ? ':required' : place[1] === 'preferably ' ? ':important' : '');
-  if (/^turning \d+$/.test(key)) edits = 'turning:' + key.slice(8);
-  if (/^ages [\d ,-]+$/.test(key)) edits = 'ages:' + key.slice(5);
-  if (
-    /^(today|tomorrow|this sunday|next weekend|\d{4}-\d\d-\d\d|\d{1,2}\/\d{1,2}|\d{1,2} [a-z]+ \d{4})$/.test(
-      key,
-    )
-  )
-    edits = 'date:' + key;
-  const remove =
-    key.match(/^remove (?:interest )?(.+)$/)?.[1] ?? key.match(/^(.+?) (?:bitte )?entfernen$/)?.[1];
-  if (
-    !edits &&
-    remove &&
-    remove.length + 'interest:'.length <= 500 &&
-    q.criteria.interests.some((i): boolean => normalize(i.value) === remove)
-  )
-    return [
-      { field: 'clear', value: 'interest:' + remove, quote: q.message, strength: 'preferred' },
-    ];
-  if (
-    !edits &&
-    q.conversationVersion &&
-    q.pendingQuestion &&
-    'missing' in q.pendingQuestion &&
-    q.pendingQuestion.missing.includes('location') &&
-    /^[\p{L} -]{2,60}$/u.test(key)
-  )
-    edits = 'location:' + key;
-  return observations.parse(
-    edits
-      ?.split('|')
-      .map((x): { field: string | undefined; value: string; strength: string; quote: string } => {
-        const [field, value = '', strength = 'preferred'] = x.split(':');
-        return { field, value, strength, quote: q.message };
-      }) ?? [],
-  );
+  if (field === 'budget') value = Number(raw);
+  if (field === 'interest' && raw === 'solve problems') value = { label: raw, key: 'puzzles' };
+  if (field === 'interest' && raw === 'Malen') value = { label: raw, key: 'painting' };
+  if (field === 'replaceInterest') value = { position: 1, label: raw };
+  if (field === 'date' || field === 'unavailableDate') {
+    if (raw === 'next' || raw === 'tomorrow' || raw === 'today')
+      value = {
+        anchor: raw === 'next' ? 'selected' : 'today',
+        days: raw === 'today' ? 0 : 1,
+        weekday: null,
+      };
+  }
+  if (field === 'question' || field === 'compare') {
+    const [topic, ...references] = raw.split('@');
+    value = { topic, references };
+  }
+  return observations.element.parse({ field, value, strength, tentative, quote });
+}
+/**
+ * Replay only a known synthetic turn. The resolver applies it to the submitted state.
+ * @param q - Planning turn.
+ * @returns Recorded proposed values.
+ */
+export const recorded: Interpreter = async (q): Promise<Observations> => {
+  const spec = examples.get(normalize(q.message));
+  if (!spec) return [];
+  return spec.split('|').map((item): Observation => decode(item, q.message));
 };

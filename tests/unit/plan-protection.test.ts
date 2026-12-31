@@ -1,331 +1,251 @@
-import type { PlaceResolution } from '@happykid/shared/geography';
-import {
-  type PlanRequest,
-  planRequest,
-  type PlanResponse,
-  planResponse,
-} from '@happykid/shared/planning';
-import { expect, test } from 'vitest';
-test('keeps individual wishes and protects other saved values in a compound request', async (): Promise<void> => {
-  const result = await turn('Remove painting but keep the budget', [
-    ['clear', 'budget'],
-    ['clear', 'interest:painting'],
-  ]);
-  expect(result.patch).toEqual({ interests: [] });
-  const kept = await turn('No adults and pottery', [['interest', 'pottery', 'pottery']]);
-  expect(kept.patch.interests?.map((item): string => item.value)).toEqual(['painting', 'pottery']);
-  const denied = await turn('Do not widen to Bonn', [['location', 'Bonn', 'Bonn']]);
-  expect(denied.patch).toEqual({});
-  expect(denied.pendingQuestion).toBeUndefined();
-  expect(denied.searchRequested).toBe(false);
-});
+import { eventDraft } from '@happykid/shared/criteria';
+import { type PlanRequest, planRequest, planResponse } from '@happykid/shared/planning';
+import { expect, test, vi } from 'vitest';
 
 import { interpret } from '../../apps/api/src/planning.js';
-import type { Observation, Observations } from '../../apps/api/src/planning/recordings.js';
-import { attendanceTotal, inferSuggestions } from '../../apps/api/src/planning/suggestions.js';
-
-function turn(
-  message: string,
-  edits: [Observation['field'], string, string?][],
-  pendingQuestion?: PlanRequest['pendingQuestion'],
-): Promise<PlanResponse> {
-  const q = planRequest.parse({
-    revision: 2,
-    conversationVersion: 2,
-    hasCurrentResults: true,
-    actions: ['widen'],
-    message,
-    pendingQuestion,
-    criteria: {
-      occasion: 'birthday',
-      date: '2027-05-01',
-      location: { kind: 'district', placeId: 'district' },
-      childCount: 3,
-      adultCount: 0,
-      interests: [{ value: 'painting' }],
-      budget: { amountMinor: 25000, basis: 'total', strength: 'required' },
-    },
-  });
-  return interpret(
-    q,
-    async (): Promise<PlaceResolution> => ({
-      status: 'resolved',
-      places: [{ kind: 'city', placeId: 'city', label: 'Bonn' }],
-    }),
-    async (): Promise<Observations> =>
-      edits.map(([field, value, quote]): Observation => ({
-        field,
-        value,
-        quote: quote ?? message,
-        strength: 'preferred',
-      })),
-  ).then((r): PlanResponse => planResponse.parse(r));
+import { resolveDay } from '../../apps/api/src/planning/calendar.js';
+import { containsQuote, type Observation } from '../../apps/api/src/planning/recordings.js';
+const criteria = {
+  occasion: 'birthday',
+  date: '2027-04-02',
+  location: { kind: 'city', placeId: 'test:city' },
+};
+const quote = 'A synthetic turn';
+function edit(
+  field: Observation['field'],
+  value: Observation['value'],
+  options: Partial<Observation> = {},
+): Observation {
+  return { field, value, quote, strength: 'preferred', ...options };
 }
-test('checks both the requested removal and its target', async (): Promise<void> => {
-  expect((await turn('Remove painting', [['clear', 'budget']])).patch).toEqual({});
-  expect((await turn('Remove painting', [['clear', 'interest:painting']])).patch).toEqual({
-    interests: [],
+function run(
+  edits: Observation[],
+  saved: object = {},
+  other: Partial<PlanRequest> = {},
+): ReturnType<typeof interpret> {
+  return interpret(
+    planRequest.parse({
+      revision: 2,
+      conversationVersion: 3,
+      criteria: { ...criteria, ...saved },
+      message: quote,
+      hasCurrentResults: true,
+      ...other,
+    }),
+    vi.fn(),
+    async (): Promise<Observation[]> => edits,
+  );
+}
+const tomorrow = { anchor: 'today', days: 1, weekday: 5 } as const;
+test('legacy readers receive no unsupported restriction, refresh or lost pause', async (): Promise<void> => {
+  for (const conversationVersion of [undefined, 2])
+    for (const message of [
+      'Anything but painting would be fine',
+      'We definitely cannot come tomorrow',
+    ]) {
+      const pendingQuestion = { kind: 'groupBudget' } as const;
+      const result = await interpret(
+        planRequest.parse({
+          revision: 2,
+          message,
+          criteria,
+          conversationVersion,
+          hasCurrentResults: true,
+          pendingQuestion,
+        }),
+        vi.fn(),
+      );
+      expect(planResponse.parse(result)).toMatchObject({
+        pendingQuestion,
+        outcome: 'unsupported',
+        patch: {},
+        searchRequested: false,
+      });
+      expect(result).not.toHaveProperty('unavailableDates');
+    }
+});
+test('exclusion is atomic, idempotent and distinct from removing a wish', async (): Promise<void> => {
+  const interests = [{ value: 'Malen', key: 'painting' }];
+  const exclude = edit('exclude', 'painting');
+  const result = await run([exclude, edit('interest', 'synthetic')], { interests });
+  expect(result.patch).toEqual({
+    interests: [{ value: 'synthetic', strength: 'preferred' }],
+    excludedInterests: ['painting'],
   });
-  expect((await turn('Remove the budget', [['clear', 'budget']])).patch).toEqual({ budget: null });
+  expect((await run([exclude], result.patch)).patch).toEqual({});
+  expect((await run([edit('allow', 'painting')], result.patch)).proposal).toEqual({
+    excludedInterests: [],
+  });
+  expect((await run([edit('removeInterest', 1)], { interests })).patch).toEqual({ interests: [] });
+  const protectedResult = await run([exclude, edit('adults', 0)], {
+    interests: [{ value: 'painting', strength: 'required' }],
+  });
+  expect(protectedResult.patch).toEqual({ adultCount: 0 });
+  expect(protectedResult.proposal).toEqual({ interests: [], excludedInterests: ['painting'] });
+  expect((await run([edit('exclude', 'face painting')])).pendingQuestion).toMatchObject({
+    missing: ['activities'],
+  });
+  expect(eventDraft.safeParse({ interests, excludedInterests: ['painting'] }).success).toBe(false);
+});
+test('calendar uses only injected anchors, validates leap days, rollover and weekdays', (): void => {
+  const day = (value: Observation['value']): string | undefined =>
+    resolveDay(value, '2027-12-31', '2028-02-28');
+  expect(day({ anchor: 'selected', days: 1, weekday: null })).toBe('2028-02-29');
+  expect(day({ year: null, month: 1, day: 1, weekday: 6 })).toBe('2028-01-01');
+  expect(day({ year: 2028, month: 1, day: 1, weekday: 0 })).toBeUndefined();
+  expect(day('2027-12-30')).toBeUndefined();
+  expect(day('2029-02-29')).toBeUndefined();
+  expect(day('2028-02-30')).toBeUndefined();
+  expect(day({ anchor: 'today', days: Number.MAX_SAFE_INTEGER, weekday: null })).toBeUndefined();
+});
+test('a rejected day never becomes a positive date or suggestion', async (): Promise<void> => {
+  const no = edit('unavailableDate', tomorrow);
+  for (const values of [
+    [no],
+    [no, edit('date', tomorrow)],
+    [edit('date', tomorrow, { tentative: true }), no],
+  ]) {
+    const result = await run(values);
+    expect(result).toMatchObject({ unavailableDates: ['2027-04-02'], patch: { date: null } });
+    expect(result.suggestions).toBeUndefined();
+  }
+  expect((await run([no], { date: '2027-04-05' })).patch).toEqual({});
+  expect((await run([no, edit('date', '2027-04-03')])).patch).toEqual({ date: '2027-04-03' });
+});
+test('preserves independent values while rejecting conflicts, invented evidence and invalid arithmetic', async (): Promise<void> => {
+  expect(containsQuote('15 kids', '5 kids')).toBe(false);
+  expect(containsQuote('Grüße', 'Grüße')).toBe(true);
+  const conflicting = [edit('adults', 4), edit('adultsDelta', 1)];
+  for (const list of [conflicting, [...conflicting].reverse()]) {
+    const r = await run(
+      [
+        ...list,
+        edit('children', { total: 7, parts: [2, 4, 1] }),
+        edit('interest', 'fabrication'),
+        edit('duration', 30, { quote: 'missing' }),
+      ],
+      { adultCount: 2 },
+    );
+    expect(r.patch).toEqual({ childCount: 7 });
+    expect(r.pendingQuestion).toMatchObject({ missing: ['duration'] });
+  }
+  expect((await run([edit('adultsDelta', 4)], { adultCount: 2 })).patch).toEqual({ adultCount: 6 });
+  expect((await run([edit('adults', 4)], { adultCount: 2 })).patch).toEqual({ adultCount: 4 });
   expect(
-    (await turn('Do not remove the budget', [['clear', 'budget', 'remove the budget']])).patch,
+    (await run([edit('children', { total: 6, parts: [2, 4, 1] }), edit('adultsDelta', 1)])).patch,
   ).toEqual({});
-});
-test('checks questions and consent against the full message', async (): Promise<void> => {
-  const ambiguous = await turn('Is cake allowed at the second activity or the first?', [
-    ['question', 'cake@second'],
-  ]);
-  expect(ambiguous.question).toEqual({ field: 'cake', reference: '' });
-  expect(ambiguous.searchRequested).toBe(false);
-  for (const reference of ['option two', 'zweite', 'dritte', 'second']) {
-    const r = await turn('Is cake allowed at ' + reference + '?', [
-      ['food', 'outsideCake', 'cake'],
-    ]);
-    expect(r.question).toEqual({ field: 'cake', reference });
-    expect(r.searchRequested).toBe(false);
-  }
-  for (const message of ['Do not widen the search', 'What happens if we widen the search?']) {
-    const r = await turn(message, [['action', 'widen', 'widen']]);
-    expect(r.action).toBeUndefined();
-    expect(r.searchRequested).toBe(false);
-  }
-  expect((await turn('Please widen the search', [['action', 'widen']])).action).toBe('widen');
-  const q = await turn('Is the second activity available on Saturday?', [
-    ['date', 'Saturday', 'Saturday'],
-  ]);
-  expect(q.question).toEqual({ field: 'time', reference: 'second' });
-  expect(q.searchRequested).toBe(false);
-  expect(q.proposal).toBeUndefined();
-  expect((await turn('Could we switch to Saturday?', [])).proposal?.date).toBeTruthy();
-});
-test('keeps preferences advisory and exclusions distinct', async (): Promise<void> => {
-  const food = await turn('We must bring our own food and cake', [
-    ['food', 'bringOwnFood'],
-    ['food', 'outsideCake'],
-    ['food', 'catering'],
-  ]);
-  expect(food.patch.food).toEqual({ bringOwnFood: 'preferred', outsideCake: 'preferred' });
-  expect(food.searchRequested).toBe(true);
-  for (const message of ['No climbing', 'kein Klettern']) {
-    const interest = message.split(' ')[1] ?? '';
-    const r = await turn(message, [['interest', interest, interest]]);
-    expect(r.patch).toEqual({});
-    expect(r.reply).toMatch(/exclusion|cannot verify/i);
-  }
-});
-test('preserves pending issues and keeps proposals atomic', async (): Promise<void> => {
-  const pending = { kind: 'resolve', missing: ['time'], amount: 800, cap: true } as const;
-  const r = await turn('Remove painting', [['clear', 'interest:painting']], {
-    ...pending,
-    missing: ['time', 'budget'],
+  expect((await run([edit('children', 5), edit('ages', [11, 7])])).patch).toEqual({
+    childCount: 5,
   });
-  expect(r.pendingQuestion).toMatchObject({ amount: 800, missing: ['time', 'budget'] });
-  expect(r.searchRequested).toBe(false);
-  const proposal = await turn('Maybe Bonn and four children', [
-    ['location', 'Bonn'],
-    ['children', '4'],
-  ]);
-  expect(proposal.patch).toEqual({});
-  expect(proposal.searchRequested).toBe(false);
-  expect(proposal.proposal).toMatchObject({ childCount: 4, location: { placeId: 'city' } });
-  expect((await turn('Vielleicht Bonn', [['location', 'Bonn']])).proposal?.location).toBeDefined();
+  expect(
+    (
+      await run([
+        edit('children', 5, { tentative: true }),
+        edit('ages', { min: 7, max: 11 }, { tentative: true }),
+      ])
+    ).suggestions,
+  ).toEqual({ childCount: 5, childAges: { min: 7, max: 11 } });
 });
-test('only an explicit decision releases the matching pause', async (): Promise<void> => {
-  const pending: PlanRequest['pendingQuestion'] = {
-    kind: 'resolve',
-    missing: ['activities', 'budget'],
-    amount: 800,
-    cap: true,
-  };
-  for (const [message, field, value] of [
-    ['She likes origami', 'interest', 'origami'],
-    ['A quiet activity', 'description', 'quiet activity'],
-    ['Cancel this change', 'action', 'cancel'],
-  ] as const) {
-    expect(await turn(message, [[field, value]], pending)).toMatchObject({
-      pendingQuestion: pending,
-      searchRequested: false,
-    });
-  }
-  const remaining = await turn('For everyone', [['basis', 'total']], pending);
-  expect(remaining.pendingQuestion).toEqual({ kind: 'resolve', missing: ['activities'] });
-  expect(remaining.searchRequested).toBe(false);
-  const released = await turn(
-    'Cancel this change',
-    [['action', 'cancel']],
-    remaining.pendingQuestion,
-  );
-  expect(released.pendingQuestion).toBeUndefined();
-  expect(released.patch).toEqual({});
-});
-test('rejects negated and hypothetical actions even with truncated quotes', async (): Promise<void> => {
-  const pending: PlanRequest['pendingQuestion'] = {
-    kind: 'resolve',
-    missing: ['budget'],
-    amount: 800,
-    cap: true,
-  };
-  for (const message of [
-    'Do not cancel the change',
-    'What if we cancel?',
-    'Bitte nicht abbrechen',
-  ]) {
-    const verb = message.includes('abbrechen') ? 'abbrechen' : 'cancel';
-    const result = await turn(message, [['action', 'cancel', verb]], pending);
-    expect(result.pendingQuestion).toEqual(pending);
-    expect(result.reply).not.toContain('location');
-  }
-  for (const message of [
-    'Please do not search',
-    'What happens if we search?',
-    'Bitte nicht suchen',
-  ]) {
-    expect((await turn(message, [['find', '']])).searchRequested).toBe(false);
-  }
-  expect((await turn('Please search now', [['find', '']])).searchRequested).toBe(true);
-});
-test('separates questions from unrelated edits and budget requests', async (): Promise<void> => {
-  const r = await turn(
-    'Can we bring cake to the second activity, and please change the group to eight children?',
+test('windows and amounts retain precision, require a base and guard hard constraints', async (): Promise<void> => {
+  const budget = { amountMinor: 2500, basis: 'perChild', strength: 'required' };
+  const r = await run(
     [
-      ['food', 'outsideCake', 'cake'],
-      ['children', '8', 'eight children'],
-      ['question', 'cake@second', 'cake to the second activity'],
+      edit('budgetPercent', 20),
+      edit('start', { min: 900, max: 1400 }),
+      edit('duration', { min: 60, max: null }),
     ],
+    { budget },
   );
-  expect(r.question).toEqual({ field: 'cake', reference: 'second' });
-  expect(r.patch).toEqual({ childCount: 8 });
-  expect(r.searchRequested).toBe(true);
-  const reversed = await turn('Set the group to nine children. Can we bring cake?', [
-    ['children', '9', 'nine children'],
-    ['food', 'outsideCake', 'cake'],
-  ]);
-  expect(reversed.question?.field).toBe('cake');
-  expect(reversed.patch).toEqual({ childCount: 9 });
-  const budget = await turn('Would it be possible to stay under 240 euros in total?', [
-    ['budget', '240@total'],
-  ]);
-  expect(budget.question).toBeUndefined();
-  expect(budget.patch.budget).toMatchObject({ amountMinor: 24000 });
-});
-test('checks uncertainty and residence outside the location quote', async (): Promise<void> => {
-  expect(
-    await turn('Eight children; maybe Bonn', [
-      ['children', '8', 'Eight children'],
-      ['location', 'Bonn', 'Bonn'],
-    ]),
-  ).toMatchObject({
-    patch: { childCount: 8 },
-    proposal: { location: { placeId: 'city' } },
-    searchRequested: true,
+  expect(r.proposal).toEqual({ budget: { ...budget, amountMinor: 3000 } });
+  expect(r.patch).toMatchObject({
+    preferredTime: { value: { earliest: '09:00', latest: '14:00' } },
+    durationMinutes: { value: { min: 60 } },
   });
-  for (const message of [
-    'Bitte vielleicht Bonn',
-    'Wäre vielleicht Bonn möglich?',
-    'Could we perhaps try Bonn?',
-  ]) {
-    expect(await turn(message, [['location', 'Bonn', 'Bonn']])).toMatchObject({
-      proposal: { location: { placeId: 'city' } },
-      patch: {},
-      searchRequested: false,
+  for (const saved of [{}, { budget: { ...budget, amountMinor: 1234 } }])
+    expect((await run([edit('budgetPercent', 20)], saved)).pendingQuestion).toMatchObject({
+      missing: ['budget'],
     });
-  }
-  for (const message of [
-    'We live in Bonn but celebrate in Köln',
-    'Wir wohnen in Bonn, feiern aber in Köln',
-  ]) {
-    expect(await turn(message, [['location', 'Bonn', 'Bonn']])).toMatchObject({
-      patch: {},
-      searchRequested: false,
-    });
-  }
+  expect((await run([edit('start', 2460), edit('duration', -1)])).patch).toEqual({});
+  expect(
+    (await run([edit('budget', 500), edit('basis', 'perChild', { quote: 'missing' })])).patch,
+  ).toEqual({});
+  expect((await run([edit('clear', 'budget')], { budget })).proposal).toEqual({ budget: null });
 });
-test('does not double count hosts or overlap', (): void => {
-  expect(
-    inferSuggestions(
-      'Group outing with three classmates and a sister, she turns nine',
-      '2027-04-01',
-    ).childCount,
-  ).toBe(4);
-  expect(
-    inferSuggestions('She turns nine with three classmates and a sister', '2027-04-01', true)
-      .childCount,
-  ).toBe(4);
-  for (const sentence of [
-    'Our twins invite four friends',
-    'Unsere Zwillinge laden vier Freunde ein',
-    'Wir feiern mit unseren Zwillingen und vier Freunden',
-    'Our birthday child plus three friends and two sisters',
-    'Unser Geburtstagskind plus drei Freunde und zwei Schwestern',
-    'Our twins invite vier Freunde',
-    'Joint birthday for our son and daughter with four classmates',
-    'Our child with three friends plus two classmates',
-  ])
-    expect(attendanceTotal(sentence, true), sentence).toBe(6);
-  expect(attendanceTotal('Eight children total including our twins and four friends', true)).toBe(
-    8,
+test('resolve local positions and reject missing positions, forged references and unavailable actions', async (): Promise<void> => {
+  const interests = [{ value: 'unknown hobby' }, { value: 'painting' }];
+  const r = await run(
+    [
+      edit('replaceInterest', { label: 'synthetic', position: 2 }),
+      edit('question', { topic: 'price', references: ['2'] }),
+    ],
+    { interests },
   );
-  expect(attendanceTotal('Three friends and two sisters', false)).toBe(5);
-  expect(attendanceTotal('Our twins invite four friends each', true)).toBeNull();
-  expect(attendanceTotal('Three friends and siblings', true)).toBeNull();
-  expect(attendanceTotal('Twelve children invited, seven confirmed', true)).toBeNull();
+  expect(r.patch.interests?.map((i): string => i.value)).toEqual(['unknown hobby', 'synthetic']);
+  expect(r.question).toEqual({ field: 'price', reference: '2' });
+  expect((await run([edit('removeInterest', 3)], { interests })).patch).toEqual({});
   expect(
-    inferSuggestions('Birthday for twins with 4 friends and a sister', '2027-04-01').childCount,
-  ).toBe(7);
-  expect(
-    inferSuggestions('Birthday for twins with 4 friends including a sister', '2027-04-01')
-      .childCount,
+    (await run([edit('compare', { topic: 'price', references: ['forged'] })])).comparison,
   ).toBeUndefined();
+  expect((await run([edit('action', 'widen')])).action).toBeUndefined();
+  expect((await run([edit('find', '')])).refreshRequested).toBe(true);
+});
+test('no text shortcut, unknown demo turns do nothing and pending matters survive', async (): Promise<void> => {
+  const pendingQuestion = { kind: 'resolve', missing: ['time'] } as const;
+  const q = planRequest.parse({
+    message: 'In three days',
+    criteria,
+    revision: 0,
+    conversationVersion: 3,
+    hasCurrentResults: true,
+    pendingQuestion,
+  });
+  const provider = vi.fn(async (): Promise<Observation[]> => []);
+  expect(await interpret(q, vi.fn(), provider)).toMatchObject({
+    patch: {},
+    pendingQuestion,
+    outcome: 'unsupported',
+  });
+  expect(provider).toHaveBeenCalledOnce();
+  expect(await interpret(q, vi.fn())).toMatchObject({
+    patch: {},
+    pendingQuestion,
+    outcome: 'unsupported',
+  });
 });
 
-test('resolves ordered custom interests locally without leaking them or guessing missing positions', async (): Promise<void> => {
-  const request = planRequest.parse({
-    revision: 4,
-    conversationVersion: 2,
-    hasCurrentResults: true,
-    message: 'Replace the first interest with pottery',
-    criteria: {
-      occasion: 'birthday',
-      date: '2027-04-18',
-      location: { kind: 'city', placeId: 'test:city' },
-      adultCount: 0,
-      interests: [
-        { value: 'Japanese calligraphy' },
-        { value: 'marine biology', strength: 'important' },
-      ],
-    },
+test('invalid named widening never authorizes a fallback action', async (): Promise<void> => {
+  const result = await run(
+    [edit('action', 'widen'), edit('location', 'Bonn', { quote: 'missing' }), edit('adults', 0)],
+    {},
+    { actions: ['widen'] },
+  );
+  expect(result.action).toBeUndefined();
+  expect(result.patch).toEqual({ adultCount: 0 });
+  expect(result.pendingQuestion).toMatchObject({ missing: ['location'] });
+});
+test('a budget percentage cannot silently change the existing basis', async (): Promise<void> => {
+  const result = await run([edit('budgetPercent', 20), edit('basis', 'perChild')], {
+    budget: { basis: 'total', amountMinor: 25000 },
   });
-  const forbid = async (): Promise<never> => {
-    throw Error('unexpected external call');
-  };
-  for (const message of [
-    request.message,
-    'Ersetze das erste Interesse durch pottery',
-    'Replace interest 1 with pottery',
-    'Replace Japanese calligraphy with pottery',
-  ]) {
-    const result = await interpret({ ...request, message }, forbid, forbid);
-    expect(result.patch).toEqual({
-      interests: [
-        { value: 'pottery', strength: 'preferred' },
-        { value: 'marine biology', strength: 'important' },
-      ],
-    });
-    expect(result.searchRequested).toBe(true);
-  }
-  request.criteria.interests.shift();
-  for (const message of [
-    'Remove the second interest',
-    'Ersetze das dritte Interesse durch Malen',
-    'Replace the first interest with pottery and six children',
-    'Replace the first interest with marine biology',
-  ]) {
-    expect(await interpret({ ...request, message }, forbid, forbid)).toMatchObject({
-      patch: {},
-      searchRequested: false,
-    });
-  }
-  expect(
-    (await interpret({ ...request, message: 'Remove the first interest' }, forbid, forbid)).patch,
-  ).toEqual({ interests: [] });
+  expect(result.patch).toEqual({});
+  expect(result.pendingQuestion).toMatchObject({ missing: ['budget'] });
+});
+test('the legacy request reader rejects v3-only restrictions', (): void => {
+  for (const conversationVersion of [undefined, 2])
+    expect(
+      planRequest.safeParse({
+        revision: 2,
+        conversationVersion,
+        message: quote,
+        hasCurrentResults: true,
+        criteria: { ...criteria, excludedInterests: ['painting'] },
+      }).success,
+    ).toBe(false);
+});
+
+test('reaffirming an existing count dismisses a conflicting estimate without a new search', async (): Promise<void> => {
+  const result = await run([edit('children', 5)], { childCount: 5 });
+  expect(result.patch).toEqual({});
+  expect(result.resolvedEstimates).toEqual(['childCount']);
+  expect(result.refreshRequested).toBeUndefined();
 });

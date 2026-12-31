@@ -108,7 +108,7 @@ const cases: Step[][] = [
   [
     ['maximum €35.50', {}, false, { outcome: 'clarification' }],
     ['per child', { budget: { amountMinor: 3550, basis: 'perChild', strength: 'required' } }, true],
-    ['remove the budget', { budget: null }, true],
+    ['remove the budget', {}, false, { proposal: { budget: null } }],
   ],
   [
     ['around €250', { budget: { basis: 'total' } }, true],
@@ -199,7 +199,12 @@ const cases: Step[][] = [
   ],
   [
     ['at exactly 3 pm', { preferredTime: { strength: 'required' } }, true],
-    ['prefer 11 am for two hours', { preferredTime: { strength: 'preferred' } }, true],
+    [
+      'prefer 11 am for two hours',
+      {},
+      true,
+      { proposal: { preferredTime: { strength: 'preferred' } } },
+    ],
   ],
   [
     [

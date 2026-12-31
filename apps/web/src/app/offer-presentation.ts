@@ -60,6 +60,7 @@ export const labels: Record<string, string> = {
   validity: 'Offer dates',
   adult_arrangement: 'Adult plans',
   interest: 'Activity',
+  excluded_activity: 'Excluded activity',
 };
 type Policy = {
   key: Exclude<keyof typeof foods, 'bringOwnFood'>;

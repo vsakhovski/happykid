@@ -27,6 +27,7 @@ export type ReasonCode =
   | 'supervision'
   | 'age_guidance'
   | 'interest'
+  | 'excluded_activity'
   | 'food_policy'
   | 'adult_arrangement'
   | 'validity'
@@ -137,6 +138,8 @@ export function classify(requirements: VenueRequirement[], matches: CriterionMat
     (m): boolean => m.strength === 'required' && m.reasonCode !== 'food_policy',
   );
   if (requirements.some((r): boolean => r.status === 'contradicted')) return 'excluded';
+  if (required.some((m): boolean => m.reasonCode === 'excluded_activity' && m.match === 'mismatch'))
+    return 'excluded';
   if (required.some((m): boolean => m.match === 'mismatch')) return 'alternative';
   if (
     requirements.some((r): boolean => r.status === 'unresolved') ||
@@ -465,15 +468,28 @@ export function assessPreferences(
       evidenceIds: [...new Set([...ids.venue, ...ids.supervision])],
     });
   }
+  for (const key of criteria.excludedInterests ?? []) {
+    if (offer.interest_ids?.length && !offer.interest_ids.includes(key)) continue;
+    matches.push({
+      criterion: 'interest',
+      strength: 'required',
+      value: key,
+      reasonCode: 'excluded_activity',
+      evidenceIds: ids.offer,
+      match: offer.interest_ids?.length ? 'mismatch' : 'unknown',
+    });
+  }
   for (const interest of criteria.interests) {
     // An unlisted tag alone cannot prove that the venue prohibits a requested activity.
     matches.push({
       criterion: 'interest',
       strength: interest.strength,
-      value: interest.value,
+      value: interest.key ?? interest.value,
       reasonCode: 'interest',
       evidenceIds: ids.offer,
-      match: offer.interest_ids?.includes(interest.value) ? 'strong' : 'unknown',
+      match: offer.interest_ids?.includes(interest.key ?? interest.value.toLowerCase())
+        ? 'strong'
+        : 'unknown',
     });
   }
   return matches;

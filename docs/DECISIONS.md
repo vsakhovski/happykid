@@ -204,7 +204,7 @@ Reuse one observation contract and local validation. Only the interpreter goes l
 
 ## ADR-033 · Language interpretation and application authority
 
-**Direction selected on 2026-12-31, implementation proposed.** Refines [ADR-032](#adr-032--live-development-and-offline-replay). The LLM interprets free-form planning messages. HappyKid checks structured operations, evidence provenance, domain constraints, user authority and current state. Local validators must not reconstruct meaning from messages or quotes. Explicit interface actions, arithmetic, calendars, catalog evidence, eligibility and search remain under application control.
+**Direction selected on 2026-12-31. Milestone 8.2 implemented offline.** Refines [ADR-032](#adr-032--live-development-and-offline-replay). The LLM interprets free-form planning messages. HappyKid checks structured operations, evidence provenance, domain constraints, user authority and current state. Local validators must not reconstruct meaning from messages or quotes. Explicit interface actions, arithmetic, calendars, catalog evidence, eligibility and search remain under application control.
 
 The [verification results](plans/07-live-results-2026-12-28.md) and independent review exposed conflicting interpretations and fragile vocabulary checks. Keep the existing stack. Ask for final changed values with evidence. Reserve special representations for calculations or references that require local data. A matching quote establishes provenance only. Angular uses one readiness check and dispatches searches for chat and form changes.
 
@@ -212,4 +212,4 @@ Explicit activity exclusions refine [ADR-031](#adr-031--family-discovery-and-vis
 
 Apply a clear supported exclusion immediately unless it conflicts with a binding wish. Keep display labels separate from catalog keys so “Malen” and “painting” can refer to the same activity. Enforce exclusions only with current offering evidence. Confirm ambiguous scope, lifting restrictions and widening. Keep temporary Undo for removing a single optional wish.
 
-The [four-milestone plan](plans/07-validation-refactoring.md) proposes conversation version 3 because strict older readers reject additional fields. Preserve their response shapes with one interpreter. Verify the same Git revision offline and in any authorized trial, then merge after acceptance. This avoids parallel interpreters and runtime release switches. No paid calls are authorized.
+The [four-milestone plan](plans/07-validation-refactoring.md) uses conversation version 3 because strict older readers reject additional fields. Preserve their response shapes with one interpreter. Verify the same Git revision offline and in any authorized trial, then merge after acceptance. This avoids parallel interpreters and runtime release switches. No paid calls are authorized.

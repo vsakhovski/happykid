@@ -168,6 +168,12 @@
       }
     }
     @case ('activities') {
+      <details [open]="!!d.excludedInterests?.length">
+        <summary>Activities to avoid</summary>
+        @for (key of exclusionOptions; track key) {
+          <label><input type="checkbox" [(ngModel)]="excluded[key]" />Exclude {{ key }}</label>
+        }
+      </details>
       <label
         >Interest<input
           maxlength="500"

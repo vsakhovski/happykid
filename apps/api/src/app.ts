@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { live, readiness } from '@happykid/shared';
 import { defined } from '@happykid/shared/defined';
 import { placeQuery, type PlaceResolution, type SearchLocation } from '@happykid/shared/geography';
-import { planRequest, planResponse } from '@happykid/shared/planning';
+import { planRequest, planResponse, planResponseV3 } from '@happykid/shared/planning';
 import { searchRequest } from '@happykid/shared/search';
 import { context, metrics, type Span, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -117,66 +117,78 @@ export function buildApp({
       'request completed',
     );
   });
-  app.post(
-    '/api/plan',
-    async (request, reply): Promise<import('@happykid/shared/planning').PlanResponse> => {
-      const parsed = planRequest.safeParse(request.body);
-      if (!parsed.success) {
+  app.post('/api/plan', async (request, reply): Promise<unknown> => {
+    const parsed = planRequest.safeParse(request.body);
+    if (!parsed.success) {
+      if (
+        typeof request.body === 'object' &&
+        request.body &&
+        'conversationVersion' in request.body &&
+        request.body.conversationVersion === 3 &&
+        parsed.error.issues.some((i): boolean => i.path[0] === 'message' && i.code === 'too_big')
+      )
+        return reply.code(413).send({ code: 'input_limit' });
+      request.log.warn(
+        { event: 'planning.invalid_plan' },
+        'invalid planning request | check the client request schema',
+      );
+      return reply.code(400).send({ code: 'invalid_plan' });
+    }
+    try {
+      if (
+        planning?.mode === 'live' &&
+        !['http://127.0.0.1:4200', 'http://localhost:4200'].includes(request.headers.origin ?? '')
+      ) {
         request.log.warn(
-          { event: 'planning.invalid_plan' },
-          'invalid planning request | check the client request schema',
+          { event: 'planning.invalid_origin' },
+          'live chat requires localhost or 127.0.0.1 on port 4200',
         );
-        return reply.code(400).send({ code: 'invalid_plan' });
+        return reply.code(403).send({ code: 'invalid_origin' });
       }
-      try {
-        if (
-          planning?.mode === 'live' &&
-          !['http://127.0.0.1:4200', 'http://localhost:4200'].includes(request.headers.origin ?? '')
-        ) {
+      if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
+      const result = await interpret(
+        parsed.data,
+        (query, widerThan): Promise<import('@happykid/shared/geography').PlaceResolution> =>
+          lookup
+            ? lookup(query, spans.get(request), widerThan)
+            : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
+        planning?.interpret,
+        today?.(),
+        (field, reason): void =>
           request.log.warn(
-            { event: 'planning.invalid_origin' },
-            'live chat requires localhost or 127.0.0.1 on port 4200',
-          );
-          return reply.code(403).send({ code: 'invalid_origin' });
-        }
-        if (radius) reply.header('X-Default-Postal-Radius-Km', radius);
-        return planResponse.parse(
-          await interpret(
-            parsed.data,
-            (query, widerThan): Promise<import('@happykid/shared/geography').PlaceResolution> =>
-              lookup
-                ? lookup(query, spans.get(request), widerThan)
-                : Promise.resolve({ status: 'unknown', places: [], reason: 'unknown_place' }),
-            planning?.interpret,
-            today?.(),
-            (field, reason): void =>
-              request.log.warn(
-                { event: 'planning.validation_failed', field, reason },
-                'planning edit requires clarification',
-              ),
+            { event: 'planning.validation_failed', field, reason },
+            'planning edit requires clarification',
           ),
-        );
-      } catch (error) {
-        if (error instanceof PlanningFailure) {
-          request.log.error(
-            {
-              event: 'planning.' + error.reason,
-              providerStatus: error.providerStatus,
-              ...error.timing,
-              sqlState: error.reason === 'migration_missing' ? '42P01' : undefined,
-            },
-            error.message,
-          );
-        } else {
-          request.log.error(
-            { event: 'planning.failed' },
-            'planning failed | check place resolution and the response schema',
-          );
-        }
-        return reply.code(503).send({ code: 'planning_unavailable' });
+      );
+      if (parsed.data.conversationVersion === 3) {
+        const { searchRequested: _searchRequested, ...response } = result;
+        return planResponseV3.parse(response);
       }
-    },
-  );
+      return planResponse.parse(result);
+    } catch (error) {
+      if (error instanceof PlanningFailure) {
+        request.log.error(
+          {
+            event: 'planning.' + error.reason,
+            providerStatus: error.providerStatus,
+            ...error.timing,
+            sqlState: error.reason === 'migration_missing' ? '42P01' : undefined,
+          },
+          error.message,
+        );
+      } else {
+        request.log.error(
+          { event: 'planning.failed' },
+          'planning failed | check place resolution and the response schema',
+        );
+      }
+      if (parsed.data.conversationVersion === 3 && error instanceof PlanningFailure) {
+        if (error.reason === 'input_limit') return reply.code(413).send({ code: error.reason });
+        if (error.reason === 'usage_limit') return reply.code(429).send({ code: error.reason });
+      }
+      return reply.code(503).send({ code: 'planning_unavailable' });
+    }
+  });
   app.post('/api/search', async (request, reply): Promise<never> => {
     const parsed = searchRequest.safeParse(request.body);
     if (!parsed.success) {

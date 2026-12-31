@@ -15,7 +15,7 @@ import {
   type PlanningIssue,
   type PlanRequest,
   type PlanResponse,
-  planResponse,
+  planResponseV3,
   sample,
   type Suggestions,
 } from '@happykid/shared/planning';
@@ -192,6 +192,19 @@ export class App implements OnInit, OnDestroy {
   away = false;
   retryPage = false;
   retryMessage = '';
+  retryAllowed = true;
+  unavailable = new Set<string>();
+  dateNotice = '';
+  readonly dateMillis = Date.parse;
+  readonly weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' });
+  private acceptsDate(date: string | null): boolean {
+    if (!date || !this.unavailable.has(date)) return true;
+    if (!window.confirm('You marked ' + day(date) + ' unavailable. Use this date again?'))
+      return false;
+    this.unavailable.delete(date);
+    this.dateNotice = '';
+    return true;
+  }
   ifEnter(e: KeyboardEvent): void {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -288,7 +301,6 @@ export class App implements OnInit, OnDestroy {
   }
   confirmChange(change: ProposedChange): void {
     this.group = change.group;
-    this.proposal = undefined;
     this.save(change.selection);
   }
   get editorSelection(): Selection {
@@ -318,7 +330,11 @@ export class App implements OnInit, OnDestroy {
     this.save({ ...this.selection, draft: parsed.data });
   }
   get ready(): boolean {
-    return !this.suggestions.date && !!(this.d.occasion && this.d.location && this.d.date);
+    return (
+      !this.suggestions.date &&
+      !this.unavailable.has(this.d.date ?? '') &&
+      !!(this.d.occasion && this.d.location && this.d.date)
+    );
   }
   get stale(): boolean {
     return (
@@ -369,6 +385,8 @@ export class App implements OnInit, OnDestroy {
     this.editingProposal = undefined;
   }
   save(value: Selection): void {
+    if (!this.acceptsDate(value.draft.date)) return;
+    if (value.draft.date !== this.d.date) this.dateNotice = '';
     if (this.editingProposal) this.proposal = undefined;
     if (this.editingSuggestion) delete this.suggestions[this.editingSuggestion];
     if (this.editing) this.close(value);
@@ -443,7 +461,7 @@ export class App implements OnInit, OnDestroy {
     }).length;
   }
   restoreSearch(saved: NonNullable<Turn['saved']>): void {
-    if (this.busy()) return;
+    if (this.busy() || !this.canRestore(saved.before)) return;
     this.pending = undefined;
     this.suggestions = {};
     this.change(saved.before, false);
@@ -451,13 +469,21 @@ export class App implements OnInit, OnDestroy {
     this.composition = saved.composition;
     void this.find();
   }
+  private canRestore(value: Selection): boolean {
+    const lost = this.d.excludedInterests?.filter(
+      (x): boolean => !value.draft.excludedInterests?.includes(x),
+    );
+    if (lost?.length && !window.confirm('Allow ' + lost.join(', ') + ' again?')) return false;
+    return this.acceptsDate(value.draft.date);
+  }
   restore(): void {
     const saved = this.undo();
-    if (!saved) return;
+    if (!saved || !this.canRestore(saved.before)) return;
     this.change(saved.before, false);
     this.origin = saved.origin;
     this.pending = saved.pending;
-    this.suggestions = saved.suggestions;
+    this.suggestions = { ...saved.suggestions };
+    if (this.unavailable.has(this.suggestions.date ?? '')) delete this.suggestions.date;
     this.composition = saved.composition;
     if (this.ready && !this.paused) void this.find(false, !saved.removed);
   }
@@ -465,6 +491,7 @@ export class App implements OnInit, OnDestroy {
     this.job?.abort();
     this.busy.set('');
     this.error.set('');
+    this.retryAllowed = true;
     this.retryMessage = '';
   }
   change(value: Selection, auto = true): void {
@@ -547,6 +574,8 @@ export class App implements OnInit, OnDestroy {
       )
     )
       return;
+    this.unavailable.clear();
+    this.dateNotice = '';
     this.suggestions = {};
     this.comparison?.clear();
     this.enquiry?.clear();
@@ -586,6 +615,12 @@ export class App implements OnInit, OnDestroy {
   async send(retry = ''): Promise<void> {
     const message = retry || this.message.value.trim();
     if (!message || this.busy()) return;
+    if (message.length > 2000) {
+      this.retryAllowed = false;
+      this.error.set('Shorten your message to 2,000 characters or edit preferences.');
+      return;
+    }
+    if (retry && this.message.value === retry) this.message.reset();
     if (!retry) {
       this.say(message, true);
       this.message.reset();
@@ -608,7 +643,7 @@ export class App implements OnInit, OnDestroy {
       message,
       actions,
       groupComposition: this.composition,
-      conversationVersion: 2,
+      conversationVersion: 3,
       criteria: this.d,
       reviewingDate: this.suggestions.date ? true : undefined,
       revision: this.revision,
@@ -617,7 +652,7 @@ export class App implements OnInit, OnDestroy {
     };
     try {
       let radius = 0;
-      const r = planResponse.parse(
+      const r = planResponseV3.parse(
         JSON.parse(
           await post(
             'plan',
@@ -638,13 +673,19 @@ export class App implements OnInit, OnDestroy {
         else {
           if (displayed.length < 2) {
             this.say('Show at least two activities to compare them.');
-            return;
-          }
-          this.compare(r.comparison);
+          } else this.compare(r.comparison);
         }
-        return;
       }
       const draft = eventDraft.parse({ ...this.d, ...r.patch });
+      for (const date of r.unavailableDates ?? []) this.unavailable.add(date);
+      if (r.unavailableDates?.length)
+        this.dateNotice = r.unavailableDates.map(day).join(', ') + ' unavailable.';
+      if (this.unavailable.has(this.suggestions.date ?? '')) delete this.suggestions.date;
+      if (draft.date && this.unavailable.has(draft.date)) {
+        (r.suggestions ??= {}).date = draft.date;
+        draft.date = this.d.date;
+      }
+      if (r.patch.date && !this.unavailable.has(r.patch.date)) delete this.suggestions.date;
       const widening = r.action === 'widen' && this.result()?.wideningTarget;
       const area = widening
         ? market.city + ' and surroundings'
@@ -672,6 +713,7 @@ export class App implements OnInit, OnDestroy {
       }
       this.busy.set('');
       this.pending = r.pendingQuestion ?? (r.proposal ? q.pendingQuestion : undefined);
+      for (const field of r.resolvedEstimates ?? []) delete this.suggestions[field];
       Object.assign(this.suggestions, r.suggestions);
       if (r.groupComposition !== undefined) this.composition = r.groupComposition;
       this.say(r.reply);
@@ -745,13 +787,25 @@ export class App implements OnInit, OnDestroy {
       if (
         !this.paused &&
         this.ready &&
-        (changed || r.searchRequested || (this.stale && !r.question && r.outcome === 'updated'))
+        (changed ||
+          r.refreshRequested ||
+          (q.pendingQuestion?.kind === 'resolve' && this.stale && !this.paused))
       )
         void this.find();
-    } catch {
+    } catch (error) {
       if (!job.signal.aborted) {
         this.busy.set('');
         this.showMissing = wasReviewing;
+        if (!this.message.value) this.message.setValue(message);
+        if (error instanceof Error && ['input_limit', 'usage_limit'].includes(error.message)) {
+          this.retryAllowed = false;
+          this.error.set(
+            error.message === 'input_limit'
+              ? 'Shorten your message or edit preferences.'
+              : 'Chat usage limit reached. You can still edit preferences.',
+          );
+          return;
+        }
         this.retryMessage = message;
         this.error.set('Chat unavailable. Edit preferences or retry.');
       }
@@ -893,7 +947,8 @@ export class App implements OnInit, OnDestroy {
     }
   }
   retry(): void {
-    if (this.retryMessage) void this.send(this.retryMessage);
+    if (this.retryMessage)
+      void this.send(this.message.value === this.retryMessage ? this.retryMessage : '');
     else void this.find(this.retryPage);
   }
   get emptyExplanation(): string[] {

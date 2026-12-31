@@ -847,6 +847,8 @@ test('untrusted evidence remains plain text and comparison never replays after r
   await click('Reset');
   release();
   await request.response();
+  // Reset aborts the browser request before Playwright has finished its delayed route.
+  await page.unrouteAll({ behavior: 'wait' });
   await expect(page.getByRole('button', { name: 'Birthday', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -884,7 +886,7 @@ test('problem solving refines the confirmed birthday in Bonn without losing the 
   expect(searches).toHaveLength(2);
   expect(JSON.parse(searches[1] ?? '{}').criteria).toEqual({
     ...JSON.parse(searches[0] ?? '{}').criteria,
-    interests: [{ value: 'puzzles', strength: 'preferred' }],
+    interests: [{ value: 'solve problems', key: 'puzzles', strength: 'preferred' }],
   });
   await send('Compare the first three');
   const dialog = page.getByRole('dialog', { name: 'Compare activities' });
@@ -904,7 +906,9 @@ test('review family estimates independently before searching', async ({ page }):
     'We need some Inspiration. Our daughter turns 11 in 2 weeks on Friday and she wants to selebrate it with 3 Friends (all Girls from her class) and a smaller sister aged 7. What could be a suitable Event for this? Make us surprised!',
   );
   await input.press('Enter');
-  await expect(page.locator('main')).toContainText('counted 5 children including your daughter');
+  await expect(page.locator('main')).toContainText(
+    'counted 5 children including the birthday child',
+  );
   await expect(page.locator('main')).not.toContainText('How many children');
   await expect(page.getByRole('button', { name: 'Confirm Ages 7–11' })).toBeVisible();
   const eventLocation = page.getByRole('button', { name: '+ Event location', exact: true });
@@ -1204,7 +1208,7 @@ test('activity requirements survive chat and form changes until acknowledged', a
           question: { field: 'cake', reference: 'first' },
           outcome: 'updated',
           reply: '',
-          searchRequested: true,
+          refreshRequested: true,
         },
       });
     },
@@ -1246,6 +1250,9 @@ test('chat widens Beuel once and confirms tentative refinements in place', async
   await expect(button('18 Apr 2027')).toBeVisible();
   expect(calls.length).toBe(1);
   await send('widen search to the whole of bonn');
+  await expect(button('Confirm Bonn')).toBeVisible();
+  expect(calls).toHaveLength(1);
+  await button('Confirm Bonn').click();
   await expect(button('Bonn and surroundings')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(
     /Search paused|Review location|confirm the event location change separately/i,
@@ -1517,4 +1524,178 @@ test('ordered custom interests and German references follow the displayed result
     page.getByRole('dialog', { name: 'Compare activities' }).locator('th small'),
   ).toHaveText(titles);
   expect(searches).toBe(6);
+});
+
+for (const mode of ['recorded', 'fake provider']) {
+  test(
+    mode + ' handles exclusions and unavailable days without duplicate searches',
+    async ({ page }): Promise<void> => {
+      const searches: string[] = [];
+      const offers = new Set<string>();
+      page.on('request', (request): void => {
+        if (request.url().endsWith('/api/search') && !request.postDataJSON().cursor)
+          searches.push(request.postData() ?? '');
+      });
+      await page.route('**/api/search', async (route): Promise<void> => {
+        const response = await route.fetch();
+        const text = await response.text();
+        for (const id of ['fixture:bonn:clay:party', 'fixture:bonn:clay:group'])
+          if (text.includes('"offeringId":"' + id + '"')) offers.add(id);
+        await route.fulfill({ response });
+      });
+      const excluded = 'Anything but painting would be fine';
+      const unavailable = 'We definitely cannot come tomorrow.';
+      let sends = 0;
+      if (mode === 'fake provider') {
+        const { planningProvider } = await import('../../apps/api/dist/planning/live.js');
+        const { interpret } = await import('../../apps/api/dist/planning.js');
+        const db = {
+          connect: async (): Promise<unknown> => ({
+            query: async (): Promise<{ rowCount: number }> => ({ rowCount: 1 }),
+            release(): void {},
+          }),
+        } as unknown as import('pg').Pool;
+        await page.route('**/api/plan', async (route): Promise<void> => {
+          const q = route.request().postDataJSON();
+          if (![excluded, unavailable].includes(q.message)) return route.fallback();
+          const model = planningProvider(
+            db,
+            {
+              PLANNING_MODE: 'live',
+              PLANNING_MODEL: 'mock',
+              OPENAI_API_KEY: 'synthetic',
+              PLANNING_MAX_INPUT_TOKENS: '8192',
+              PLANNING_MAX_OUTPUT_TOKENS: '1000',
+              PLANNING_INPUT_USD_PER_MILLION: '2',
+              PLANNING_OUTPUT_USD_PER_MILLION: '5',
+              PLANNING_DAILY_USD: '1',
+              PLANNING_DAILY_REQUESTS: '10',
+            },
+            async (): Promise<Response> => {
+              sends++;
+              const value =
+                q.message === excluded
+                  ? { field: 'exclude', value: 'painting' }
+                  : {
+                      field: 'unavailableDate',
+                      value: { anchor: 'today', days: 1, weekday: null },
+                    };
+              const text = JSON.stringify({
+                edits: [{ ...value, quote: q.message, strength: 'required', tentative: false }],
+              });
+              return Response.json({
+                status: 'completed',
+                output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+                usage: { input_tokens: 100, output_tokens: 40 },
+              });
+            },
+          );
+          const { searchRequested: _legacy, ...json } = await interpret(
+            q,
+            async (): Promise<never> => {
+              throw Error('unexpected lookup');
+            },
+            model.interpret,
+            '2027-04-01',
+          );
+          await route.fulfill({ json });
+        });
+      }
+      const button = (name: string): import('@playwright/test').Locator =>
+        page.getByRole('button', { name, exact: true }).first();
+      const send = async (message: string): Promise<void> => {
+        const input = page.getByLabel('Your message');
+        await input.fill(message);
+        const plan = page.waitForResponse('**/api/plan');
+        await input.press('Enter');
+        await plan;
+        await expect(button('Send')).toBeEnabled();
+      };
+      const all = async (): Promise<void> => {
+        while (await button('Show more').count()) {
+          const cards = page.locator('#current article');
+          const before = await cards.count();
+          await button('Show more').click();
+          await expect.poll((): Promise<number> => cards.count()).toBeGreaterThan(before);
+        }
+      };
+      await page.goto('/');
+      await send('Group activity in Bonn on 17 April 2027 for six children aged eight');
+      await expect(page.locator('#current article').first()).toBeVisible();
+      await all();
+      expect(offers.has('fixture:bonn:clay:party')).toBe(true);
+      expect(offers.has('fixture:bonn:clay:group')).toBe(true);
+      offers.clear();
+      await send(excluded);
+      await expect(button('No painting')).toBeVisible();
+      await all();
+      expect(offers.has('fixture:bonn:clay:party')).toBe(false);
+      expect(offers.has('fixture:bonn:clay:group')).toBe(true);
+      await send(excluded);
+      expect(searches).toHaveLength(2);
+      await send('2 April 2027');
+      await expect.poll((): number => searches.length).toBe(3);
+      await expect(button('Send')).toBeEnabled();
+      await send(unavailable);
+      await expect(page.locator('main')).toContainText('2 Apr 2027 unavailable');
+      await expect(page.locator('main')).toContainText('Results for your previous search');
+      await button('Choose another date').click();
+      await page.keyboard.press('Escape');
+      expect(searches).toHaveLength(3);
+      await button('Choose another date').click();
+      await page.getByLabel('Celebration date').fill('2027-04-03');
+      await button('Done').click();
+      await expect(button('Send')).toBeEnabled();
+      await expect.poll((): number => searches.length).toBe(4);
+      await expect(page.locator('#current')).not.toContainText('Results for your previous search');
+      expect(JSON.parse(searches[3] ?? '{}').criteria.date).toBe('2027-04-03');
+      const history = page
+        .locator('details')
+        .filter({ has: page.locator('summary').filter({ hasText: '2 Apr 2027' }) })
+        .last();
+      await history.locator('summary').click();
+      const confirmation = page.waitForEvent('dialog');
+      const restoring = history.getByRole('button', { name: 'Restore this search' }).click();
+      const dialog = await confirmation;
+      expect(dialog.message()).toContain('2 Apr 2027');
+      await dialog.dismiss();
+      await restoring;
+      await expect(button('3 Apr 2027')).toBeVisible();
+      expect(searches).toHaveLength(4);
+      expect(sends).toBe(mode === 'recorded' ? 0 : 3);
+    },
+  );
+}
+test('chat failures preserve input and only temporary failures offer retry', async ({
+  page,
+}): Promise<void> => {
+  await page.goto('/');
+  const input = page.getByLabel('Your message');
+  let calls = 0;
+  for (const [code, label] of [
+    ['input_limit', 'Shorten your message'],
+    ['usage_limit', 'usage limit'],
+    ['planning_unavailable', 'Chat unavailable'],
+    ['unexpected', 'Chat unavailable'],
+  ] as const) {
+    await page.route(
+      '**/api/plan',
+      async (route): Promise<void> => {
+        calls++;
+        await route.fulfill({ status: 503, json: { code } });
+      },
+      { times: 1 },
+    );
+    await input.fill('Test message');
+    await input.press('Enter');
+    await expect(page.getByText(new RegExp(label))).toBeVisible();
+    await expect(input).toHaveValue('Test message');
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(
+      label === 'Chat unavailable' ? 1 : 0,
+    );
+  }
+  await input.fill('x'.repeat(2001));
+  await input.press('Enter');
+  await expect(page.getByText(/Shorten your message/)).toBeVisible();
+  expect(calls).toBe(4);
 });
