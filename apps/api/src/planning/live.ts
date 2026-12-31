@@ -417,7 +417,12 @@ export function planningProvider(
       client.release();
     }
   }
-  const interpret: Interpreter = async (q, reject, today = '2027-04-01'): Promise<Observations> => {
+  const interpret: Interpreter = async (
+    q,
+    reject,
+    today = '2027-04-01',
+    observe,
+  ): Promise<Observations> => {
     const day = new Date().toISOString().slice(0, 10),
       start = performance.now();
     let outcome = 'failure';
@@ -543,6 +548,8 @@ export function planningProvider(
       if (data.status !== 'completed' || parts?.length !== 1 || parts[0].type !== 'output_text')
         throw Error('invalid response');
       const { edits: result } = planningOutput.parse(JSON.parse(parts[0].text));
+      // Score synthetic extraction before evidence and policy checks on this same attempt.
+      observe?.(result);
       const birthday =
         (q.criteria.occasion === 'birthday' &&
           !result.some(

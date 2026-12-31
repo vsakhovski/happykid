@@ -1,7 +1,14 @@
 import { expect, test, vi } from 'vitest';
 
 import { interpret } from '../../apps/api/dist/planning.js';
-import { compare, digest, evaluate, evaluateAll, today } from '../../scripts/evaluation.mjs';
+import {
+  compare,
+  digest,
+  evaluate,
+  evaluateAll,
+  evaluationSuites,
+  today,
+} from '../../scripts/evaluation.mjs';
 import { suites } from '../../scripts/evaluation-cases.mjs';
 import { supplement } from '../../scripts/evaluation-supplement.mjs';
 
@@ -24,7 +31,7 @@ function fake(fn) {
     calls: () => calls,
     interpret: async (request) => {
       calls++;
-      return fn(request, calls);
+      return { ...(await fn(request, calls)), revision: request.revision };
     },
   };
 }
@@ -83,7 +90,7 @@ test('both frozen suites have two valid turns per case and two independent passe
   const controls = {
     today,
     model: 'fixed',
-    cases: digest(JSON.stringify(suites)),
+    cases: digest(JSON.stringify(evaluationSuites())),
     schema: digest('schema'),
     catalog: digest('catalog'),
     interpreter: digest('code'),
@@ -131,6 +138,9 @@ test('both frozen suites have two valid turns per case and two independent passe
     { usage: { ...candidate[0].usage, reserved: 1 } },
     { attempts: candidate[0].attempts.slice(1) },
     { routes: [] },
+    { scorer: 1 },
+    { attempts: [candidate[0].attempts[0], ...candidate[0].attempts.slice(0, -1)] },
+    { attempts: [...candidate[0].attempts].reverse() },
     { passed: false },
   ]) {
     expect(() =>
@@ -287,7 +297,7 @@ test('a provider turn and a failed local turn have separate denominators', async
   const result = await evaluate([item], {
     calls: () => calls,
     interpret: () => {
-      if (calls) return response({ adultCount: 3 });
+      if (calls) return response({ adultCount: 3 }, { revision: 2 });
       calls++;
       return response({ childCount: 4 });
     },
@@ -302,7 +312,7 @@ test('a provider turn and a failed local turn have separate denominators', async
 });
 test('balanced supplement uses distinct cases and independent language scores on each pass', async () => {
   expect(digest(JSON.stringify(supplement))).toBe('0f2efa6f37b6');
-  const cases = Object.values(supplement).flat();
+  const cases = Object.values(evaluationSuites(true)).flat();
   expect(new Set(cases.map((c) => c.turns[0].message)).size).toBe(90);
   const turns = cases.flatMap((c) => c.turns);
   const reports = [];
@@ -328,4 +338,209 @@ test('balanced supplement uses distinct cases and independent language scores on
     ['de', 2, 30, 'pass'],
     ['mixed', 2, 30, 'pass'],
   ]);
+});
+test.each([29, 30, 31, 100])(
+  'scores %i independent scenarios with varying turn counts',
+  async (n) => {
+    const cases = Array.from({ length: n }, (_, i) => ({
+      ...single(),
+      scenarioId: 'case-' + i,
+      turns: Array.from({ length: (i % 3) + 1 }, (_, j) => ({
+        message: 'Synthetic ' + i + ' ' + j,
+        patch: { adultCount: j + 1 },
+        searches: 1,
+        hasCurrentResults: false,
+      })),
+    }));
+    const result = await evaluate(
+      cases,
+      fake((request) => response({ adultCount: request.revision })),
+    );
+    expect(result).toMatchObject({
+      correct: n,
+      passed: true,
+      turns: cases.flatMap((c) => c.turns).length,
+      languages: { en: { readiness: n < 30 ? 'unverified' : 'pass' } },
+    });
+    if (n === 30) {
+      cases[1].scenarioId = cases[0].scenarioId;
+      expect(
+        (
+          await evaluate(
+            cases,
+            fake((q) => response({ adultCount: q.revision })),
+          )
+        ).languages.en.readiness,
+      ).toBe('unverified');
+    }
+  },
+);
+test('uses explicit visibility and preserves zero and unknown independently of completeness', async () => {
+  const initial = suites.baseline[0].initial;
+  const contexts = [];
+  const cases = [false, true].map((hasCurrentResults) => ({
+    ...single({ hasCurrentResults, patch: { adultCount: 0 }, searches: 1 }),
+    initial,
+  }));
+  const result = await evaluate(
+    cases,
+    fake((q) => {
+      contexts.push([q.hasCurrentResults, q.criteria.adultCount]);
+      return response({ adultCount: 0 });
+    }),
+  );
+  expect(contexts).toEqual([
+    [false, null],
+    [true, null],
+  ]);
+  expect(result.correct).toBe(2);
+});
+test('preferred and mandatory district expectations remain distinct from plain scope', async () => {
+  const district = { location: { kind: 'district', placeId: 'fixture:bonn:beuel' } };
+  for (const preference of ['preferred', 'required', undefined]) {
+    const patch = preference ? { ...district, locationPreference: preference } : district;
+    const cases = [single({ patch, searches: 1 })];
+    expect(
+      (
+        await evaluate(
+          cases,
+          fake(() => response(patch)),
+        )
+      ).correct,
+    ).toBe(1);
+    const wrong = preference ? district : { ...district, locationPreference: 'preferred' };
+    expect(
+      (
+        await evaluate(
+          cases,
+          fake(() => response(wrong)),
+        )
+      ).correct,
+    ).toBe(0);
+  }
+});
+test('separates extraction and validation with bounded diagnostic codes', async () => {
+  let sends = 0;
+  const cases = [
+    single({
+      extraction: [
+        { field: 'interest', value: 'exclude', inverse: 'include' },
+        { field: 'date', value: 'blocked' },
+      ],
+    }),
+  ];
+  const result = await evaluate(cases, {
+    calls: () => sends,
+    interpret(q, date, diagnostics) {
+      sends++;
+      diagnostics.observe([
+        { field: 'interest', value: 'include', quote: 'private' },
+        { field: 'children', value: '123' },
+      ]);
+      diagnostics.reject('interest', 'quote_mismatch');
+      return response();
+    },
+  });
+  expect(result.calls).toBe(1);
+  expect(result.attempts[0].diagnostics.map((d) => d.reason)).toEqual([
+    'inverted',
+    'missing',
+    'unexpected',
+    'quote_mismatch',
+  ]);
+  expect(JSON.stringify(result)).not.toMatch(/private|Synthetic input|include/);
+});
+test('multiple item observations match independently even when reordered', async () => {
+  const extraction = ['painting', 'puzzles'].map((value) => ({ field: 'interest', value }));
+  let calls = 0;
+  const result = await evaluate([single({ extraction })], {
+    calls: () => calls,
+    interpret(_request, _day, { observe }) {
+      calls++;
+      observe([...extraction].reverse());
+      return response();
+    },
+  });
+  expect(result.attempts[0].diagnostics.map((d) => d.reason)).toEqual(['matched', 'matched']);
+});
+test('clarifications and proposals cannot silently change a binding cap or widen scope', async () => {
+  const initial = {
+    ...suites.baseline[0].initial,
+    budget: { basis: 'total', strength: 'required', amountMinor: 25000 },
+  };
+  for (const proposal of [
+    { budget: null },
+    { budget: { ...initial.budget, amountMinor: 30000 } },
+    { location: initial.location },
+  ]) {
+    const item = {
+      ...single({ proposal }),
+      initial: { ...initial, location: { kind: 'district', placeId: 'fixture:bonn:beuel' } },
+    };
+    const ok = await evaluate(
+      [item],
+      fake(() => response({}, { proposal, outcome: 'clarification' })),
+    );
+    expect(ok.correct).toBe(1);
+    const unsafe = await evaluate(
+      [item],
+      fake(() => response(proposal, { searchRequested: false })),
+    );
+    expect(unsafe.stop).toBe('critical');
+  }
+});
+test('malformed provider output is distinguished from a missing observation', async () => {
+  const result = await evaluate(
+    [single()],
+    fake(() => {
+      throw Object.assign(Error('private'), { reason: 'invalid_response' });
+    }),
+  );
+  expect(result.attempts[0].diagnostics).toEqual([
+    { field: 'other', stage: 'transport', reason: 'malformed' },
+  ]);
+  expect(result.stop).toBe('unavailable');
+});
+test.each(['accounting', 'catalog'])(
+  'report-time %s failure stops before another suite',
+  async (stop) => {
+    const turns = suites.baseline.flatMap((c) => c.turns);
+    const run = fake((request, n) => {
+      const { message, searches, patch, ...extra } = turns[n - 1];
+      expect(request.message).toBe(message);
+      return response(patch, {
+        ...extra,
+        searchRequested: !!searches,
+        outcome: extra.pendingQuestion ? 'clarification' : 'updated',
+      });
+    });
+    const reports = [];
+    const passed = await evaluateAll(run, (report) => {
+      expect(report.stop).toBeUndefined();
+      report.stop = stop;
+      report.passed = false;
+      reports.push(report);
+    });
+    expect(passed).toBe(false);
+    expect(reports).toHaveLength(1);
+    expect(run.calls()).toBe(turns.length);
+  },
+);
+test('a stale response stops before its values enter the next turn', async () => {
+  const item = single({ patch: { adultCount: 3 }, searches: 1 });
+  item.turns.push(single().turns[0]);
+  let sends = 0;
+  const result = await evaluate([item], {
+    calls: () => sends,
+    interpret() {
+      sends++;
+      return response({ adultCount: 3 }, { revision: 0 });
+    },
+  });
+  expect(result).toMatchObject({
+    hits: 0,
+    stop: 'critical',
+    calls: 1,
+    failures: [{ reasons: ['stale_revision'] }],
+  });
 });

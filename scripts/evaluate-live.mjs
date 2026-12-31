@@ -7,9 +7,7 @@ import { createGeography } from '../apps/api/dist/geography/index.js';
 import { interpret } from '../apps/api/dist/planning.js';
 import { planningProvider, planningSchema } from '../apps/api/dist/planning/live.js';
 import { planningPrompt } from '../apps/api/dist/planning/prompt.js';
-import { digest, evaluateAll, today } from './evaluation.mjs';
-import { suites } from './evaluation-cases.mjs';
-import { supplement } from './evaluation-supplement.mjs';
+import { digest, evaluateAll, evaluationSuites, today } from './evaluation.mjs';
 const supplemental = process.argv.includes('--supplement');
 const id = process.env.PLANNING_RUN_ID;
 if (
@@ -87,7 +85,7 @@ try {
       runMicroUsd: Number(process.env.PLANNING_RUN_USD) * 1e6,
       model: process.env.PLANNING_MODEL,
       schema: digest(schema),
-      cases: digest(JSON.stringify(supplemental ? supplement : suites)),
+      cases: digest(JSON.stringify(evaluationSuites(supplemental))),
       timeoutMs: provider.timeoutMs,
       input: Number(process.env.PLANNING_MAX_INPUT_TOKENS),
       output: Number(process.env.PLANNING_MAX_OUTPUT_TOKENS),
@@ -103,12 +101,13 @@ try {
   if (!claim.rowCount) throw Error('reused run');
   const run = {
     calls: () => calls,
-    interpret: (request, day) =>
+    interpret: (request, day, diagnostics) =>
       interpret(
         request,
         (query, origin) => lookup(query, undefined, origin),
-        provider.interpret,
+        (q, reject, date) => provider.interpret(q, reject, date, diagnostics.observe),
         day,
+        diagnostics.reject,
       ),
   };
   const passed = await evaluateAll(

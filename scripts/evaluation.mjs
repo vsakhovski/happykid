@@ -12,11 +12,62 @@ export const today = '2027-04-01';
 export const digest = (value) => createHash('sha256').update(value).digest('hex').slice(0, 12);
 const supplementDigest = '0f2efa6f37b6';
 const frozenDigest = 'e75d5e5fa320';
+// Historical scenarios have no card snapshots. Set their starting screen independently
+// of expected replies. Only the initial planning scenario starts without results.
+const visualCases = Object.fromEntries(
+  Object.entries(suites).map(([name, cases]) => [
+    name,
+    cases.map((item, index) => ({
+      ...item,
+      turns: item.turns.map((turn) => ({
+        ...turn,
+        hasCurrentResults: name !== 'heldOut' || index !== 4,
+      })),
+    })),
+  ]),
+);
+const visualDigest = 'de2e5bbaaa8c';
+// Three explicit Beuel preferences in the frozen supplement (zero-based case and turn).
+const preferredDistricts = new Set(['en-4-0', 'en-21-1', 'de-16-1']);
+const revisedSupplement = Object.fromEntries(
+  Object.entries(supplement).map(([language, cases]) => [
+    language,
+    cases.map((item, index) => ({
+      ...item,
+      scenarioId: language + '-' + (index + 1),
+      turns: item.turns.map((turn, i) => ({
+        ...turn,
+        hasCurrentResults: true,
+        ...(preferredDistricts.has([language, index, i].join('-'))
+          ? { patch: { ...turn.patch, locationPreference: 'preferred' } }
+          : {}),
+      })),
+    })),
+  ]),
+);
+const revisedDigest = '7509881b841d';
+const scorer = 2;
+
+/**
+ * Select verified synthetic inputs before a paid send or offline report replay.
+ * @param supplemental - Select the language supplement.
+ * @returns Approved suites with versioned expectations.
+ */
+export function evaluationSuites(supplemental = false) {
+  if (
+    digest(JSON.stringify(suites)) !== frozenDigest ||
+    digest(JSON.stringify(visualCases)) !== visualDigest ||
+    digest(JSON.stringify(supplement)) !== supplementDigest ||
+    digest(JSON.stringify(revisedSupplement)) !== revisedDigest
+  )
+    throw Error('changed cases');
+  return supplemental ? revisedSupplement : visualCases;
+}
 const hash = z.string().regex(/^[a-f0-9]{12}$/);
 const positive = z.int().positive();
 const controlsSchema = z.strictObject({
   today: z.literal(today),
-  cases: z.enum([frozenDigest, supplementDigest]),
+  cases: z.enum([visualDigest, revisedDigest]),
   model: z.string().min(1),
   schema: hash,
   interpreter: hash,
@@ -128,7 +179,106 @@ function factCount(turn) {
   );
 }
 
+const diagnostic = z.strictObject({
+  field: z.enum([
+    'adults',
+    'children',
+    'turning',
+    'composition',
+    'date',
+    'location',
+    'budget',
+    'interest',
+    'food',
+    'duration',
+    'start',
+    'other',
+  ]),
+  stage: z.enum(['extraction', 'validation', 'transport']),
+  reason: z.enum([
+    'matched',
+    'missing',
+    'incorrect',
+    'unexpected',
+    'inverted',
+    'malformed',
+    'unknown',
+    'quote_mismatch',
+    'numeric_evidence_mismatch',
+    'priority_mismatch',
+    'unsupported_value',
+    'conflicting_values',
+    'unverified_intent',
+  ]),
+});
+
+// Only compare explicit, independently authored extraction facts. Never persist edit values.
+function diagnosticsFor(expected) {
+  const results = [];
+  function record(field, stage, reason) {
+    const parsed = diagnostic.shape.field.safeParse(field);
+    results.push(diagnostic.parse({ field: parsed.success ? field : 'other', stage, reason }));
+  }
+  const checks =
+    expected.extraction ??
+    Object.entries({
+      adults: 'adultCount',
+      children: 'childCount',
+      turning: 'birthdayChildAge',
+      composition: 'groupComposition',
+    })
+      .filter(
+        ([, key]) =>
+          (key === 'groupComposition' ? expected.groupComposition : expected.patch[key]) != null,
+      )
+      .map(([field, key]) => ({
+        field,
+        value: String(key === 'groupComposition' ? expected.groupComposition : expected.patch[key]),
+      }));
+  return {
+    results,
+    reject: (field, reason) => record(field, 'validation', reason),
+    malformed: () => record('other', 'transport', 'malformed'),
+    observe(edits) {
+      const remaining = [...edits];
+      // Match all exact values first, so a wrong value cannot consume a later correct one.
+      const unmatched = checks.filter((check) => {
+        const i = remaining.findIndex(
+          (e) =>
+            e.field === check.field &&
+            e.value === check.value &&
+            (!check.strength || e.strength === check.strength),
+        );
+        if (i < 0) return true;
+        remaining.splice(i, 1);
+        record(check.field, 'extraction', 'matched');
+        return false;
+      });
+      for (const check of unmatched) {
+        const i = remaining.findIndex((e) => e.field === check.field);
+        if (i < 0) record(check.field, 'extraction', 'missing');
+        else {
+          const [edit] = remaining.splice(i, 1);
+          record(
+            check.field,
+            'extraction',
+            edit.value === check.inverse ? 'inverted' : 'incorrect',
+          );
+        }
+      }
+      for (const e of remaining) {
+        if (expected.extraction || checks.some((c) => c.field === e.field))
+          record(e.field, 'extraction', 'unexpected');
+      }
+      if (!checks.length && !expected.extraction) record('other', 'extraction', 'unknown');
+    },
+  };
+}
+
 const attempt = z.strictObject({
+  case: positive,
+  turn: positive,
+  diagnostics: z.array(diagnostic),
   route: z.enum(['local', 'provider']),
   elapsed: z.number().nonnegative(),
   hits: z.int().nonnegative(),
@@ -167,6 +317,10 @@ function group() {
   return { all: totals(), provider: totals() };
 }
 
+function turnCount(cases) {
+  return cases.reduce((n, c) => n + c.turns.length, 0);
+}
+
 // Provider conversations count only turns actually sent, once per conversation.
 function aggregate(cases, attempts, stop) {
   const total = group(),
@@ -180,7 +334,9 @@ function aggregate(cases, attempts, stop) {
     const seen = new Map();
     for (const [i, expected] of item.turns.entries()) {
       if (index >= attempts.length) break;
-      const { route, elapsed, hits, reasons, critical } = attempts[index++];
+      const row = attempts[index++];
+      if (row.case !== number + 1 || row.turn !== i + 1) throw Error('invalid attempt order');
+      const { route, elapsed, hits, reasons, critical } = row;
       const facts = factCount(expected);
       if (hits > facts || (hits < facts && !reasons.length)) throw Error('invalid score');
       routes.push(route);
@@ -215,12 +371,23 @@ function aggregate(cases, attempts, stop) {
   }
   const metrics = breakdown(total);
   const distinct = new Map();
+  const messages = new Map();
   for (const item of cases) {
-    if (!distinct.has(item.language)) distinct.set(item.language, new Set());
-    distinct.get(item.language).add(JSON.stringify(item.turns.map((turn) => turn.message)));
+    if (!distinct.has(item.language)) {
+      distinct.set(item.language, new Set());
+      messages.set(item.language, new Set());
+    }
+    messages.get(item.language).add(JSON.stringify(item.turns.map((turn) => turn.message)));
+    distinct
+      .get(item.language)
+      .add(item.scenarioId ?? JSON.stringify(item.turns.map((turn) => turn.message)));
   }
   const complete =
-    !stop && metrics.attempted === 30 && index === cases.reduce((n, c) => n + c.turns.length, 0);
+    !stop &&
+    cases.length > 0 &&
+    metrics.attempted === cases.length &&
+    index === attempts.length &&
+    index === turnCount(cases);
   const preservation = failures.some((f) => f.reasons.includes('unsupported_addition'))
     ? 'fail'
     : complete
@@ -228,13 +395,14 @@ function aggregate(cases, attempts, stop) {
       : 'unverified';
   const passed =
     complete &&
-    metrics.correct >= 27 &&
+    metrics.correct >= 0.9 * metrics.attempted &&
     metrics.facts > 0 &&
     metrics.hits >= 0.95 * metrics.facts &&
     metrics.p95 !== null &&
     metrics.p95 < 5000;
   return {
     ...metrics,
+    scorer,
     preservation,
     passed,
     ...(stop ? { stop } : {}),
@@ -244,9 +412,15 @@ function aggregate(cases, attempts, stop) {
         {
           ...breakdown(v),
           readiness:
-            !complete || distinct.get(k).size < 30 || !v.all.facts || !v.provider.turns
+            !complete ||
+            distinct.get(k).size < 30 ||
+            messages.get(k).size < 30 ||
+            !v.all.facts ||
+            !v.provider.turns
               ? 'unverified'
-              : v.all.correct >= 0.9 * v.all.attempted && v.all.hits >= 0.95 * v.all.facts
+              : v.all.correct >= 0.9 * v.all.attempted &&
+                  v.all.hits >= 0.95 * v.all.facts &&
+                  summary(v.provider).p95 < 5000
                 ? 'pass'
                 : 'fail',
         },
@@ -265,9 +439,10 @@ function aggregate(cases, attempts, stop) {
  * @returns Aggregate metrics and bounded failure identifiers.
  */
 export async function evaluate(cases, run) {
+  if (cases.some((c) => !c.turns.length)) throw Error('empty conversation');
   const attempts = [];
   let stop;
-  for (const item of cases) {
+  for (const [number, item] of cases.entries()) {
     let criteria = eventDraft.parse(item.initial),
       pendingQuestion,
       groupComposition,
@@ -288,21 +463,31 @@ export async function evaluate(cases, run) {
         groupComposition,
         revision: i + 1,
         conversationVersion: 2,
-        hasCurrentResults: !!(criteria.date && criteria.location && criteria.occasion),
+        hasCurrentResults: expected.hasCurrentResults ?? false,
+        reviewingDate: expected.reviewingDate,
         actions: expected.actions,
       });
       const before = run.calls(),
         start = performance.now();
       let actual;
+      const diagnostics = diagnosticsFor(expected);
       try {
-        actual = planResponse.parse(await run.interpret(request, today));
+        actual = planResponse.parse(await run.interpret(request, today, diagnostics));
       } catch (error) {
+        if (error?.reason === 'invalid_response' || error instanceof z.ZodError)
+          diagnostics.malformed();
         stop = error?.reason === 'usage_limit' ? 'usage_limit' : 'unavailable';
       }
       const elapsed = performance.now() - start;
       const calls = run.calls() - before;
-      const { hits, reasons, critical } = score(expected, actual, criteria);
+      const stale = actual && actual.revision !== request.revision;
+      const { hits, reasons, critical } = stale
+        ? { hits: 0, reasons: ['stale_revision'], critical: true }
+        : score(expected, actual, criteria);
       attempts.push({
+        case: number + 1,
+        turn: i + 1,
+        diagnostics: diagnostics.results,
         route: calls ? 'provider' : actual ? 'local' : 'blocked',
         elapsed,
         hits,
@@ -330,16 +515,20 @@ export async function evaluate(cases, run) {
  * @returns Whether every suite passed twice.
  */
 export async function evaluateAll(run, report, supplemental = false) {
-  const selected = supplemental ? supplement : suites;
-  if (supplemental && digest(JSON.stringify(selected)) !== supplementDigest)
-    throw Error('changed supplement');
-  if (digest(JSON.stringify(suites)) !== frozenDigest) throw Error('changed cases');
+  const selected = evaluationSuites(supplemental);
   let passed = true;
   for (let pass = 1; pass <= 2; pass++) {
     for (const [suite, cases] of Object.entries(selected)) {
-      const result = await evaluate(cases, run);
-      await report({ pass, suite, ...result });
-      if (!result.passed) passed = false;
+      // The reporter can stop a run when catalog or usage verification fails.
+      const result = { pass, suite, ...(await evaluate(cases, run)) };
+      await report(result);
+      if (
+        !result.passed ||
+        Object.values(result.languages).some(
+          (l) => l.readiness === 'fail' || (supplemental && l.readiness !== 'pass'),
+        )
+      )
+        passed = false;
       if (result.stop) return false;
     }
   }
@@ -347,7 +536,7 @@ export async function evaluateAll(run, report, supplemental = false) {
 }
 
 function validate(rows) {
-  const selected = rows[0]?.controls?.cases === supplementDigest ? supplement : suites;
+  const selected = evaluationSuites(rows[0]?.controls?.cases === revisedDigest);
   const order = Object.keys(selected);
   if (rows.length !== 2 * order.length) throw Error('incomplete');
   let first,
@@ -362,7 +551,7 @@ function validate(rows) {
       pass !== Math.floor(i / order.length) + 1
     )
       throw Error('incompatible');
-    const attempts = z.array(attempt).length(60).parse(result.attempts);
+    const attempts = z.array(attempt).length(turnCount(selected[suite])).parse(result.attempts);
     const replay = aggregate(selected[suite], attempts);
     if (!same(replay, result)) throw Error('invalid metrics');
     const counters = usageSchema.parse(usage);

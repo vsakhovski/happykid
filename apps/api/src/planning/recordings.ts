@@ -51,6 +51,7 @@ export type Interpreter = (
   q: PlanRequest,
   reject?: (edit: Observation, reason: RejectionReason) => void,
   today?: string,
+  observe?: (edits: readonly Observation[]) => void,
 ) => Promise<Observations>;
 /**
  * Compare supporting text across typographic variations without matching fragments of words or numbers.
