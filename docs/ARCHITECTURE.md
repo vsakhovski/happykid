@@ -105,6 +105,14 @@ The illustrative types describe the in-memory draft. Equal window endpoints expr
 4. Validate again on submission. Separate readiness to explore from the inputs each calculation needs. Do not invent counts or ages. Clarify unclear units before enforcing a cap. Keep old results visibly outdated after edits. Cancel obsolete work and discard delayed events for old revisions.
 5. The same search function handles chat and direct form submissions. Show results before optional source refresh. Offer refinements based on returned alternatives. Structured edits, price recalculation, scoring, card explanations and drafting work without generative AI.
 
+### Planned validation changes
+
+The [validation refactoring](plans/07-validation-refactoring.md#architecture) proposes one structured response containing final changed values, evidence and unresolved requests. The stateless API validates the proposed effects and resolves dates, quantities and places. Version 3 of `POST /api/plan` distinguishes explicit refresh intent from automatic search. Project compatible responses for unversioned and v2 clients using the same interpreter. If an older client cannot represent a restriction, preserve the plan and explain the limitation.
+
+Angular owns the draft, pending items, unavailable days and revision. One readiness check governs every path to a new search, including restoration. Check restored dates against current availability. Only the selected date reaches search. Preserve the last applied results separately.
+
+Keep interest labels separate from optional catalog keys. Only supported keys can enforce exclusions. Evaluate them against evidence for each offering before ranking and counting. Preserve free-form positive interests for semantic matching. See [ADR-033](DECISIONS.md#adr-033--language-interpretation-and-application-authority).
+
 ### Public interfaces
 
 | Interface               | Input                                                                            | Output and failure behavior                                                                                                                                                                                                   |

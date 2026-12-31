@@ -2,7 +2,7 @@
 
 **Status** 2026-12-28 · Milestones 1–6 verified offline. Milestone 7 paid verification attempted. All four runs stopped on critical failures.
 
-**Next step** Review the [paid results](07-live-results-2026-12-28.md) and validate the scoring of preferred locations before proposing any new trial.
+**Next step** Follow the [four offline validation milestones](07-validation-refactoring.md). Start with suite-based scoring, context and request-size measurements. Test activity exclusions and unavailable dates through the full workflow before replacing the remaining language checks. The milestones below record the earlier implementation. Milestone 9 requires fresh approval for paid verification.
 
 ## Objective and dependencies
 

@@ -29,6 +29,8 @@ The number sets the usual delivery order. Dependencies identify which work must 
 
 The [prompt refactoring plan][prompt] is implemented and verified offline through the [Milestone 7 evaluation tooling](07-prompt-refactoring.md#milestone-7--live-quality-verification). The [paid verification runs](07-live-results-2026-12-28.md) stopped on critical failures. Language readiness remains unverified. Each paid version requires separate authorization and spending limits.
 
+The [validation refactoring plan](07-validation-refactoring.md) has four offline milestones. Fix scoring and measure the contract in 8.1. Start 8.2 with two end-to-end negation cases, then replace linguistic validation. Complete session handling, confirmations and evidence-based filtering in 8.3. Verify the implementation revision offline in 8.4. Milestone 9 requires separate paid authorization to evaluate that revision before merging.
+
 ```mermaid
 flowchart LR
     A[01 Foundation] --> B[02 Catalog]

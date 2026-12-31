@@ -4,6 +4,8 @@
 
 This specification replaces the optional trial proposal. A working live interpreter is required in configured development. The [offline demonstration](../MVP.md#demo-runbook) and automated regression tests remain repeatable with no paid traffic. No live run is authorized by saving this document.
 
+**Planned successor.** The [validation refactoring](07-validation-refactoring.md) proposes a new provider schema, conversation version 3 and scoring based on the selected suite. The four-field contract and earlier test cases below describe the current implementation. Preserve historical reports. For the revised interpreter use [Milestone 9](07-validation-refactoring.md#milestone-9--separate-paid-verification) with at least 30 independent conversations per language group on each pass and fresh authorization.
+
 ## 1. Outcome and scope
 
 An adult tester can describe a fictional birthday in English, German or a mix of both, correct it, refer to a visible activity and understand what changed. A model interprets the message. HappyKid validates proposed changes and uses the same deterministic search, evidence, pricing, recorded curator and fixture embeddings as the form.

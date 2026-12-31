@@ -33,6 +33,10 @@ The initial user is an English-speaking parent organizing a birthday or hosted a
 
 The occasion describes the parent's intent. An interest describes what the children enjoy. The format describes what a venue sells. A birthday can be a private pottery workshop even if the package title never mentions birthdays, provided the evidence supports birthday groups.
 
+**Planned negation handling** in the [validation refactoring](plans/07-validation-refactoring.md#preserve-the-scope-of-negation) applies to initial requests and later corrections. “We definitely cannot come tomorrow” makes tomorrow unavailable for the current plan. Offer **Choose another date** if the selected date conflicts or is missing. Otherwise offer to keep or change the current date. Preserve prior results while waiting. Never guess a replacement. Restoring an earlier search cannot reinstate an unavailable day without confirmation.
+
+**Planned chat recovery.** Keep the message editable if it is too long and offer to shorten it or use the form. Offer manual retry for a temporary outage. If the usage allowance is exhausted, keep the form available. Ask a focused question for an unclear preference. Preserve the draft, pending questions and previous results throughout.
+
 ## Location and matching
 
 | ID           | Requirement                                                                                                                                                                                                                                                                                                                      |
@@ -45,6 +49,10 @@ The occasion describes the parent's intent. An interest describes what the child
 | FR-SEARCH-03 | Rank by weighted fit across activity and interests, age guidance, meals and cake, target budget, adult experience and timing. Skip unanswered wishes. Surface strengths and compromises in words. Keep scores internal. Prefer different venues before repeating packages.                                                       |
 | FR-SEARCH-04 | Show up to three ranked activities with a short, supported reason for each. Open details from the whole card. Append up to ten per **Show more**, preserving scroll position. Keep Worth checking and Other options clearly labelled. If all groups are empty, explain supported reasons. Never suggest misreporting attendance. |
 | FR-SEARCH-05 | Match an editable activity description to the meaning of verified venue descriptions, even without identical words. For example, “make a keepsake” can favor a pottery studio. Preserve mandatory filters, distinguish uncertain offers and keep search usable if semantic matching is offline.                                  |
+
+**Planned exception to FR-SEARCH-01.** “Anything but painting would be fine” immediately adds an editable **No painting** badge and refreshes a ready search once. Exclude confirmed matches from every result group and widening count. Retain other activities at the same venue. Show insufficient evidence under **Worth checking** when otherwise eligible. Preserve the parent's wording across languages. Clarify an ambiguous exclusion before hiding a broader category.
+
+Removing a wish, expressing a mild dislike and asking to leave a preference alone do not create exclusions. Confirm changes that would relax an existing restriction. Never silently relax an exclusion, even with zero results. Food preferences remain advisory.
 
 ### Widening a local search
 
