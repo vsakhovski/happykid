@@ -53,6 +53,25 @@ const durationWindow = z
     'Missing or reversed duration bounds',
   );
 
+// Only reviewed offering keys can drive a hard exclusion. Free-form wishes stay open.
+export const filterableActivity = z.enum([
+  'painting',
+  'printing',
+  'climbing',
+  'sculpting',
+  'puzzles',
+  'robotics',
+  'baking',
+  'jumping',
+  'drumming',
+  'astronomy',
+  'kites',
+  'football',
+  'nature',
+  'stories',
+  'play',
+  'concerts',
+]);
 const fields = z.strictObject({
   ...geographicCriteria.shape,
   occasion,
@@ -69,8 +88,13 @@ const fields = z.strictObject({
       strength: z.enum(['preferred', 'important']).default('preferred'),
     })
     .nullish(),
+  excludedInterests: z
+    .array(filterableActivity)
+    .max(filterableActivity.options.length)
+    .refine((keys): boolean => new Set(keys).size === keys.length)
+    .optional(),
   interests: z
-    .array(wish(identifier))
+    .array(wish(identifier).extend({ key: filterableActivity.optional() }))
     .default([])
     .refine(
       (items): boolean => new Set(items.map((i): string => i.value)).size === items.length,
@@ -105,6 +129,14 @@ function consistentAges({
 }: Pick<z.infer<typeof fields>, 'childCount' | 'childAges'>): boolean {
   return childCount === null || !Array.isArray(childAges) || childCount === childAges.length;
 }
+function consistentInterests(
+  c: Pick<z.infer<typeof fields>, 'interests' | 'excludedInterests'>,
+): boolean {
+  const ids = c.interests.map((i): string => i.key ?? i.value.toLowerCase());
+  return (
+    new Set(ids).size === ids.length && !c.excludedInterests?.some((x): boolean => ids.includes(x))
+  );
+}
 const ageIssue = {
   path: ['childAges'],
   message: 'Provide one age per child or an inclusive age range',
@@ -117,9 +149,12 @@ export const eventDraft = fields
     date: z.iso.date().nullable().default(null),
     location: searchLocation.nullable().default(null),
   })
-  .refine(consistentAges, ageIssue);
+  .refine(consistentAges, ageIssue)
+  .refine(consistentInterests, 'Conflicting interests');
 
 // Phase 03 checks that this ID and kind resolve in the catalog.
-export const explorationCriteria = fields.refine(consistentAges, ageIssue);
+export const explorationCriteria = fields
+  .refine(consistentAges, ageIssue)
+  .refine(consistentInterests, 'Conflicting interests');
 export type EventDraft = z.infer<typeof eventDraft>;
 export type EventCriteria = z.infer<typeof explorationCriteria>;

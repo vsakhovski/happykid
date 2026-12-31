@@ -31,20 +31,28 @@ const pending = z.discriminatedUnion('kind', [
   }),
 ]);
 const revision = z.int().nonnegative();
-export const planRequest = z.strictObject({
-  message: z.string().trim().min(1).max(2000),
-  revision,
-  criteria: eventDraft,
-  pendingQuestion: pending.optional(),
-  hasCurrentResults: z.boolean(),
-  conversationVersion: z.literal(2).optional(),
-  reviewingDate: z.literal(true).optional(),
-  actions: z
-    .array(z.enum(['widen', 'back', 'decline']))
-    .max(3)
-    .optional(),
-  groupComposition: z.enum(['boys', 'girls', 'mixed']).nullish(),
-});
+export const planRequest = z
+  .strictObject({
+    message: z.string().trim().min(1).max(2000),
+    revision,
+    criteria: eventDraft,
+    pendingQuestion: pending.optional(),
+    hasCurrentResults: z.boolean(),
+    conversationVersion: z.union([z.literal(2), z.literal(3)]).optional(),
+    reviewingDate: z.literal(true).optional(),
+    actions: z
+      .array(z.enum(['widen', 'back', 'decline']))
+      .max(3)
+      .optional(),
+    groupComposition: z.enum(['boys', 'girls', 'mixed']).nullish(),
+  })
+  .refine(
+    (q): boolean =>
+      q.conversationVersion === 3 ||
+      (q.criteria.excludedInterests === undefined &&
+        !q.criteria.interests.some((item): boolean => item.key !== undefined)),
+    'New activity constraints require version 3',
+  );
 const nullable = eventDraft.shape;
 const patch = z.strictObject({
   occasion: nullable.occasion.unwrap().optional(),
@@ -59,6 +67,7 @@ const patch = z.strictObject({
   preferredTime: nullable.preferredTime.unwrap().optional(),
   durationMinutes: nullable.durationMinutes.unwrap().optional(),
   activityDescription: nullable.activityDescription,
+  excludedInterests: nullable.excludedInterests,
   interests: nullable.interests.unwrap().optional(),
   budget: nullable.budget.unwrap().optional(),
   food: nullable.food.unwrap().optional(),
@@ -96,6 +105,14 @@ export const planResponse = z.strictObject({
   pendingQuestion: pending.optional(),
   searchRequested: z.boolean(),
   outcome: z.enum(['updated', 'clarification', 'unsupported']),
+});
+export const planResponseV3 = planResponse.omit({ searchRequested: true }).extend({
+  refreshRequested: z.literal(true).optional(),
+  resolvedEstimates: z.array(suggestions.keyof()).max(4).optional(),
+  unavailableDates: z.array(z.iso.date()).max(25).optional(),
+});
+export const planningError = z.strictObject({
+  code: z.enum(['input_limit', 'usage_limit', 'planning_unavailable']),
 });
 export type PlanRequest = z.infer<typeof planRequest>;
 export type PlanResponse = z.infer<typeof planResponse>;

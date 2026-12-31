@@ -62,6 +62,19 @@ test(
         },
       } as unknown as pg.PoolClient;
       const search = createSearch(wrapped, 10);
+      const excluded = await search(
+        searchRequest.parse({
+          revision: 1,
+          criteria: {
+            occasion: 'birthday',
+            date: '2027-04-18',
+            location: { kind: 'city', placeId: 'fixture:bonn:city' },
+            excludedInterests: ['painting'],
+          },
+        }),
+      );
+      expect(excluded.eligibleOfferingCount).toBe(0);
+      expect(excluded.alternatives ?? []).toHaveLength(0);
       for (const [area, required, semantic] of [
         ['city', false, false],
         ['city', false, true],

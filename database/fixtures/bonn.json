@@ -432,7 +432,7 @@
       "title": "Print a birthday card",
       "format_id": "creative",
       "occasion_ids": ["birthday","groupActivity"],
-      "interest_ids": ["painting"],
+      "interest_ids": ["printing"],
       "min_age": 6,
       "max_age": 12,
       "min_children": 6,
@@ -451,7 +451,6 @@
       "title": "Paper marbling",
       "format_id": "creative",
       "occasion_ids": ["groupActivity"],
-      "interest_ids": ["painting"],
       "min_age": 6,
       "max_age": 12,
       "min_children": 4,
@@ -1024,12 +1023,12 @@
     {"id":"fixture:bonn:forest:visit","venue_id":"fixture:bonn:forest","title":"Nature discovery walk","format_id":"outdoors","occasion_ids":["birthday","groupActivity"],"interest_ids":["nature"],"min_age":4,"max_age":11,"min_children":1,"max_children":8,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["14:00"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":1200,"extraAdult":0}]},
     {"id":"fixture:bonn:mural:visit","venue_id":"fixture:bonn:mural","title":"Creative birthday workshop","format_id":"creative","occasion_ids":["birthday","groupActivity"],"interest_ids":["painting"],"min_age":6,"max_age":11,"min_children":3,"max_children":8,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["10:30"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"package","amount":9500}]},
     {"id":"fixture:bonn:robot:visit","venue_id":"fixture:bonn:robot","title":"Small robotics workshop","format_id":"science","occasion_ids":["birthday","groupActivity"],"interest_ids":["robotics"],"min_age":7,"max_age":13,"min_children":2,"max_children":6,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["14:00"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":2800,"extraAdult":0}]},
-    {"id":"fixture:bonn:quiet:visit","venue_id":"fixture:bonn:quiet","title":"Preschool craft activity","format_id":"indoor-play","occasion_ids":["birthday","groupActivity"],"interest_ids":["painting"],"min_age":3,"max_age":6,"min_children":1,"max_children":6,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["10:30"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":1800,"extraAdult":0}]},
+    {"id":"fixture:bonn:quiet:visit","venue_id":"fixture:bonn:quiet","title":"Preschool craft activity","format_id":"indoor-play","occasion_ids":["birthday","groupActivity"],"min_age":3,"max_age":6,"min_children":1,"max_children":6,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["10:30"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":1800,"extraAdult":0}]},
     {"id":"fixture:bonn:climb:visit","venue_id":"fixture:bonn:climb","title":"Teenage climbing experience","format_id":"sports","occasion_ids":["birthday","groupActivity"],"interest_ids":["climbing"],"min_age":12,"max_age":17,"min_children":2,"max_children":8,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["14:00"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perParticipant","amount":2400}]},
     {"id":"fixture:bonn:drum:visit","venue_id":"fixture:bonn:drum","title":"Family rhythm session","format_id":"music","occasion_ids":["birthday","groupActivity"],"interest_ids":["drumming"],"min_age":4,"max_age":9,"min_children":1,"max_children":5,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["10:30"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":2200,"extraAdult":400,"includedAdults":1}]},
     {"id":"fixture:bonn:garden:visit","venue_id":"fixture:bonn:garden","title":"Mini garden trail","format_id":"outdoors","occasion_ids":["birthday","groupActivity"],"interest_ids":["nature"],"min_age":3,"max_age":9,"min_children":1,"max_children":5,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["14:00"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"free"}]},
     {"id":"fixture:bonn:maze:visit","venue_id":"fixture:bonn:maze","title":"Puzzle workshop","format_id":"indoor-play","occasion_ids":["birthday","groupActivity"],"interest_ids":["puzzles"],"min_age":7,"max_age":13,"min_children":2,"max_children":5,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["10:30"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":1700,"extraAdult":0,"minimumBillableChildren":3}]},
-    {"id":"fixture:bonn:paper:visit","venue_id":"fixture:bonn:paper","title":"Family printmaking","format_id":"creative","occasion_ids":["birthday","groupActivity"],"interest_ids":["painting"],"min_age":5,"max_age":12,"min_children":1,"max_children":5,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["14:00"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":1900,"extraAdult":600}]}
+    {"id":"fixture:bonn:paper:visit","venue_id":"fixture:bonn:paper","title":"Family printmaking","format_id":"creative","occasion_ids":["birthday","groupActivity"],"interest_ids":["printing"],"min_age":5,"max_age":12,"min_children":1,"max_children":5,"duration_minutes":90,"valid_from":"2027-01-01","valid_until":"2027-12-31","schedule":{"fri":["15:00"],"sat":["12:00"],"sun":["14:00"]},"supervision":{"minAdults":1,"adultsMayLeave":false},"price_rules":[{"basis":"perChild","amount":1900,"extraAdult":600}]}
   ],
   "sources": [
     {

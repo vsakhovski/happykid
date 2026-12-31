@@ -291,6 +291,15 @@
   @let places = placeChoices;
   @let changes = proposal ? [proposal] : places;
   @let pickDate = problems.length === 1 && problems.includes('date') && d.date;
+  @if (dateNotice) {
+    <section class="bubble" aria-live="polite">
+      {{ dateNotice }}
+      @if (d.date) {
+        <button (click)="dateNotice = ''">Keep {{ weekday.format(dateMillis(d.date)) }}</button>
+      }
+      <button (click)="open('date')">{{ d.date ? 'Change date' : 'Choose another date' }}</button>
+    </section>
+  }
   @let missing = showMissing && (!d.occasion || !d.location || (!d.date && !suggestions.date));
   @if (rows.length || changes.length || missing || pickDate) {
     <section
@@ -366,7 +375,7 @@
                 <td colspan="2"><button (click)="open('occasion')">+ Occasion</button></td>
               </tr>
             }
-            @if (!d.date && !suggestions.date && !proposal?.selection.draft.date) {
+            @if (!dateNotice && !d.date && !suggestions.date && !proposal?.selection.draft.date) {
               <tr>
                 <td colspan="2"><button (click)="open('date')">+ Event date</button></td>
               </tr>
@@ -386,7 +395,7 @@
   <div class="sr" aria-live="polite">{{ turns().at(-1)?.message }}</div>
   <div aria-live="polite">
     {{ busy() === readingPlan ? '' : busy() || error() }}
-    @if (error()) {
+    @if (error() && retryAllowed) {
       <button (click)="retry()">Retry</button>
     }
 
@@ -459,7 +468,6 @@
       #input
       rows="1"
       aria-label="Your message"
-      maxlength="2000"
       [formControl]="message"
       [placeholder]="result() ? 'Refine your search…' : 'Describe your celebration…'"
       (keydown)="ifEnter($event)"

@@ -172,6 +172,7 @@ test('measure request matrix and enforce the real pre-accounting guard', async (
         const probe = capture();
         const bytes = (body) => Buffer.byteLength(JSON.stringify(body));
         const remaining = (body) => Number(env.PLANNING_MAX_INPUT_TOKENS) - 512 - bytes(body);
+        if (language !== 'escaped') expect(remaining(live)).toBeGreaterThanOrEqual(0);
         const call = probe.interpret(planRequest.parse(turn), undefined, today);
         if (remaining(live) < 0) {
           await expect(call).rejects.toMatchObject({ reason: 'input_limit' });
@@ -250,7 +251,7 @@ test('measure request matrix and enforce the real pre-accounting guard', async (
 });
 test('scores the same fake provider attempt before and after rejecting unsupported evidence', async () => {
   const provider = capture([
-    { field: 'adults', value: '4', quote: 'private unrelated quote', strength: 'preferred' },
+    { field: 'adults', value: 4, quote: 'private unrelated quote', strength: 'preferred' },
   ]);
   const result = await evaluate(
     [

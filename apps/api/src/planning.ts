@@ -1,579 +1,372 @@
-import { type EventDraft, eventDraft, interests } from '@happykid/shared/criteria';
-import { defined } from '@happykid/shared/defined';
+import { type EventDraft, eventDraft, filterableActivity } from '@happykid/shared/criteria';
 import type { PlaceResolution, SearchLocation } from '@happykid/shared/geography';
 import {
   comparisonIntent,
+  issue,
   type PlanningIssue,
   type PlanRequest,
   type PlanResponse,
+  planResponse,
+  type Suggestions,
 } from '@happykid/shared/planning';
 
-import { dateRefinement } from './planning/calendar.js';
-import {
-  correctInterest,
-  editStrength,
-  excluded,
-  offerQuestion,
-  permitsEdit,
-  questionReference,
-} from './planning/intent.js';
-import { evidence } from './planning/language.js';
+import { resolveDay } from './planning/calendar.js';
 import {
   containsQuote,
   type Interpreter,
-  normalize,
   type Observation,
   observations,
   recorded,
-  recordedLikes,
   type RejectionReason,
 } from './planning/recordings.js';
-import { attendanceNote, attendanceTotal, inferSuggestions } from './planning/suggestions.js';
-function localDate(value: string, today: string): string | undefined {
-  const key = normalize(value);
-  const start = new Date(today + 'T12:00Z');
-  if (['today', 'tomorrow', 'this sunday'].includes(key)) {
-    start.setUTCDate(
-      start.getUTCDate() +
-        (key === 'tomorrow' ? 1 : key === 'this sunday' ? (7 - start.getUTCDay()) % 7 : 0),
-    );
-    return start.toISOString().slice(0, 10);
-  }
-  const parts = key.match(/^(\d{1,2}) ([a-z]+) (\d{4})$/);
-  const month =
-    'january february march april may june july august september october november december'
-      .split(' ')
-      .indexOf(parts?.[2] ?? '') + 1;
-  const iso = parts
-    ? parts[3] + '-' + String(month).padStart(2, '0') + '-' + defined(parts[1]).padStart(2, '0')
-    : key;
-  return /^\d{4}-\d\d-\d\d$/.test(iso) &&
-    iso >= today &&
-    Number.isFinite(Date.parse(iso)) &&
-    new Date(iso).toISOString().startsWith(iso)
-    ? iso
-    : undefined;
-}
+
+type Result = PlanResponse & {
+  resolvedEstimates?: (keyof Suggestions)[];
+  refreshRequested?: true;
+  unavailableDates?: string[];
+};
+type Field = Observation['field'];
+type Key = keyof EventDraft;
+const keys: Partial<Record<Field, Key>> = {
+  birthday: 'occasion',
+  groupActivity: 'occasion',
+  children: 'childCount',
+  childrenDelta: 'childCount',
+  ages: 'childAges',
+  turning: 'birthdayChildAge',
+  adults: 'adultCount',
+  adultsDelta: 'adultCount',
+  location: 'location',
+  date: 'date',
+  food: 'food',
+  interest: 'interests',
+  removeInterest: 'interests',
+  replaceInterest: 'interests',
+  exclude: 'excludedInterests',
+  allow: 'excludedInterests',
+  description: 'activityDescription',
+  adultPlan: 'adultPlan',
+  budget: 'budget',
+  basis: 'budget',
+  budgetPercent: 'budget',
+  start: 'preferredTime',
+  duration: 'durationMinutes',
+};
+const blockers: Partial<Record<Key, PlanningIssue>> = {
+  date: 'date',
+  location: 'location',
+  occasion: 'occasion',
+  budget: 'budget',
+  preferredTime: 'time',
+  durationMinutes: 'duration',
+  adultPlan: 'adults',
+  excludedInterests: 'activities',
+};
 const foods = [
   'bringOwnFood',
+  'outsideCake',
   'outsideMeals',
   'outsideSnacks',
-  'outsideCake',
   'outsideDrinks',
   'catering',
 ];
-const bases = ['total', 'perChild', 'perParticipant'] as const;
-type Basis = (typeof bases)[number];
-const prompts: Record<Observation['field'], string> = {
-  birthday: 'Is this a birthday or a group activity?',
-  groupActivity: 'Is this a birthday or a group activity?',
-  children: 'How many children will attend in total?',
-  adults: 'How many adults will attend?',
-  turning: 'How old will the birthday child be?',
-  ages: 'What ages should I use for the whole group?',
-  location: 'Which city, district or ZIP should I use?',
-  date: 'Which exact date should I use?',
-  budget: 'What budget should I use, and is it for everyone or per person?',
-  basis: 'Is the amount for everyone, per child or per person?',
-  start: 'What start time should I use?',
-  duration: 'How long should the activity last?',
-  interest: 'What activity would the children enjoy?',
-  description: 'What activity would the children enjoy?',
-  composition: 'What does the group enjoy doing together?',
-  food: 'You can review food options in preferences.',
-  adultPlan: 'Should adults stay with the children or spend time separately?',
-  clear: 'Which preference should I remove?',
-  action: 'How would you like to change the event location?',
-  find: 'Would you like to search now?',
-  compare: 'Which activities would you like to compare?',
-  question: 'Which activity and detail do you mean?',
-  unsupported: 'Which preference would you like to change?',
-};
-const blockers: Partial<Record<Observation['field'], PlanningIssue>> = {
-  birthday: 'occasion',
-  groupActivity: 'occasion',
-  location: 'location',
-  date: 'date',
-  budget: 'budget',
-  basis: 'budget',
-  start: 'time',
-  duration: 'duration',
-  interest: 'activities',
-  description: 'activities',
-  adultPlan: 'adults',
-};
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const lower = (s: string): string => s.normalize('NFC').trim().toLowerCase();
+function target(o: Observation): string {
+  if (o.field === 'clear' && typeof o.value === 'string')
+    return foods.includes(o.value) ? 'food' + JSON.stringify(o.value) : o.value;
+  if (o.field === 'clarify') return 'clarify:' + String(o.value);
+  if (o.field === 'food' || o.field === 'unavailableDate') return o.field + JSON.stringify(o.value);
+  if (['interest', 'allow', 'exclude', 'removeInterest'].includes(o.field)) {
+    const v = o.value;
+    return 'interest:' + lower(typeof v === 'object' && 'key' in v ? v.key : String(v));
+  }
+  if (o.field === 'basis') return 'basis';
+  return keys[o.field] ?? o.field;
+}
+function clock(n: number | undefined): string | undefined {
+  if (n === undefined) return;
+  const s = String(n).padStart(4, '0');
+  return s.slice(0, 2) + ':' + s.slice(2);
+}
+function count(v: Observation['value']): number | undefined {
+  if (typeof v === 'number') return v;
+  if (
+    typeof v === 'object' &&
+    'total' in v &&
+    v.parts.length &&
+    v.parts.reduce((n, x): number => n + x, 0) === v.total
+  )
+    return v.total;
+}
+function bounds(v: Observation['value']): { min?: number; max?: number } {
+  if (typeof v === 'number') return { min: v, max: v };
+  if (typeof v === 'object' && 'min' in v)
+    return { min: v.min ?? undefined, max: v.max ?? undefined };
+  return {};
+}
+function protectedEdit(c: EventDraft, d: EventDraft, k: Key): boolean {
+  if (k === 'location' || k === 'locationPreference') return c.locationPreference === 'required';
+  if (k === 'interests')
+    return c.interests.some(
+      (i): boolean => i.strength === 'required' && !d.interests.some((j): boolean => same(i, j)),
+    );
+  if (k === 'excludedInterests')
+    return !!c.excludedInterests?.some((x): boolean => !d.excludedInterests?.includes(x));
+  const prior = c[k];
+  return (
+    !!prior && typeof prior === 'object' && 'strength' in prior && prior.strength === 'required'
+  );
+}
+
 /**
- * Apply supported observations to a planner draft.
- *
- * @param q - Current planner request.
- * @param lookup - Destination resolver.
- * @param provider - Provider for this operation.
- * @param today - Local reference date.
- * @param report - Log only the affected field and a bounded validation reason.
- * @returns Sparse edits and the next search decision.
+ * Resolve typed proposals against one submitted revision. No user text selects an interpreter.
+ * @param q - Planning turn.
+ * @param lookup - Authoritative place resolver.
+ * @param provider - Injected model or synthetic recordings.
+ * @param today - Local calendar day.
+ * @param report - Bounded rejection diagnostics.
+ * @returns Sparse updates, pending items and explicitly authorized actions.
  */
 export async function interpret(
   q: PlanRequest,
   lookup: (query: string, widerThan?: SearchLocation) => Promise<PlaceResolution>,
   provider: Interpreter = recorded,
   today = '2027-04-01',
-  report?: (field: Observation['field'], reason: RejectionReason) => void,
-): Promise<PlanResponse> {
+  report?: (field: Field, reason: RejectionReason) => void,
+): Promise<Result> {
   const c = q.criteria,
     d = structuredClone(c),
-    notes: string[] = [];
-  const r: PlanResponse = {
+    v3 = q.conversationVersion === 3;
+  const r: Result = {
     revision: q.revision,
     patch: {},
-    reply: '',
     searchRequested: false,
     outcome: 'updated',
+    reply: '',
   };
-  const unchanged = (reply: string): PlanResponse => ({
+  const unchanged = (reply = 'I can’t apply that change. Please use preferences.'): Result => ({
     revision: q.revision,
     patch: {},
-    reply,
     searchRequested: false,
     outcome: 'unsupported',
     pendingQuestion: q.pendingQuestion,
+    reply,
   });
-  const old = q.pendingQuestion?.kind === 'resolve' ? q.pendingQuestion : undefined;
-  const pending: NonNullable<typeof old> = old
-    ? structuredClone(old)
-    : { kind: 'resolve', missing: [] };
-  const issues = new Set(pending.missing);
-  const questions = new Set<string>();
-  const rejected = new Set<PlanningIssue>();
-  const suggestions = q.conversationVersion
-    ? inferSuggestions(q.message, today, c.occasion === 'groupActivity')
-    : {};
-  const proposed = (field: Observation['field']): boolean =>
-    field === 'date'
-      ? !!suggestions.date
-      : field === 'children'
-        ? suggestions.childCount != null
-        : field === 'ages'
-          ? !!suggestions.childAges
-          : field === 'adults' && suggestions.adultCount != null;
-  // Context can be echoed by the model with an invented quote or the entire new message.
-  // Keep the rejection in diagnostics, but only ask about facts the parent actually raised.
-  const message = normalize(q.message);
-  const correction = correctInterest(q.message, c.interests);
-  if (correction === null)
-    return unchanged('Please name one saved interest and make one change at a time.');
-  if (correction) d.interests = correction;
-  const dateEdit = q.conversationVersion ? dateRefinement(message, c.date, today) : undefined;
-  if (dateEdit) delete suggestions.date;
-  // The provider may quote just the value. Check the original turn for a tentative
-  // question after a conversational lead-in, without matching words inside a title.
-  const clauses = message.split(
-    /(?:[?;!] |\. (?=[^\d])|, (?:and |und )?|\b(?:but|aber) |\b(?:and|und) (?=(?:please|bitte|change|set|make|can|could|does|is|dürfen|ist|maybe|perhaps|vielleicht|we have|wir sind)\b))/,
+  const all = observations.parse(
+    await provider(q, (o, reason): void => report?.(o.field, reason), today),
   );
-  const uncertain = (part: string): boolean =>
-    /\b(?:maybe|perhaps|possibly|what if|how about|what about|was wäre wenn|wie wäre es|wäre .+ möglich)\b/.test(
-      evidence(part.replace(/["“][^"”]+["”]/g, '')),
-    );
-  const tentative = dateEdit?.confirm || clauses.some(uncertain);
-  // A comma can join parts of one proposal ("Maybe Bonn, 24 April"). Only
-  // split clear statements with independently quoted evidence.
-  const independent = message.split(
-    /[;!?] |\. (?=[^\d])|(?:, )?\b(?:but|aber) |,? (?:and|und) (?=(?:maybe|perhaps|vielleicht|please|bitte)\b)/,
-  );
-  const definite = (edit: Observation): boolean =>
-    independent.length > 1 &&
-    independent.some((part): boolean => !uncertain(part) && containsQuote(part, edit.quote)) &&
-    !independent.some((part): boolean => uncertain(part) && containsQuote(part, edit.quote));
-  // A named destination and a widen action can describe the same request.
-  const namedExpansion = q.message
-    .trim()
-    .match(
-      /^(?:(?:maybe|perhaps|possibly|please|bitte|vielleicht) )?(?:(?:widen|expand|broaden) (?:(?:the |our )?search )?to (?:the whole of |all of |the whole )?|(?:suche (?:erweitern )?auf |erweitere die suche auf |suche in ganz )(?:ganz )?)([\p{L}\d -]+?)(?: erweitern)?[.?!]*$/iu,
-    )?.[1];
-  const destination =
-    namedExpansion &&
-    !/\b(and|und|oder|or|but|aber|nicht|not|für|for|with|mit|am|on)\b/i.test(namedExpansion)
-      ? namedExpansion
-      : undefined;
-
-  const unrelated = (field: Observation['field']): boolean => {
-    switch (field) {
-      case 'birthday':
-      case 'groupActivity':
-        return (
-          !!c.occasion &&
-          !/\b(birthday|b[ -]?day|turns|turning|occasion|group activity|party|celebration)\b/.test(
-            message,
-          )
-        );
-      case 'adults':
-        return (
-          c.adultCount !== null &&
-          !/\d|\b(adults?|parents?|supervisors?|grown[- ]?ups?)\b/.test(evidence(message))
-        );
-      case 'children':
-        return (
-          c.childCount !== null &&
-          !/\d|\b(child|children|kids?|friends?|guests?|classmates?|siblings?|girls?|boys?|total|instead|more|fewer)\b/.test(
-            evidence(message),
-          )
-        );
-      case 'date':
-        return (
-          (!!c.date || !!q.reviewingDate) &&
-          !/\d|\b(date|when|today|tomorrow|weekend|week|month|day|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|later|earlier|reschedule|instead)\b/.test(
-            message,
-          )
-        );
-      default:
-        return false;
-    }
-  };
-  const reject = (edit: Observation, reason: RejectionReason): void => {
-    report?.(edit.field, reason);
-    if (proposed(edit.field) || (reason !== 'conflicting_values' && unrelated(edit.field))) return;
-    if (excluded(edit, message)) {
-      questions.add('I cannot enforce that exclusion. Please check with the venue.');
-      return;
-    }
-    questions.add(
-      edit.field === 'action'
-        ? 'I kept your current plan and pending changes.'
-        : prompts[edit.field],
-    );
-    const key = blockers[edit.field];
-    if (
-      key &&
-      (['occasion', 'date', 'location'].includes(key) ||
-        edit.strength === 'required' ||
-        (key === 'budget' && pending.cap))
-    )
-      rejected.add(key);
-  };
-  // Keep the quick path for presets. Let live interpretation separate compound wishes.
-  const list = q.message
-    .trim()
-    .replace(/[.!]+$/, '')
-    .match(
-      /^(?:she|he|they|the kids|the children|my daughter|my son) (?:likes?|loves?) (.+)$/i,
-    )?.[1];
-  const listEdits = list ? recordedLikes(list) : [];
-  if (provider === recorded && list && !listEdits.length)
-    return unchanged(
-      'Please enter interests and event details separately. Put names containing “and” in quotes.',
-    );
-  const onlyPresets = listEdits.every(
-    (edit): boolean => edit.field === 'interest' && interests.includes(normalize(edit.value)),
-  );
-  const directEdits =
-    listEdits.length && (provider === recorded || onlyPresets) ? listEdits : undefined;
-  const problemSolving = /\b(?:solv(?:e|ing) problems|problem[- ]solving)\b/i;
-  const extracted = observations.parse(
-    correction
-      ? []
-      : dateEdit
-        ? [{ field: 'date', value: dateEdit.value, quote: q.message, strength: 'preferred' }]
-        : destination
-          ? [{ field: 'location', value: destination, quote: q.message, strength: 'preferred' }]
-          : (directEdits ?? (await provider(q, reject, today))),
-  );
-  const questionClause = clauses.find((part): boolean => !!offerQuestion(evidence(part)));
-  const fact = questionClause && offerQuestion(evidence(questionClause));
-  let edits = extracted;
-  if (
-    fact &&
-    q.conversationVersion &&
-    provider !== recorded &&
-    !extracted.some((edit): boolean => edit.field === 'compare')
-  ) {
-    const asked = extracted.find((edit): boolean => edit.field === 'question');
-    const reference = asked?.value.split('@')[1];
-    const ordinal = questionReference(questionClause);
-    r.question = {
-      field: fact,
-      reference:
-        ordinal !== null &&
-        reference &&
-        reference.length <= 120 &&
-        containsQuote(questionClause, reference)
-          ? reference
-          : (ordinal ?? ''),
-    };
-    // Only keep edits independently evidenced outside the factual question.
-    edits = extracted.filter(
-      (edit): boolean =>
-        edit.field !== 'question' &&
-        clauses.some(
-          (part): boolean =>
-            part !== questionClause &&
-            !offerQuestion(evidence(part)) &&
-            containsQuote(part, edit.quote),
-        ),
-    );
-    if (!edits.length) return { ...r, pendingQuestion: q.pendingQuestion };
-  }
-  const access =
-    /\b(?:(?:wheelchair|step[- ]free) (?:access|accessible|entry)|barrierefrei\w*|rollstuhl\w*)\b/.test(
-      message,
-    );
-  if (access) {
-    questions.add('I cannot verify wheelchair access. Please check with the venue.');
-    if (/\b(?:must|need|required|require|essential|only)\b/.test(evidence(message)))
-      rejected.add('activities');
-  }
-  const candidates = edits
-    .map((edit): Observation => {
-      if (edit.field === 'location')
-        return { ...edit, value: edit.value.replace(/^(?:the whole of|all of|the whole)\s+/i, '') };
-      if (edit.field === 'interest' || edit.field === 'description') {
-        const value = normalize(edit.value);
-        if (interests.includes(value) && containsQuote(edit.quote, value))
-          return { ...edit, field: 'interest', value };
-      }
-      if (
-        (edit.field === 'description' || edit.field === 'interest') &&
-        problemSolving.test(edit.value) &&
-        problemSolving.test(edit.quote) &&
-        !/\b(?:not|no|never|avoid|hate|dont|doesnt)\b/.test(evidence(message))
-      ) {
-        return { ...edit, field: 'interest', value: 'puzzles' };
-      }
-      if (edit.field === 'interest') return { ...edit, value: edit.value.trim() };
-      return edit;
-    })
-    .filter((edit): boolean => {
-      if (proposed(edit.field)) return false;
-      if (!containsQuote(q.message, edit.quote)) {
-        reject(edit, 'quote_mismatch');
-        return false;
-      }
-      const { field, value } = edit;
-      if (
-        access &&
-        (field === 'unsupported' ||
-          ((field === 'interest' || field === 'description') &&
-            /wheelchair|step[- ]free/i.test(value)))
-      )
-        return false;
-      if (
-        field === 'unsupported' &&
-        /\b(invited|confirmed|children|kids)\b/.test(evidence(normalize(edit.quote))) &&
-        edit.strength !== 'required'
-      ) {
-        questions.add(prompts.children);
-        return false;
-      }
-      if (excluded(edit, message)) {
-        reject(edit, 'unsupported_value');
-        return false;
-      }
-      if (
-        provider === recorded &&
-        field === 'children' &&
-        /\b(?:friends?|classmates?)\b/.test(evidence(message))
-      ) {
-        const birthday =
-          extracted.some((item): boolean => item.field === 'birthday') || c.occasion === 'birthday';
-        const count = attendanceTotal(message, birthday);
-        if (count !== undefined && count !== Number(value)) {
-          questions.add(prompts.children);
-          return false;
-        }
-      }
-      if (provider === recorded && field !== 'action' && field !== 'find') return true;
-      if (!permitsEdit(edit, message)) {
-        if (field === 'location') {
-          report?.(field, 'unverified_intent');
-          questions.add('Which city, district or ZIP is the event in?');
-          return false;
-        }
-        reject(edit, 'unverified_intent');
-        return false;
-      }
-      if (field === 'unsupported') {
-        questions.add('I cannot verify that condition. Please check with the venue.');
-        if (
-          edit.strength === 'required' &&
-          !/\b(food|cake|catering|snacks?|drinks?|meals?)\b/.test(evidence(normalize(edit.quote)))
-        )
-          rejected.add('activities');
-        return false;
-      }
-      if (
-        (field === 'food' && !foods.includes(value)) ||
-        (field === 'interest' &&
-          (/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(edit.quote)) ||
-            (!containsQuote(edit.quote, value) &&
-              !(value === 'puzzles' && problemSolving.test(edit.quote))))) ||
-        (field === 'description' &&
-          (edit.strength === 'required' || !containsQuote(edit.quote, value))) ||
-        (field === 'ages' &&
-          value.includes('-') &&
-          Number(value.split('-')[0]) > Number(value.split('-')[1]))
-      ) {
-        reject(edit, 'unsupported_value');
-        return false;
-      }
-      return true;
-    });
-  // Two different values for a single field need clarification, regardless of model order.
-  const slot = (edit: Observation): string => {
-    if (edit.field === 'birthday' || edit.field === 'groupActivity') return 'occasion';
-    return edit.field;
-  };
-  const namedLocation = candidates.some((edit): boolean => edit.field === 'location');
-  // A proposal needs the catalog label and ID. A committed widen uses the current search response.
-  let widerPlace: PlaceResolution | undefined;
-  if (
-    tentative &&
-    q.conversationVersion &&
-    !namedLocation &&
-    candidates.some((edit): boolean => edit.field === 'action' && edit.value === 'widen')
-  ) {
-    if (!q.actions?.includes('widen') || !c.location || c.locationPreference === 'required')
-      return unchanged(prompts.location);
-    widerPlace = await lookup('', c.location);
-    if (widerPlace.status !== 'resolved' || widerPlace.places[0].kind !== 'city')
-      return unchanged(prompts.location);
-    for (const edit of candidates) {
-      if (edit.field === 'action' && edit.value === 'widen') {
-        edit.field = 'location';
-        edit.value = widerPlace.places[0].label;
-        edit.strength = 'preferred';
-      }
-    }
-  }
-  const obs = candidates.filter((edit, index): boolean => {
-    if (namedLocation && edit.field === 'action' && edit.value === 'widen') return false;
-    if (provider === recorded || ['food', 'interest', 'clear'].includes(edit.field)) return true;
-    const peers = candidates.filter((other): boolean => slot(other) === slot(edit));
-    if (peers.length === 1) return true;
-    if (
-      peers.some(
-        (other): boolean =>
-          other.value !== edit.value ||
-          other.field !== edit.field ||
-          other.strength !== edit.strength,
-      )
-    ) {
-      reject(edit, 'conflicting_values');
-      return false;
-    }
-    return candidates.indexOf(defined(peers[0])) === index;
-  });
-  if (!obs.length && questions.size && !rejected.size && !Object.keys(suggestions).length)
-    return { ...unchanged([...questions].join(' ')), outcome: 'clarification' };
-  if (!correction && !obs.length && !questions.size && !Object.keys(suggestions).length)
+  if (!all.length)
     return unchanged(
       provider === recorded
-        ? 'I couldn’t apply that. Try a recorded example or edit preferences below.'
-        : 'Please rephrase or edit preferences below.',
+        ? 'Try a recorded example such as “No painting” or edit preferences.'
+        : 'Please rephrase or use preferences.',
     );
-  const comparison = obs.find((o): boolean => o.field === 'compare');
-  if (comparison && obs.length === 1) {
-    if (!q.conversationVersion || !q.hasCurrentResults)
-      return unchanged('Compare activities once the current results are ready.');
-    const [focus, ...references] = comparison.value.split('@');
-    const intent = comparisonIntent.safeParse({ focus, references });
-    if (
-      !intent.success ||
-      questions.size ||
-      !references.every((ref): boolean => containsQuote(comparison.quote, ref)) ||
-      !/\b(compare|comparison|difference|which|cheaper|better|versus|vs)\b/.test(
-        evidence(normalize(comparison.quote)),
+  const pending =
+    q.pendingQuestion?.kind === 'resolve'
+      ? structuredClone(q.pendingQuestion)
+      : {
+          kind: 'resolve' as const,
+          missing: [],
+          amount: undefined,
+          cap: undefined,
+          intent: undefined,
+          places: undefined,
+        };
+  const issues = new Set<PlanningIssue>(pending.missing),
+    rejected = new Set<PlanningIssue>(),
+    notes = new Set<string>(),
+    review = new Set<Key>();
+  const blocked = new Set<string>();
+  const reject = (o: Observation, reason: RejectionReason = 'unsupported_value'): void => {
+    report?.(o.field, reason);
+    const key = keys[o.field];
+    const problem = key ? blockers[key] : o.field === 'unavailableDate' ? 'date' : undefined;
+    if (problem) rejected.add(problem);
+    notes.add(
+      problem ? 'Please review ' + problem + '.' : 'Please check that change in preferences.',
+    );
+  };
+  for (const o of all) {
+    const slot = target(o);
+    if (!containsQuote(q.message, o.quote)) {
+      blocked.add(slot);
+      reject(o, 'quote_mismatch');
+    } else if (
+      all.some(
+        (other): boolean =>
+          target(other) === slot &&
+          (o.field !== other.field ||
+            !same(o.value, other.value) ||
+            o.strength !== other.strength ||
+            o.tentative !== other.tentative),
       )
-    )
-      return unchanged(prompts.compare);
-    return { ...r, comparison: intent.data, pendingQuestion: q.pendingQuestion };
+    ) {
+      blocked.add(slot);
+      reject(o, 'conflicting_values');
+    }
   }
-  let basis: Basis | undefined;
-  let force = false;
-  for (const edit of obs) {
-    const { field, value: v, quote } = edit;
-    const strength = editStrength(c, edit);
-    if (
-      field === 'action' &&
-      v === 'widen' &&
-      (issues.size ||
-        rejected.size ||
-        questions.size ||
-        !q.actions?.includes('widen') ||
-        c.locationPreference === 'required')
-    )
-      return unchanged('Please resolve the current requirements before widening the search.');
-    if (field === 'compare') {
-      questions.add('Please compare the activities again after updating your preferences.');
+  if (blocked.has('budget') || blocked.has('basis')) {
+    blocked.add('budget');
+    blocked.add('basis');
+  }
+  // A rejected named destination cannot fall back to a general expansion.
+  if (
+    blocked.has('location') ||
+    all.some((o): boolean => o.field === 'clear' && o.value === 'location')
+  )
+    blocked.add('action');
+  if (
+    all.some((o): boolean => o.field === 'clear' && o.value === 'budget') &&
+    all.some((o): boolean => o.field === 'basis')
+  ) {
+    blocked.add('budget');
+    blocked.add('basis');
+    rejected.add('budget');
+    notes.add('Please review budget.');
+  }
+  const edits = all.filter(
+    (o, i): boolean =>
+      !blocked.has(target(o)) && all.findIndex((a): boolean => target(a) === target(o)) === i,
+  );
+  if (!v3 && all.some((o): boolean => ['unavailableDate', 'exclude', 'allow'].includes(o.field)))
+    return unchanged('Please use the updated planner to review this exclusion.');
+  const unavailable = new Set<string>();
+  for (const o of edits) {
+    if (o.field !== 'unavailableDate') continue;
+    const date = resolveDay(o.value, today, c.date);
+    if (!date || o.tentative) reject(o);
+    else unavailable.add(date);
+  }
+  if (unavailable.size) {
+    r.unavailableDates = [...unavailable];
+    if (c.date && unavailable.has(c.date)) d.date = null;
+  }
+  const resolved = new Set<keyof Suggestions>();
+  const set = (o: Observation, k: Key, value: unknown): void => {
+    const parsed = eventDraft.shape[k].safeParse(value);
+    if (!parsed.success) {
+      reject(o);
+      return;
+    }
+    Object.assign(d, { [k]: parsed.data });
+    if (o.tentative) review.add(k);
+    else if (k === 'date' || k === 'childCount' || k === 'adultCount' || k === 'childAges')
+      resolved.add(k);
+    const problem = blockers[k];
+    if (problem) issues.delete(problem);
+  };
+  const basis = edits.find((o): boolean => o.field === 'basis')?.value;
+  const priorBudget = c.budget?.basis === 'flexible' ? null : c.budget;
+  const budgetEdit = edits.find(
+    (o): boolean => o.field === 'budget' || o.field === 'budgetPercent',
+  );
+  const original = c.interests;
+  for (const o of edits) {
+    const { field, value: v, strength, tentative, quote } = o;
+    const text = typeof v === 'string' ? v.trim() : '';
+    const literal = (label: string): boolean => containsQuote(quote, label);
+    if (['birthday', 'groupActivity', 'find'].includes(field) && v !== '') {
+      reject(o);
       continue;
     }
-    if (field === 'action' && v === 'widen') {
-      r.action = 'widen';
-      continue;
-    }
-    // Actions and references belong to the previous result set.
-    if ((field === 'action' || field === 'question') && (obs.length > 1 || questions.size)) {
-      questions.add(
-        field === 'action'
-          ? 'Which event location would you like to use?'
-          : 'Please ask about the activity again using its title.',
-      );
-      continue;
-    }
-    const n = Number(v);
     switch (field) {
       case 'birthday':
       case 'groupActivity':
-        d.occasion = field;
-        issues.delete('occasion');
+        set(o, 'occasion', field);
         break;
       case 'children':
-        d.childCount = n;
-        if (
-          (d.occasion === 'birthday' || obs.some((x): boolean => x.field === 'birthday')) &&
-          !obs.some((x): boolean => x.field === 'groupActivity')
-        ) {
-          const note = attendanceNote(q.message, n);
-          if (note) notes.push(note);
-        }
-        break;
       case 'adults':
-        d.adultCount = n;
-        notes.push(n + ' adults attending.');
-        break;
-      case 'turning':
-        d.birthdayChildAge = n;
-        break;
-      case 'composition':
-        notes.push('What does the group enjoy doing together?');
-        if (v === 'girls' || v === 'boys' || v === 'mixed') r.groupComposition = v;
-        break;
-      case 'ages': {
-        const ages = v.split(/[-,]/).map(Number);
-        d.childAges = v.includes(',') ? ages : { min: defined(ages[0]), max: defined(ages.at(-1)) };
+      case 'childrenDelta':
+      case 'adultsDelta': {
+        const key = field === 'children' || field === 'childrenDelta' ? 'childCount' : 'adultCount';
+        const n = count(v),
+          base = field.endsWith('Delta') ? c[key] : 0;
+        if (n === undefined || base === null) {
+          reject(o);
+          break;
+        }
+        const total = n + base;
+        if (
+          !tentative &&
+          typeof v === 'object' &&
+          'parts' in v &&
+          eventDraft.shape[key].safeParse(total).success
+        )
+          notes.add('I’ve counted ' + total + (key === 'childCount' ? ' children.' : ' adults.'));
+        if (tentative && q.conversationVersion && eventDraft.shape[key].safeParse(total).success) {
+          (r.suggestions ??= {})[key] = total;
+          if (
+            key === 'childCount' &&
+            (c.occasion === 'birthday' || edits.some((x): boolean => x.field === 'birthday'))
+          )
+            notes.add('I’ve counted ' + total + ' children including the birthday child.');
+        } else set(o, key, total);
         break;
       }
+      case 'ages': {
+        const ages = Array.isArray(v) ? v : bounds(v);
+        if (
+          tentative &&
+          !Array.isArray(ages) &&
+          ages.min != null &&
+          ages.max != null &&
+          eventDraft.shape.childAges.safeParse(ages).success
+        )
+          (r.suggestions ??= {}).childAges = { min: ages.min, max: ages.max };
+        else set(o, 'childAges', ages);
+        break;
+      }
+      case 'turning':
+        set(o, 'birthdayChildAge', v);
+        break;
+      case 'composition': {
+        const parsed = planResponse.shape.groupComposition.safeParse(v);
+        if (parsed.success && !tentative) r.groupComposition = parsed.data;
+        else reject(o);
+        break;
+      }
+      case 'unavailableDate':
+        break;
       case 'date': {
-        const calendar = dateEdit ?? dateRefinement(normalize(v), c.date, today);
-        const date = localDate(calendar?.value ?? v, today);
-        if (!date) {
-          if (provider === recorded) issues.add('date');
-          else reject(edit, 'unsupported_value');
-        } else {
-          issues.delete('date');
-          if (date !== c.date && ((tentative && !definite(edit)) || calendar?.confirm)) {
-            suggestions.date = date;
+        const date = resolveDay(v, today, c.date);
+        if (!date || unavailable.has(date) || rejected.has('date')) reject(o);
+        else if (tentative && !c.date) (r.suggestions ??= {}).date = date;
+        else set(o, 'date', date);
+        break;
+      }
+      case 'action':
+      case 'location': {
+        if (field === 'action') {
+          if (!v3 && text === 'cancel' && !tentative && issues.size === 1 && edits.length === 1) {
+            issues.clear();
+            delete pending.amount;
+            delete pending.cap;
+            delete pending.intent;
+            delete pending.places;
             break;
           }
-          d.date = date;
-          notes.push(
-            new Intl.DateTimeFormat('en-GB', {
-              dateStyle: 'full',
-              timeZone: 'Europe/Berlin',
-            }).format(new Date(date)) + '.',
-          );
+          if (edits.some((x): boolean => x.field === 'location')) break;
+          const action = planResponse.shape.action.unwrap().safeParse(v);
+          if (!action.success || !q.actions?.includes(action.data) || !q.hasCurrentResults) {
+            reject(o);
+            break;
+          }
+          if (!tentative && !(text === 'widen' && (v3 || c.locationPreference === 'required'))) {
+            r.action = action.data;
+            break;
+          }
+          if (text !== 'widen' || !c.location) {
+            reject(o);
+            break;
+          }
+          review.add('location');
+        } else if (!literal(text)) {
+          reject(o);
+          break;
         }
-        break;
-      }
-      case 'location': {
-        const loc = widerPlace ?? (await lookup(v));
+        const loc =
+          field === 'action' && c.location ? await lookup('', c.location) : await lookup(text);
         const intent =
           strength === 'required'
             ? 'required'
@@ -584,7 +377,7 @@ export async function interpret(
           issues.add('location');
           pending.intent = intent;
           pending.places = loc.places;
-          notes.push(
+          notes.add(
             loc.places.length
               ? 'Choose ' + loc.places.map((p): string => p.label).join(' or ') + '.'
               : 'That destination is outside current coverage. Please choose another city, district or ZIP.',
@@ -597,326 +390,313 @@ export async function interpret(
           p.kind === 'city'
             ? null
             : (intent ?? (c.location?.placeId === p.placeId ? c.locationPreference : null));
+        if (
+          tentative ||
+          (v3 && edits.some((x): boolean => x.field === 'action' && x.value === 'widen'))
+        )
+          review.add('location');
         issues.delete('location');
         delete pending.intent;
         delete pending.places;
-        notes.push(p.label + '.');
+        notes.add(p.label + '.');
         break;
       }
       case 'food': {
-        if (!foods.includes(v)) return unchanged('Choose a food preference.');
+        if (!foods.includes(text)) {
+          reject(o);
+          break;
+        }
         const f = (d.food ??= {});
-        if (['outsideMeals', 'outsideSnacks'].includes(v)) delete f.bringOwnFood;
-        if (v !== 'bringOwnFood' || (!f.outsideMeals && !f.outsideSnacks))
+        if (text === 'outsideMeals' || text === 'outsideSnacks') delete f.bringOwnFood;
+        if (text !== 'bringOwnFood' || (!f.outsideMeals && !f.outsideSnacks))
           Object.assign(f, {
-            [v]: strength === 'preferred' ? (Reflect.get(f, v) ?? strength) : 'important',
+            [text]: strength === 'preferred' ? (Reflect.get(f, text) ?? strength) : 'important',
           });
+        if (tentative) review.add('food');
         break;
       }
-      case 'interest': {
-        if (/\b(no|not|avoid|never|hate|dont|doesnt)\b/.test(normalize(quote)))
-          return unchanged('I can’t enforce that exclusion. Review activities below.');
-        const prev = d.interests.find((i): boolean => normalize(i.value) === normalize(v));
-        if (!prev) d.interests.push({ value: v, strength });
-        else if (strength !== 'preferred' || prev.strength === 'required') prev.strength = strength;
+      case 'interest':
+      case 'removeInterest':
+      case 'replaceInterest':
+      case 'allow':
+      case 'exclude': {
+        const obj = typeof v === 'object' && 'label' in v ? v : undefined;
+        const label = obj?.label ?? text;
+        const id = lower(obj && 'key' in obj ? obj.key : label);
+        const key = filterableActivity.safeParse(id);
+        if (field === 'exclude' || field === 'allow') {
+          if (typeof v !== 'string') {
+            reject(o);
+            break;
+          }
+          if (!key.success) {
+            reject(o);
+            break;
+          }
+          if (field === 'exclude') {
+            d.interests = d.interests.filter((i): boolean => lower(i.key ?? i.value) !== id);
+            d.excludedInterests = [...new Set([...(d.excludedInterests ?? []), key.data])];
+          } else if (d.excludedInterests?.includes(key.data))
+            d.excludedInterests = d.excludedInterests.filter((x): boolean => x !== id);
+          else {
+            reject(o);
+            break;
+          }
+          if (tentative) review.add('excludedInterests');
+          break;
+        }
+        if (field === 'interest' && obj && 'position' in obj) {
+          reject(o);
+          break;
+        }
+        if (field !== 'interest') {
+          const index =
+            obj && 'position' in obj ? obj.position : typeof v === 'number' ? v : undefined;
+          const prev =
+            index !== undefined
+              ? original[index - 1]
+              : literal(text)
+                ? original.find(
+                    (i): boolean => lower(i.value) === id || lower(i.key ?? i.value) === id,
+                  )
+                : undefined;
+          if (!prev || (field === 'replaceInterest' && (!index || !literal(label)))) {
+            reject(o);
+            break;
+          }
+          const pos = d.interests.findIndex((i): boolean => i.value === prev.value);
+          if (pos < 0) {
+            reject(o);
+            break;
+          }
+          if (field === 'removeInterest') d.interests.splice(pos, 1);
+          else d.interests[pos] = { value: label, strength };
+        } else {
+          if (
+            !literal(label) ||
+            (obj && !key.success) ||
+            d.excludedInterests?.some((x): boolean => x === id)
+          ) {
+            reject(o);
+            if (d.excludedInterests?.some((x): boolean => x === id)) rejected.add('activities');
+            break;
+          }
+          const prev = d.interests.find((i): boolean => lower(i.key ?? i.value) === id);
+          if (prev) prev.strength = strength;
+          else
+            d.interests.push(
+              obj && key.success && v3
+                ? { value: label, key: key.data, strength }
+                : { value: label, strength },
+            );
+        }
+        if (tentative) review.add('interests');
         break;
       }
       case 'description':
-        if (strength === 'required' || !containsQuote(quote, v))
-          return unchanged('Please choose a supported activity.');
-        d.activityDescription = { value: v, strength };
+        if (literal(text)) set(o, 'activityDescription', { value: text, strength });
+        else reject(o);
         break;
       case 'adultPlan':
-        if (v === 'together' || v === 'someSeparate' || v === 'allSeparate') {
-          d.adultPlan = { value: v, strength };
-          issues.delete('adults');
-        }
+        set(o, 'adultPlan', { value: v, strength });
         break;
-      case 'budget': {
-        const [amount, unit] = v.split('@');
-        if (!/^\d+([.,]\d{1,2})?$/.test(defined(amount)))
-          return unchanged('Please check the amount.');
-        pending.amount = Math.round(Number(defined(amount).replace(',', '.')) * 100);
-        pending.cap = strength === 'required';
-        basis =
-          bases.find((x): boolean => x === unit) ??
-          (q.pendingQuestion?.kind === 'groupBudget'
-            ? 'total'
-            : c.budget?.basis === 'flexible'
-              ? undefined
-              : c.budget?.basis);
-        break;
-      }
+      case 'budget':
       case 'basis':
-        basis = bases.find((x): boolean => x === v);
-        break;
-      case 'start': {
-        if (!/^([01]\d|2[0-3])[0-5]\d$/.test(v)) {
-          if (strength === 'required') issues.add('time');
+      case 'budgetPercent': {
+        if (field === 'basis' && budgetEdit) break;
+        if (field === 'budgetPercent' && basis !== undefined && basis !== priorBudget?.basis) {
+          reject(o);
           break;
         }
-        const time = v.slice(0, 2) + ':' + v.slice(2);
-        d.preferredTime = { value: { earliest: time, latest: time }, strength };
-        issues.delete('time');
+        let amount = field === 'basis' ? pending.amount : typeof v === 'number' ? v : undefined;
+        if (field === 'budgetPercent') {
+          if (
+            !priorBudget ||
+            amount === undefined ||
+            !Number.isSafeInteger(priorBudget.amountMinor * (100 + amount))
+          ) {
+            reject(o);
+            break;
+          }
+          amount = (priorBudget.amountMinor * (100 + amount)) / 100;
+        }
+        if (amount === undefined || !Number.isSafeInteger(amount) || amount < 0) {
+          reject(o);
+          break;
+        }
+        const unit =
+          basis ??
+          priorBudget?.basis ??
+          (q.pendingQuestion?.kind === 'groupBudget' ? 'total' : undefined);
+        if (!unit) {
+          pending.amount = amount;
+          pending.cap = strength === 'required';
+          issues.add('budget');
+          notes.add('Is that total, per child or per participant?');
+          break;
+        }
+        const next = {
+          amountMinor: amount,
+          basis: unit,
+          strength:
+            field === 'basis' && pending.cap
+              ? 'required'
+              : field === 'budgetPercent'
+                ? priorBudget?.strength
+                : strength,
+        };
+        if (!eventDraft.shape.budget.safeParse(next).success) {
+          reject(o);
+          break;
+        }
+        set(o, 'budget', next);
+        delete pending.amount;
+        delete pending.cap;
+        if (edits.some((x): boolean => x.field === 'basis' && x.tentative)) review.add('budget');
         break;
       }
-      case 'duration':
-        d.durationMinutes = { value: { min: n, max: n }, strength };
-        issues.delete('duration');
+      case 'start':
+      case 'duration': {
+        const { min, max } = bounds(v);
+        if (field === 'start')
+          set(o, 'preferredTime', {
+            value: { earliest: clock(min), latest: clock(max) },
+            strength,
+          });
+        else set(o, 'durationMinutes', { value: { min, max }, strength });
         break;
+      }
       case 'clear': {
-        const name = v.replace(/^interest:/i, '');
-        const specificInterest =
-          !Object.hasOwn(d, v) && !foods.includes(v) && v !== 'groupComposition';
-        if (name !== v || specificInterest) {
-          if (!containsQuote(quote, name)) return unchanged('Which interest should I remove?');
-          d.interests = d.interests.filter((i): boolean => normalize(i.value) !== normalize(name));
-          break;
-        }
-        if (v === 'interests') {
-          d.interests = [];
-          break;
-        }
-        if (foods.includes(v) && d.food) Reflect.deleteProperty(d.food, v);
-        else if (v === 'budget') {
-          d.budget = null;
-          delete pending.amount;
-          issues.delete('budget');
-          delete pending.cap;
-        } else if (v === 'groupComposition') r.groupComposition = null;
-        else if (Object.hasOwn(d, v) && v !== 'interests') {
-          Reflect.set(d, v, null);
-          if (v === 'location') d.locationPreference = null;
-        }
-        break;
-      }
-      case 'question': {
-        const [field, reference = ''] = v.split('@');
-        if (['cake', 'food', 'price', 'supervision', 'time'].includes(defined(field)))
-          r.question = {
-            field: field as NonNullable<PlanResponse['question']>['field'],
-            reference,
-          };
-        break;
-      }
-      case 'action':
-        if (v === 'cancel') {
-          if (!q.pendingQuestion || q.pendingQuestion.kind === 'essentials')
-            return unchanged('There is no pending change to cancel.');
-          if (issues.size + Number(pending.amount !== undefined && !issues.has('budget')) > 1)
-            return unchanged('Which pending change should I cancel? Choose it below.');
-          issues.clear();
-          delete pending.amount;
-          delete pending.cap;
-          notes.push(
-            q.pendingQuestion.kind === 'resolve' && q.pendingQuestion.missing.includes('activities')
-              ? 'Change cancelled. Activity requirements remain unverified. Please check with the venue.'
-              : 'Change cancelled.',
-          );
-        } else if ((v === 'back' || v === 'decline') && q.actions?.includes(v)) r.action = v;
-        else return unchanged('Choose an available event location.');
-        break;
-      case 'find':
-        force = true;
-        break;
-      default:
-        return unchanged('That change isn’t supported. Edit preferences below.');
-    }
-  }
-  if (pending.amount !== undefined) {
-    if (basis) {
-      d.budget = {
-        amountMinor: pending.amount,
-        basis,
-        strength: pending.cap ? 'required' : 'preferred',
-      };
-      delete pending.amount;
-      delete pending.cap;
-      issues.delete('budget');
-    } else {
-      if (pending.cap) issues.add('budget');
-      notes.push('For everyone, per child, or per person?');
-    }
-  }
-  if (d.occasion === 'groupActivity' && d.birthdayChildAge != null) d.birthdayChildAge = null;
-  if (
-    d.birthdayChildAge != null &&
-    d.childAges &&
-    obs.some((x): boolean => x.field === 'ages') &&
-    /friends (?:are|aged)|guests (?:are|aged)/i.test(q.message)
-  ) {
-    const age = d.birthdayChildAge;
-    if (Array.isArray(d.childAges)) d.childAges.unshift(age);
-    else d.childAges = { min: Math.min(d.childAges.min, age), max: Math.max(d.childAges.max, age) };
-  }
-  if (d.birthdayChildAge != null && d.childAges) {
-    const ages = d.childAges,
-      age = d.birthdayChildAge;
-    if (Array.isArray(ages) ? !ages.includes(age) : age < ages.min || age > ages.max) {
-      if (!suggestions.childAges)
-        notes.push('Do the ages include the birthday child? Check Children and ages.');
-      d.childAges = null;
-    }
-  }
-  if (d.food && !Object.keys(d.food).length) d.food = null;
-  if (
-    provider !== recorded &&
-    Array.isArray(d.childAges) &&
-    d.childCount !== null &&
-    d.childAges.length !== d.childCount
-  ) {
-    // An incomplete list of ages must not undo an independently supported headcount.
-    d.childAges =
-      Array.isArray(c.childAges) && c.childAges.length !== d.childCount ? null : c.childAges;
-    questions.add('What ages should I use for the whole group?');
-    report?.('ages', 'conflicting_values');
-  }
-  // Keep the current search active during a date-only proposal. For a compound
-  // edit, use the estimate table so unrelated questions survive confirmation.
-  const replacingDate =
-    c.date &&
-    suggestions.date &&
-    Object.keys(suggestions).length === 1 &&
-    obs.every((edit): boolean => edit.field === 'date') &&
-    !questions.size &&
-    !issues.size &&
-    pending.amount === undefined;
-  if (replacingDate) {
-    return {
-      ...r,
-      proposal: { date: suggestions.date },
-      outcome: 'clarification',
-      reply: 'Does this date work for you?',
-    };
-  }
-  if (Object.keys(suggestions).length) {
-    r.suggestions = suggestions;
-    if (suggestions.childCount != null && d.occasion !== 'groupActivity') {
-      const note = attendanceNote(q.message, suggestions.childCount);
-      if (note) notes.push(note);
-    }
-    if (suggestions.date) issues.delete('date');
-  }
-  const parsed = eventDraft.safeParse(d);
-  if (!parsed.success) return unchanged('Check the child count, ages and preferences together.');
-  for (const k of Object.keys(parsed.data) as (keyof EventDraft)[]) {
-    if (JSON.stringify(parsed.data[k]) !== JSON.stringify(c[k]))
-      Object.assign(r.patch, { [k]: parsed.data[k] });
-  }
-  if (q.conversationVersion && tentative && Object.keys(r.patch).length) {
-    // Don't commit the usable half of an incomplete tentative request.
-    if (issues.size || rejected.size || questions.size || r.action || pending.amount !== undefined)
-      return unchanged(
-        questions.size
-          ? [...questions].join(' ')
-          : issues.has('date')
-            ? 'Please give one valid date and location together.'
-            : 'Please resolve open questions or try one change at a time.',
-      );
-    // Linked changes stay atomic. Separately stated facts can be committed now.
-    const proposal = { ...r.patch, ...r.suggestions };
-    if (!eventDraft.safeParse({ ...c, ...proposal }).success)
-      return unchanged('Check the child count, ages and preferences together.');
-    const patch: PlanResponse['patch'] = {};
-    const direct: Partial<Record<Observation['field'], keyof EventDraft>> = {
-      children: 'childCount',
-      adults: 'adultCount',
-      ages: 'childAges',
-      turning: 'birthdayChildAge',
-      date: 'date',
-      start: 'preferredTime',
-      duration: 'durationMinutes',
-      budget: 'budget',
-      adultPlan: 'adultPlan',
-      location: 'location',
-      interest: 'interests',
-      description: 'activityDescription',
-      food: 'food',
-    };
-    for (const edit of obs) {
-      const key = direct[edit.field];
-      if (!key || !Object.hasOwn(r.patch, key) || !definite(edit)) continue;
-      if (
-        obs.some(
-          (other): boolean =>
-            other.field === 'clear' || (direct[other.field] === key && !definite(other)),
+        if (foods.includes(text) && d.food) {
+          Reflect.deleteProperty(d.food, text);
+          if (!Object.keys(d.food).length) d.food = null;
+          if (tentative) review.add('food');
+        } else if (text === 'groupComposition' && !tentative) r.groupComposition = null;
+        else if (text === 'location' || text === 'locationPreference') {
+          set(o, text, null);
+          d.locationPreference = null;
+          delete pending.intent;
+          delete pending.places;
+        } else if (
+          text === 'date' ||
+          text === 'occasion' ||
+          text === 'childCount' ||
+          text === 'adultCount' ||
+          text === 'birthdayChildAge' ||
+          text === 'childAges' ||
+          text === 'budget' ||
+          text === 'durationMinutes' ||
+          text === 'preferredTime' ||
+          text === 'adultPlan' ||
+          text === 'activityDescription' ||
+          text === 'food'
+        ) {
+          set(o, text, null);
+          if (text === 'budget') {
+            delete pending.amount;
+            delete pending.cap;
+          }
+        } else if (text === 'interests') set(o, 'interests', []);
+        else if (
+          literal(text) &&
+          original.some((i): boolean => lower(i.key ?? i.value) === lower(text))
         )
-      )
-        continue;
-      Object.assign(patch, { [key]: r.patch[key] });
-      delete proposal[key];
-      if (key === 'location' && r.patch.locationPreference !== undefined) {
-        patch.locationPreference = r.patch.locationPreference;
-        delete proposal.locationPreference;
+          set(
+            o,
+            'interests',
+            d.interests.filter((i): boolean => lower(i.key ?? i.value) !== lower(text)),
+          );
+        else reject(o);
+        break;
       }
+      case 'question':
+      case 'compare': {
+        if (
+          typeof v !== 'object' ||
+          !('topic' in v) ||
+          v.references.some((x): boolean => !/^\d+$/.test(x) && !literal(x))
+        ) {
+          reject(o);
+          break;
+        }
+        if (field === 'question') {
+          const parsed = planResponse.shape.question
+            .unwrap()
+            .safeParse({ field: v.topic, reference: v.references[0] ?? '' });
+          if (parsed.success && v.references.length <= 1) r.question = parsed.data;
+          else reject(o);
+        } else {
+          const parsed = comparisonIntent.safeParse({ focus: v.topic, references: v.references });
+          if (parsed.success) r.comparison = parsed.data;
+          else reject(o);
+        }
+        break;
+      }
+      case 'clarify': {
+        const parsed = issue.safeParse(v);
+        if (parsed.success) {
+          rejected.add(parsed.data);
+          notes.add('Please review ' + parsed.data + '.');
+        } else reject(o);
+        break;
+      }
+      case 'find':
+        if (!tentative) {
+          if (v3) r.refreshRequested = true;
+          else r.searchRequested = true;
+        }
+        break;
+      case 'unsupported':
+        notes.add('Please use preferences for that request.');
+        break;
     }
-    if (!eventDraft.safeParse({ ...c, ...patch }).success)
-      return unchanged('Please confirm the changes together.');
-    const committed = { ...c, ...patch };
-    const searchRequested = !!(
-      Object.keys(patch).length &&
-      committed.location &&
-      committed.date &&
-      committed.occasion &&
-      !q.reviewingDate
-    );
-    delete r.suggestions;
-    if (!Object.keys(proposal).length)
-      return { ...r, patch, searchRequested, reply: 'Preferences updated.' };
-    return {
-      ...r,
-      proposal,
-      patch,
-      searchRequested,
-      outcome: 'clarification',
-      reply: 'Please check the proposed change before I update your search.',
-    };
   }
-  for (const key of rejected) issues.add(key);
-  const reviewingDate = !!suggestions.date || (q.reviewingDate && !d.date);
-  const missing = (['occasion', 'location', 'date'] as const).filter(
-    (k): boolean => !d[k] && !rejected.has(k) && !(k === 'date' && reviewingDate),
-  );
-  if (missing.join() === 'location,date') {
-    notes.push('Where and when would you like to celebrate?');
-  } else {
-    const other = missing.filter((key): boolean => key !== 'location');
-    if (other.length) notes.push('Please choose ' + other.join(' and ') + '.');
-    if (missing.includes('location') && !issues.has('location'))
-      notes.push('Please select the city, district or ZIP for event location.');
-  }
-  if (!suggestions.date && issues.has('date') && d.date && !rejected.has('date'))
-    notes.push('Please choose one valid date.');
-  if (issues.has('time') && !rejected.has('time')) notes.push('Which start time is required?');
-  notes.push(...questions);
-  if (issues.size || pending.amount !== undefined) {
-    if (!q.conversationVersion) return unchanged(notes.join(' '));
-    pending.missing = [...issues];
-    r.pendingQuestion = pending;
-  } else if (
-    q.pendingQuestion?.kind === 'groupBudget' &&
-    !obs.some(
-      (edit): boolean =>
-        edit.field === 'budget' ||
-        (edit.field === 'clear' && edit.value === 'budget') ||
-        edit.field === 'action',
-    )
+  if (
+    (!edits.length && !rejected.size) ||
+    (edits.every((o): boolean => o.field === 'unsupported') && edits.length)
   )
-    r.pendingQuestion = q.pendingQuestion;
-  else if (missing.length) r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
-  if (r.suggestions || r.pendingQuestion || questions.size) r.outcome = 'clarification';
-  r.searchRequested =
-    !reviewingDate && !missing.length && !issues.size && (force || !!Object.keys(r.patch).length);
-  r.reply =
-    notes.join(' ') ||
-    (r.suggestions ? 'Please check my estimates.' : '') ||
-    (r.question || r.action ? '' : 'Preferences updated.');
+    return unchanged();
+  const inconsistentAges =
+    Array.isArray(d.childAges) && d.childCount !== null && d.childAges.length !== d.childCount;
+  if (inconsistentAges) {
+    resolved.delete('childAges');
+    resolved.delete('childCount');
+    if (!same(d.childAges, c.childAges)) d.childAges = c.childAges;
+    if (Array.isArray(d.childAges) && d.childAges.length !== d.childCount)
+      d.childCount = c.childCount;
+    notes.add('Please check the number of children and ages.');
+  }
+  if (inconsistentAges && same(c, d) && !unavailable.size) return unchanged([...notes].join(' '));
+  const parsed = eventDraft.safeParse(d);
+  if (!parsed.success) return unchanged();
+  const changed = (Object.keys(parsed.data) as Key[]).filter((k): boolean => !same(c[k], d[k]));
+  for (const k of changed) if (protectedEdit(c, d, k)) review.add(k);
+  if (v3 && edits.filter((o): boolean => o.field === 'clear').length > 1) {
+    for (const k of changed)
+      if (d[k] === null || (k === 'interests' && !d.interests.length)) review.add(k);
+  }
+  for (const pair of [
+    ['location', 'locationPreference'],
+    ['interests', 'excludedInterests'],
+    ['childCount', 'childAges'],
+  ] as const) {
+    if (pair.some((k): boolean => review.has(k))) for (const k of pair) review.add(k);
+  }
+  if (v3 && resolved.size) {
+    // Reaffirming an unchanged count or date must dismiss a stale estimate without refreshing.
+    const sameValues = [...resolved].filter((k): boolean => !changed.includes(k) && !review.has(k));
+    if (sameValues.length) r.resolvedEstimates = sameValues;
+  }
+  for (const k of changed)
+    Object.assign(review.has(k) ? (r.proposal ??= {}) : r.patch, { [k]: d[k] });
   if (
     !q.conversationVersion &&
-    (r.question ||
+    (r.proposal ||
+      r.suggestions ||
+      r.question ||
       r.action ||
       r.groupComposition !== undefined ||
-      Object.keys(r.patch).some((k): boolean =>
+      changed.some((k): boolean =>
         [
           'birthdayChildAge',
           'preferredTime',
@@ -926,6 +706,42 @@ export async function interpret(
         ].includes(k),
       ))
   )
-    return unchanged('Use preferences to make that change.');
+    return unchanged();
+  for (const problem of rejected) issues.add(problem);
+  const committed = { ...c, ...r.patch };
+  const reviewingDate =
+    r.suggestions?.date || r.proposal?.date || (q.reviewingDate && !committed.date);
+  const missing = (['occasion', 'location', 'date'] as const).filter(
+    (k): boolean => !d[k] && !issues.has(k) && !(k === 'date' && reviewingDate),
+  );
+  if (missing.join() === 'location,date') notes.add('Where and when would you like to celebrate?');
+  else {
+    const other = missing.filter((k): boolean => k !== 'location');
+    if (other.length) notes.add('Please choose ' + other.join(' and ') + '.');
+    if (missing.includes('location'))
+      notes.add('Please select the city, district or ZIP for event location.');
+  }
+  if (issues.size || pending.amount !== undefined) {
+    if (!q.conversationVersion) return unchanged();
+    pending.missing = [...rejected, ...[...issues].filter((x): boolean => !rejected.has(x))];
+    r.pendingQuestion = pending;
+  } else if (q.pendingQuestion?.kind === 'groupBudget' && !budgetEdit && !('budget' in r.patch))
+    r.pendingQuestion = q.pendingQuestion;
+  else if (missing.length) r.pendingQuestion = { kind: 'essentials', missing, resumeSearch: true };
+  if (r.suggestions || r.proposal || r.pendingQuestion || rejected.size)
+    r.outcome = 'clarification';
+  r.searchRequested =
+    !v3 &&
+    !reviewingDate &&
+    !missing.length &&
+    !issues.size &&
+    (r.searchRequested || !!Object.keys(r.patch).length);
+  r.reply =
+    [...notes].join(' ') ||
+    (r.suggestions || r.proposal
+      ? 'Please check these changes.'
+      : r.question || r.comparison || r.action
+        ? ''
+        : 'Preferences updated.');
   return r;
 }

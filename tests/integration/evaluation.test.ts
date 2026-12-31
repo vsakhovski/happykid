@@ -271,3 +271,28 @@ test('typed guidance, arrangement and triggered fees survive JSONB publication a
       expect.objectContaining({ reasonCode: 'schedule', status: 'satisfied' }),
     );
   }));
+
+test('only evidenced participation excludes an offering and never the venue', async (): Promise<void> => {
+  const catalog = await readFixtures();
+  const request = {
+    ...family,
+    occasion: 'groupActivity',
+    date: '2027-04-17',
+    childAges: { min: 8, max: 8 },
+    excludedInterests: ['painting'],
+  };
+  const evaluate = (): OfferingEvaluation[] =>
+    evaluateOfferings(request, prepareOfferings(catalog, fixtureTime));
+  const mixed = defined(catalog.offerings.find((o): boolean => o.id === 'fixture:bonn:clay:party'));
+  mixed.interest_ids = ['sculpting', 'painting'];
+  const results = evaluate();
+  expect(party(results, 'clay').eligibility).toBe('excluded');
+  expect(
+    results.find((o): boolean => o.offeringId === 'fixture:bonn:clay:group')?.eligibility,
+  ).not.toBe('excluded');
+  const proof = defined(catalog.evidence.find((e): boolean => e.id === mixed.id + ':identity'));
+  proof.expires_at = '2027-04-01T08:00:00Z';
+  expect(party(evaluate(), 'clay').matches).toContainEqual(
+    expect.objectContaining({ reasonCode: 'excluded_activity', match: 'unknown' }),
+  );
+});

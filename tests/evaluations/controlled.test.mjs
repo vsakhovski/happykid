@@ -150,8 +150,15 @@ test('both frozen suites have two valid turns per case and two independent passe
   candidate[1].controls = { model: 'different' };
   expect(() => compare(reference, candidate)).toThrow();
 });
-test('local interpretation uses the frozen clock and never counts toward provider latency', async () => {
-  const provider = vi.fn();
+test('relative dates always reach the provider before local calendar calculation', async () => {
+  const provider = vi.fn(async () => [
+    {
+      field: 'date',
+      value: { anchor: 'today', days: 3, weekday: null },
+      quote: 'In 3 days',
+      strength: 'preferred',
+    },
+  ]);
   const result = await evaluate(
     [
       {
@@ -161,12 +168,12 @@ test('local interpretation uses the frozen clock and never counts toward provide
       },
     ],
     {
-      calls: () => 0,
+      calls: () => provider.mock.calls.length,
       interpret: (request, day) => interpret(request, vi.fn(), provider, day),
     },
   );
-  expect(provider).not.toHaveBeenCalled();
-  expect(result).toMatchObject({ correct: 1, local: 1, calls: 0, p95: null, passed: false });
+  expect(provider).toHaveBeenCalledOnce();
+  expect(result).toMatchObject({ correct: 1, local: 0, calls: 1 });
 });
 test('wrong fact, wrong reference and wrong comparison fail even with unchanged criteria', async () => {
   const question = { field: 'cake', reference: 'third' };

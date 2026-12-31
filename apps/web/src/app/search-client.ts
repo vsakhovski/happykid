@@ -1,4 +1,5 @@
 import { defaultPlanningTimeoutMs } from '@happykid/shared';
+import { planningError } from '@happykid/shared/planning';
 import type { SearchRequest, SearchResult } from '@happykid/shared/search';
 import { resultFields } from '@happykid/shared/search';
 
@@ -30,6 +31,10 @@ export async function post(
       AbortSignal.timeout(url === 'plan' ? providerTimeoutMs + 5_000 : searchTimeoutMs),
     ]),
   });
+  if (!response.ok && url === 'plan') {
+    const failure = planningError.safeParse(await response.json().catch((): null => null));
+    throw Error(failure.data?.code ?? 'planning_unavailable');
+  }
   if (!response.ok) throw Error(String(response.status));
   headers?.(response.headers);
   return response.text();

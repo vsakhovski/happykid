@@ -246,7 +246,7 @@ function diagnosticsFor(expected) {
         const i = remaining.findIndex(
           (e) =>
             e.field === check.field &&
-            e.value === check.value &&
+            (typeof e.value === 'number' ? String(e.value) : e.value) === check.value &&
             (!check.strength || e.strength === check.strength),
         );
         if (i < 0) return true;

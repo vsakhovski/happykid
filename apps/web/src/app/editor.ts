@@ -9,7 +9,12 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { type EventDraft, eventDraft, type Strength } from '@happykid/shared/criteria';
+import {
+  type EventDraft,
+  eventDraft,
+  filterableActivity,
+  type Strength,
+} from '@happykid/shared/criteria';
 import { defined } from '@happykid/shared/defined';
 import {
   type PlaceOption,
@@ -123,6 +128,8 @@ export class Editor implements OnDestroy, OnInit {
   cache = input.required<Map<string, { result: PlaceResolution; radius: number }>>();
   groups = Object.keys(titles) as Group[];
   titles = titles;
+  readonly exclusionOptions = filterableActivity.options;
+  excluded: Record<string, boolean> = {};
   interestOptions: string[] = [];
   newInterest = '';
   addInterest(): void {
@@ -176,6 +183,9 @@ export class Editor implements OnDestroy, OnInit {
   private load({ draft, area }: Selection): void {
     this.priority = {};
     this.d = structuredClone(draft);
+    this.excluded = Object.fromEntries(
+      (draft.excludedInterests ?? []).map((key): [string, boolean] => [key, true]),
+    );
     this.area = area;
     // Search scope belongs in the hint, only the place name or ZIP is editable.
     this.query = area.replace(/(?: and (?:surroundings|neighbourhoods)| · [\d.]+ km)$/, '');
@@ -324,10 +334,23 @@ export class Editor implements OnDestroy, OnInit {
               strength: level('activityDescription') as 'preferred' | 'important',
             }
           : null;
-        if (this.group === 'activities') this.addInterest();
+        if (this.group === 'activities') {
+          this.addInterest();
+          const excluded = this.exclusionOptions.filter((key): boolean => !!this.excluded[key]);
+          if (excluded.length || d.excludedInterests) d.excludedInterests = excluded;
+        }
         d.interests = this.interestOptions
-          .filter((i): boolean => !!this.priority['interest:' + i])
-          .map((value): { value: string; strength: 'preferred' | 'required' | 'important' } => ({
+          .filter(
+            (i): boolean =>
+              !!this.priority['interest:' + i] &&
+              !d.excludedInterests?.some(
+                (x): boolean =>
+                  x ===
+                  (d.interests.find((old): boolean => old.value === i)?.key ?? i.toLowerCase()),
+              ),
+          )
+          .map((value): EventDraft['interests'][number] => ({
+            ...d.interests.find((old): boolean => old.value === value),
             value,
             strength: level('interest:' + value),
           }));
