@@ -210,6 +210,19 @@ test('live mode is isolated, bounded and survives restart', (): Promise<void> =>
       'eval-missing-usage',
     ]);
     expect(Number(run.rows[0].reserved)).toBeGreaterThan(0);
+    const overLimit = planningProvider(
+      pool,
+      { ...env, PLANNING_DAILY_REQUESTS: '12', PLANNING_RUN_USD: '1' },
+      async (): Promise<Response> =>
+        Response.json({ ...message([edit]), usage: { input_tokens: 8193, output_tokens: 1 } }),
+      'eval-over-limit',
+    );
+    await expect(defined(overLimit.interpret)(q)).rejects.toMatchObject({ reason: 'usage_limit' });
+    const usage = await db.query(
+      'SELECT requests,spent,reserved FROM provider_usage WHERE scope=$1',
+      ['eval-over-limit'],
+    );
+    expect(usage.rows[0]).toEqual({ requests: '1', spent: '16391', reserved: '0' });
   }));
 
 test('planning diagnostics identify the failure without exposing private data', async (): Promise<void> => {

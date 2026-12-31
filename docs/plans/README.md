@@ -27,7 +27,7 @@ The number sets the usual delivery order. Dependencies identify which work must 
 [assistant]: 07-conversational-planning-assistant.md
 [prompt]: 07-prompt-refactoring.md
 
-The [prompt refactoring plan][prompt] is implemented and verified offline through [Milestone 6 for multilingual continuity](07-prompt-refactoring.md#milestone-6--multilingual-interpretation-and-continuity). The remaining proposal is [Milestone 7 for live verification](07-prompt-refactoring.md#milestone-7--live-quality-verification). Live comparison remains unverified. Each paid version requires separate authorization and spending limits.
+The [prompt refactoring plan][prompt] is implemented and verified offline through the [Milestone 7 evaluation tooling](07-prompt-refactoring.md#milestone-7--live-quality-verification). The [paid verification runs](07-live-results-2026-12-28.md) stopped on critical failures. Language readiness remains unverified. Each paid version requires separate authorization and spending limits.
 
 ```mermaid
 flowchart LR

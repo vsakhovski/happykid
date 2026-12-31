@@ -520,6 +520,8 @@ export function planningProvider(
         stage = 'accounting';
         await account(day, { tokensIn, tokensOut });
         stage = 'validation';
+        if (run && (tokensIn > input || tokensOut > output))
+          throw new PlanningFailure('usage_limit');
         usage.add(tokensIn + tokensOut);
       } else if (run) {
         // Keep the reservation and stop the evaluation before another paid turn.

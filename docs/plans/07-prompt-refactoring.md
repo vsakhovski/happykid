@@ -1,8 +1,8 @@
 # Phase 07 follow-up · Planning prompt refactoring
 
-**Status** 2026-12-27 · Milestones 1–6 implemented and verified offline. Milestone 7 remains proposed.
+**Status** 2026-12-28 · Milestones 1–6 verified offline. Milestone 7 paid verification attempted. All four runs stopped on critical failures.
 
-**Next step** [Verify live quality](#milestone-7--live-quality-verification). Paid evaluation requires separate authorization and spending limits.
+**Next step** Review the [paid results](07-live-results-2026-12-28.md) and validate the scoring of preferred locations before proposing any new trial.
 
 ## Objective and dependencies
 
@@ -263,24 +263,44 @@ The interpreter checks quantities against their units and evidence, checks conse
 
 ### 7.1 Prepare independent evidence offline
 
-- [ ] Keep both 30-case suites in [evaluation-cases.mjs](../../scripts/evaluation-cases.mjs) frozen. Record their digest. Put the review reproductions in separate regression tests, including wrong-field numbers, compound requests, mandatory pauses across unrelated edits, negated actions, tentative locations, residence conflicts and browser reference resolution. Never tune against held-out cases.
-- [ ] Check [evaluation.mjs](../../scripts/evaluation.mjs), [evaluate-live.mjs](../../scripts/evaluate-live.mjs), [compare-evaluations.mjs](../../scripts/compare-evaluations.mjs) and [controlled tests](../../tests/evaluations/controlled.test.mjs). Verify first-attempt failures, local versus provider routing, incomplete-run rejection, per-language denominators and stop conditions. Use a synthetic report where the aggregate passes but one language performs poorly.
-- [ ] Report both all-turn behavior and provider-only results. Separate interpretation latency from search latency and browser correctness. Mark absent provider samples unverified. Keep browser evidence alongside the reports without changing the frozen scoring inputs.
+- [x] Keep both 30-case suites in [evaluation-cases.mjs](../../scripts/evaluation-cases.mjs) frozen. Record their digest. Put the review reproductions in separate regression tests, including wrong-field numbers, compound requests, mandatory pauses across unrelated edits, negated actions, tentative locations, residence conflicts and browser reference resolution. Never tune against held-out cases.
+- [x] Check [evaluation.mjs](../../scripts/evaluation.mjs), [evaluate-live.mjs](../../scripts/evaluate-live.mjs), [compare-evaluations.mjs](../../scripts/compare-evaluations.mjs) and [controlled tests](../../tests/evaluations/controlled.test.mjs). Verify first-attempt failures, local versus provider routing, incomplete-run rejection, per-language denominators and stop conditions. Use a synthetic report where the aggregate passes but one language performs poorly.
+- [x] Report both all-turn behavior and provider-only results. Separate interpretation latency from search latency and browser correctness. Mark absent provider samples unverified. Keep browser evidence alongside the reports without changing the frozen scoring inputs.
 
 ### 7.2 Define language readiness before spending
 
-- [ ] Report English, German and mixed-language outcomes separately for each suite and pass. The new suite has only 12, 12 and 6 conversations respectively. Do not infer multilingual readiness from aggregate success or treat a second pass as new independent cases.
-- [ ] **Proposed for approval** Require at least 30 independent conversations per language group before claiming language readiness. Apply the same 95% fact and 90% conversation thresholds independently per group and pass, with zero critical failures and full preservation. Report insufficient samples as unverified. If additional evidence is needed, propose a separate balanced supplement, its cost and its own frozen digest. Leave both existing suites unchanged.
+- [x] Report English, German and mixed-language outcomes separately for each suite and pass. The new suite has only 12, 12 and 6 conversations respectively. Do not infer multilingual readiness from aggregate success or treat a second pass as new independent cases.
+- [x] **Approved** Require at least 30 independent conversations per language group before claiming language readiness. Apply the same 95% fact and 90% conversation thresholds independently per group and pass, with zero critical failures and full preservation. Report insufficient samples as unverified. Keep the two original suites unchanged.
 
 ### 7.3 Execute and compare only after authorization
 
-- [ ] Agree on the reference and candidate prompts, model, approved synthetic inputs, current rates, retention, token ceilings, timeout, daily limits and total run budget. Follow the [live trial protocol](07-live-interpretation-trial.md#5-verification). Obtain separate authorization for the smoke check, each prompt version and any supplement. Each existing two-pass run permits up to 240 requests per version, up to 480 for two versions before smoke checks or supplements.
+- [x] Agree on the reference and candidate prompts, model, approved synthetic inputs, current rates, retention, token ceilings, timeout, daily limits and total run budget. Follow the [live trial protocol](07-live-interpretation-trial.md#5-verification). Obtain separate authorization for the smoke check, each prompt version and any supplement. Each existing two-pass run permits up to 240 requests per version, up to 480 for two versions before smoke checks or supplements.
 - [ ] Keep the interpreter, catalog, schema, model, settings, frozen planning day and cases fixed. Use a fresh run ID per version. Run the two suites twice per authorized version. Preserve first attempts, failures and incomplete reports. Stop on critical failure, exhausted limits, provider failure or uncertain accounting. Never retry to improve scores.
 - [ ] Compare complete reports offline. Record revision, prompt and schema digests, controls, route changes, fact hits and totals, fully correct conversations, failures by bounded reason, p50/p95, tokens and cost. Investigate discrepancies through fresh independent regression examples. Keep messages and provider payloads out of reports.
 
 **Exit criteria** Each suite on each pass independently reaches at least 95% correct explicit facts, 27 of 30 fully correct conversations, 100% preservation of unrelated preferences, zero critical failures and live interpretation p95 below five seconds within approved limits. Publish language-specific evidence and limitations separately. Record pass, fail or unverified against each criterion here. Keep the previous verified configuration available for rollback.
 
-**Decisions requiring approval** Any extension to the shared or provider contract, additional transmission of custom interests, the proposed language sample and thresholds, and all paid runs. Until then retain current contracts, local context handling and offline execution.
+**Decisions requiring approval** Any extension to the shared or provider contract, additional transmission of custom interests, and increases to the configured spending or request limits. The 2026-12-28 authorization covered one smoke conversation and four runs. Further paid trials require fresh approval.
+
+### Offline implementation and evidence · 2026-12-27
+
+The production build, 150 unit tests, 31 integration tests, 17 offline evaluation tests and 54 desktop/mobile browser tests passed. Browser evidence includes German references after pagination and interest corrections. No live requests were made.
+
+The frozen JSON SHA-256 prefixes are `791f1d97469a` for baseline, `55237a146bb8` for held-out and `e75d5e5fa320` combined. The runner checks the combined digest before sending any turn. Independent regression coverage stays in the [plan protection](../../tests/unit/plan-protection.test.ts), [provider](../../tests/integration/live.test.ts) and [browser](../../tests/e2e/shell.spec.ts) suites.
+
+Each report includes bounded first-attempt scores and cumulative usage. The comparator reconstructs the totals, checks all four rows and reports usage differences between consecutive snapshots in tokens and microdollars. It rejects older reports without this evidence. Use the same committed interpreter and settings with only the prompt changed. The catalog check covers the place data consulted by interpretation. Search and rendering are separate.
+
+All-turn scores include local decisions. Provider-only scores count a conversation once if it sent at least one request and score only the sent turns. Compare routes before interpreting differences. The provider p50 and p95 measure interpretation on those turns including validation. `interpretationMs` covers every turn in its group. Missing provider samples have null latency and remain unverified.
+
+The baseline has 30 English cases. Held-out has 12 English, 12 German and 6 mixed. A synthetic 29/30 aggregate with only 5/6 mixed successes demonstrates why aggregate success cannot establish readiness. The [language supplement](../../scripts/evaluation-supplement.mjs) adds 30 independent two-turn cases each for English, German and mixed-language input. Its frozen JSON SHA-256 prefix is `0f2efa6f37b6`. Each version requires at most 360 sends for two passes. Check each group independently on both passes. A second pass adds no new cases. Language scores cover the complete interpreter. Inspect provider-only samples separately.
+
+| Criterion for each suite and pass                                                  | Status                                    |
+| ---------------------------------------------------------------------------------- | ----------------------------------------- |
+| Frozen inputs, first attempts, routing, stop rules and incomplete report rejection | Passed offline                            |
+| At least 95% explicit facts and 27/30 complete conversations                       | Failed on the current baseline            |
+| Full preservation and zero critical failures                                       | Failed in all four runs                   |
+| Provider interpretation p95 below five seconds and spending within limits          | Passed for completed rows and total spend |
+| Reference versus candidate, language readiness and rollback selection              | Unverified due to early stops             |
 
 ## Verification, privacy and rollback
 
